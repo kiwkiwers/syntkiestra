@@ -46,6 +46,9 @@ sk::Settings toSettings (const juce::var& v)
     s.playerLimit = i ("limit", 48, 16, 64);
     s.a4 = juce::jlimit (415.0f, 466.0f, num (v["tune"], 440.0f));
     s.safeLimiter = v.hasProperty ("safe") ? (bool) v["safe"] : true;
+    s.keyswitchStart = v.hasProperty ("ks") ? juce::jlimit (-1, 127 - sk::tech::kKeyswitches, (int) num (v["ks"], 12.0f)) : 12;
+    s.keyswitchCc = v.hasProperty ("kscc") ? juce::jlimit (-1, 119, (int) num (v["kscc"], -1.0f)) : -1;
+    s.outputs = i ("outs", 0, 0, 2);
     return s;
 }
 
@@ -67,7 +70,13 @@ sk::Routes toRoutes (const juce::var& v)
 } // namespace
 
 SyntkiestraProcessor::SyntkiestraProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (BusesProperties()
+                          .withOutput ("output", juce::AudioChannelSet::stereo(), true)
+                          // family outputs are active from the start: some hosts only offer buses that are.
+                          // They stay silent until outputs are switched on in settings.
+                          .withOutput ("strings", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("winds", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("brass", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, &undoManager, "syntkiestra", createLayout()),
       extra (new juce::DynamicObject())
 {
@@ -108,14 +117,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout SyntkiestraProcessor::create
 void SyntkiestraProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    monoScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
     pushExtraToEngine();
     setLatencySamples (0);
 }
 
 bool SyntkiestraProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    if (layouts.inputBuses.size() > 0)
+        for (const auto& in : layouts.inputBuses) if (! in.isDisabled()) return false;
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono()) return false;
+    for (int b = 1; b < layouts.outputBuses.size(); ++b)
+    {
+        const auto& aux = layouts.outputBuses.getReference (b);
+        if (! aux.isDisabled() && aux != juce::AudioChannelSet::stereo()) return false;
+    }
+    return true;
 }
 
 void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -161,29 +179,42 @@ void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     midi.clear();
 
-    auto* L = buffer.getWritePointer (0);
-    if (buffer.getNumChannels() >= 2)
+    // outputs: main, then strings, winds and brass when the host has those buses switched on
+    for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
+    float* outs[2 * sk::kMaxOutputPairs] {};
+    auto main = getBusBuffer (buffer, false, 0);
+    const bool monoMain = main.getNumChannels() == 1;
+    if (monoMain && monoScratch.getNumSamples() < n) monoScratch.setSize (2, n, false, false, true);   // host broke its promise
+    if (main.getNumChannels() >= 2) { outs[0] = main.getWritePointer (0); outs[1] = main.getWritePointer (1); }
+    else if (monoMain) { outs[0] = monoScratch.getWritePointer (0); outs[1] = monoScratch.getWritePointer (1); }
+    for (int b = 1; b < juce::jmin (getBusCount (false), sk::kMaxOutputPairs); ++b)
     {
-        auto* R = buffer.getWritePointer (1);
-        engine.process (L, R, n, events.data(), (int) events.size());
-        for (int c = 2; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
+        auto* bus = getBus (false, b);
+        if (bus == nullptr || ! bus->isEnabled()) continue;
+        auto aux = getBusBuffer (buffer, false, b);
+        if (aux.getNumChannels() >= 2) { outs[2 * b] = aux.getWritePointer (0); outs[2 * b + 1] = aux.getWritePointer (1); }
     }
-    else
+    if (outs[0] != nullptr)
     {
-        // mono output: render stereo into a scratch buffer and fold down
-        float scratch[512];
-        int done = 0;
-        size_t e0 = 0;
-        while (done < n)
+        engine.process (outs, n, events.data(), (int) events.size());
+        if (monoMain)
         {
-            const int m = juce::jmin (256, n - done);
-            sk::MidiEvent part[256]; int np = 0;
-            while (e0 < events.size() && events[e0].pos < done + m) { auto e = events[e0++]; e.pos -= done; if (np < 256) part[np++] = e; }
-            engine.process (scratch, scratch + 256, m, part, np);
-            for (int i = 0; i < m; ++i) L[done + i] = 0.5f * (scratch[i] + scratch[256 + i]);
-            done += m;
+            auto* M = main.getWritePointer (0);
+            for (int i = 0; i < n; ++i) M[i] = 0.5f * (outs[0][i] + outs[1][i]);
         }
     }
+
+    // keyswitches change techniques inside the engine: tell the host, so automation, the
+    // interface and the saved session all follow
+    sk::ParamRequest rq[32];
+    const int nr = engine.takeParamRequests (rq, 32);
+    for (int i = 0; i < nr; ++i)
+        if (rq[i].index >= 0 && rq[i].index < (int) params.size())
+        {
+            auto* p = params[(size_t) rq[i].index];
+            const float norm = p->convertTo0to1 (rq[i].value);
+            if (std::abs (p->getValue() - norm) > 1.0e-6f) p->setValueNotifyingHost (norm);
+        }
 }
 
 juce::AudioProcessorEditor* SyntkiestraProcessor::createEditor() { return new SyntkiestraEditor (*this); }
@@ -286,6 +317,66 @@ void SyntkiestraProcessor::writeStore (const juce::var& store)
     f.getParentDirectory().createDirectory();
     auto tmp = f.getSiblingFile ("store.json.tmp");
     if (tmp.replaceWithText (juce::JSON::toString (store, false))) tmp.moveFileTo (f);
+}
+
+// ---------------------------------------------------------------- preset files
+juce::File SyntkiestraProcessor::presetFolder()
+{
+    auto d = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("syntkiestra").getChildFile ("presets");
+    d.createDirectory();
+    return d;
+}
+
+juce::File SyntkiestraProcessor::presetFile (const juce::String& name)
+{
+    auto safe = juce::File::createLegalFileName (name.trim()).trimCharactersAtEnd (". ");
+    if (safe.isEmpty()) safe = "preset";
+    return presetFolder().getChildFile (safe + kPresetExt);
+}
+
+juce::var SyntkiestraProcessor::readPresetFile (const juce::File& f)
+{
+    if (f.getSize() > 1024 * 1024) return {};
+    auto v = juce::JSON::parse (f.loadFileAsString());
+    if (! v.isObject() || ! v["v"].isObject()) return {};
+    if (v["name"].toString().trim().isEmpty()) v.getDynamicObject()->setProperty ("name", f.getFileNameWithoutExtension());
+    return v;
+}
+
+juce::var SyntkiestraProcessor::listPresets()
+{
+    juce::Array<juce::var> list;
+    for (const auto& entry : juce::RangedDirectoryIterator (presetFolder(), true, juce::String ("*") + kPresetExt, juce::File::findFiles))
+    {
+        auto v = readPresetFile (entry.getFile());
+        if (! v.isObject()) continue;
+        v.getDynamicObject()->setProperty ("file", entry.getFile().getFileName());
+        v.getDynamicObject()->setProperty ("modified", entry.getModificationTime().toMilliseconds());
+        list.add (v);
+    }
+    return list;
+}
+
+bool SyntkiestraProcessor::savePreset (const juce::String& name, const juce::var& preset)
+{
+    if (! preset.isObject() || name.trim().isEmpty()) return false;
+    auto copy = juce::JSON::parse (juce::JSON::toString (preset, true));
+    if (auto* o = copy.getDynamicObject())
+    {
+        o->setProperty ("name", name.trim());
+        o->setProperty ("format", "syntkiestra preset 1");
+        o->setProperty ("version", JucePlugin_VersionString);
+        o->removeProperty ("file"); o->removeProperty ("modified"); o->removeProperty ("user"); o->removeProperty ("cat");
+    }
+    const auto f = presetFile (name);
+    const auto tmp = f.getSiblingFile (f.getFileName() + ".tmp");
+    return tmp.replaceWithText (juce::JSON::toString (copy, false)) && tmp.moveFileTo (f);
+}
+
+bool SyntkiestraProcessor::deletePreset (const juce::String& name)
+{
+    const auto f = presetFile (name);
+    return f.existsAsFile() && (f.moveToTrash() || f.deleteFile());
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new SyntkiestraProcessor(); }

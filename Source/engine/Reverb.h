@@ -4,7 +4,8 @@
 // per-line damping. It is run in fixed 64-sample blocks through a FIFO, so its internal loop
 // delay never depends on the host's buffer size. The 64 samples of latency this adds to the
 // wet path are taken off the pre-delay, so the timing you set is the timing you hear.
-// The controller is about 67 MB, so it lives on the heap and is created once in prepare().
+// Its delay buffers are sized for the sample rate (about 9 MB at 48 kHz), so it lives on the heap and is
+// created once in prepare(), never on the audio thread.
 #pragma once
 #include <memory>
 #include "Dsp.h"

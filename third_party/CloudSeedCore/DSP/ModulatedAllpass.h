@@ -24,18 +24,32 @@ THE SOFTWARE.
 
 #include "ModulatedAllpass.h"
 #include "Utils.h"
+#include <algorithm>
+#include <vector>
 #include <cmath>
 
 namespace Cloudseed
 {
+#ifndef SK_MODSIN
+#define SK_MODSIN
+// syntkiestra patch 7: polynomial sine for the slow delay modulation (std::sin dominated the profile)
+inline double ModSin(double phase)
+{
+	double t = phase - std::floor(phase);
+	t = t < 0.5 ? t : t - 1.0;
+	const double y = 8.0 * t - 16.0 * t * std::fabs(t);
+	return 0.225 * (y * std::fabs(y) - y) + y;
+}
+#endif
+
 	class ModulatedAllpass
 	{
 	public:
-		static const int DelayBufferSize = 19200; // 100ms at 192Khz
+		int DelayBufferSize = 4800; // sized by Allocate() (syntkiestra patch 6)
 		static const int ModulationUpdateRate = 8;
 
 	private:
-		float delayBuffer[DelayBufferSize] = { 0 };
+		std::vector<float> delayBuffer = std::vector<float> (4800, 0.0f);
 		int index;
 		uint64_t samplesProcessed;
 
@@ -78,7 +92,16 @@ namespace Cloudseed
 
 		void ClearBuffers()
 		{
-			Utils::ZeroBuffer(delayBuffer, DelayBufferSize);
+			Utils::ZeroBuffer(delayBuffer.data(), DelayBufferSize);
+		}
+
+		// Not real-time safe: call from prepare
+		void Allocate(int size)
+		{
+			DelayBufferSize = std::max(size, 64);
+			delayBuffer.assign((size_t)DelayBufferSize, 0.0f);
+			index = DelayBufferSize - 1;
+			Update();
 		}
 
 		void Process(float* input, float* output, int sampleCount)
@@ -92,7 +115,7 @@ namespace Cloudseed
 	private:
 		void ProcessNoMod(float* input, float* output, int sampleCount)
 		{
-			auto delayedIndex = index - SampleDelay;
+			auto delayedIndex = index - std::min(SampleDelay, DelayBufferSize - 1);
 			if (delayedIndex < 0) delayedIndex += DelayBufferSize;
 
 			for (int i = 0; i < sampleCount; i++)
@@ -164,7 +187,7 @@ namespace Cloudseed
 			if (modPhase > 1)
 				modPhase = std::fmod(modPhase, 1.0);
 
-			auto mod = std::sin(modPhase * 2 * M_PI);
+			auto mod = ModSin(modPhase);
 
 			if (ModAmount >= SampleDelay) // don't modulate to negative value
 				ModAmount = SampleDelay - 1;
@@ -174,6 +197,8 @@ namespace Cloudseed
 
 			if (totalDelay <= 0) // should no longer be required
 				totalDelay = 1;
+			if (totalDelay > DelayBufferSize - 2)
+				totalDelay = DelayBufferSize - 2;
 
 			delayA = (int)totalDelay;
 			delayB = (int)totalDelay + 1;

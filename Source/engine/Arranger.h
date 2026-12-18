@@ -35,15 +35,25 @@ inline int playersFor (int s, float size)
     return 1 + (int) std::lround ((kSections[s].chairs - 1) * std::pow (x, 0.9f));
 }
 
+// Divisi: a section splits into at most this many lines, and never into more lines than it has
+// seated players (so every note always has someone playing it).
+constexpr int kMaxVoices = 4;
+constexpr int kDivisiCap[7] = { 4, 4, 3, 3, 2, 3, 3 };
+
 struct ArrNote { int midi = 0; int src = 0; };
 struct Arrangement
 {
-    ArrNote n[7][3];
+    ArrNote n[7][kMaxVoices];
     int count[7] {};
     void clear() { for (int& c : count) c = 0; }
 };
 
-struct ArrangeSettings { int mode = 0, style = 0, voicing = 1; float dbl = 0.4f, size = 0.6f; };
+struct ArrangeSettings
+{
+    int mode = 0, style = 0, voicing = 1; float dbl = 0.4f, size = 0.6f;
+    int seated[7] { 10, 8, 7, 6, 5, 6, 6 };   // players seated per section
+    int cap (int s) const { return std::max (1, std::min (kDivisiCap[s], seated[s])); }
+};
 
 inline int fitRange (int s, int n)
 {
@@ -59,13 +69,13 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     if (k <= 0) return;
     const int hi = notes[k - 1].midi;
     const int hiSrc = notes[k - 1].src;
-    auto add = [&] (int s, int n, int src, int max = 2)
+    auto add = [&] (int s, int n, int src)
     {
         if (! familyOn (kSections[s].family, a.size, a.style)) return;
         const int m = fitRange (s, n);
         if (m < 0) return;
         for (int i = 0; i < out.count[s]; ++i) if (out.n[s][i].midi == m) return;
-        if (out.count[s] < max) out.n[s][out.count[s]++] = { m, src };
+        if (out.count[s] < a.cap (s)) out.n[s][out.count[s]++] = { m, src };
     };
     const bool octUp = a.style != 2 && a.style != 3 && a.dbl > 0.55f && a.size > 0.45f;
 
@@ -73,7 +83,7 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     {
         for (int s = 0; s < 7; ++s)
             for (int i = 0; i < k; ++i)
-                if (notes[i].midi >= kSections[s].lo && notes[i].midi <= kSections[s].hi) add (s, notes[i].midi, notes[i].src, 3);
+                if (notes[i].midi >= kSections[s].lo && notes[i].midi <= kSections[s].hi) add (s, notes[i].midi, notes[i].src);
         return;
     }
     if (a.style == 3)  // minimal: one section per note
@@ -135,26 +145,24 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
 }
 
 // Exact minimum-movement assignment of new section notes to existing voices.
-// Sections hold at most three voices, so every permutation is tested: optimal, and cheap.
+// Sections hold at most four voices, so all 24 permutations are tested: optimal, and cheap.
 inline void assignVoices (const float* current, int nc, const int* targets, int nt, int* mapping /* mapping[target] = voice or -1 */)
 {
     for (int t = 0; t < nt; ++t) mapping[t] = -1;
     if (nc == 0 || nt == 0) return;
-    int perm[3] = { 0, 1, 2 };
-    float best = 1.0e9f; int bestMap[3] = { -1, -1, -1 };
+    float best = 1.0e9f; int bestMap[kMaxVoices] = { -1, -1, -1, -1 };
     const int n = std::max (nc, nt);
-    int idx[3] = { 0, 1, 2 };
-    (void) perm;
+    int idx[kMaxVoices] = { 0, 1, 2, 3 };
     do
     {
-        float cost = 0; int map[3] = { -1, -1, -1 };
+        float cost = 0; int map[kMaxVoices] = { -1, -1, -1, -1 };
         for (int t = 0; t < nt; ++t)
         {
             const int v = idx[t];
             if (v < nc) { cost += std::fabs (current[v] - (float) targets[t]); map[t] = v; }
             else cost += 6.0f;  // a new voice costs about half an octave of movement
         }
-        if (cost < best) { best = cost; for (int t = 0; t < 3; ++t) bestMap[t] = map[t]; }
+        if (cost < best) { best = cost; for (int t = 0; t < kMaxVoices; ++t) bestMap[t] = map[t]; }
     } while (std::next_permutation (idx, idx + n));
     for (int t = 0; t < nt; ++t) mapping[t] = bestMap[t];
 }

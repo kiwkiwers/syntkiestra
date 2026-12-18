@@ -145,6 +145,13 @@ namespace Cloudseed
 			SetDiffuserSeed(1, 0.0);
 		}
 
+		// Not real-time safe: call from prepare
+		void Allocate(int lineSamples, int allpassSamples)
+		{
+			delay.Allocate(lineSamples);
+			diffuser.Allocate(allpassSamples);
+		}
+
 		void SetSamplerate(int samplerate)
 		{
 			diffuser.SetSamplerate(samplerate);

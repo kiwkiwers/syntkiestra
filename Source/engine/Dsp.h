@@ -40,6 +40,14 @@ inline float fastLog2 (float x)
     return e + t * (2.885390082f + t2 * (0.961796694f + t2 * (0.577078016f + t2 * 0.412198583f)));
 }
 inline float fastExp (float x) { return fastExp2 (x * 1.442695041f); }
+// sin (2 pi x) for any x, max error about 1e-4: for slow modulation, not for audio oscillators
+inline float fastSinCycles (float x)
+{
+    float t = x - std::floor (x);            // 0..1
+    t = t < 0.5f ? t : t - 1.0f;             // -0.5..0.5
+    const float y = 8.0f * t - 16.0f * t * std::fabs (t);
+    return 0.225f * (y * std::fabs (y) - y) + y;
+}
 inline float fastPow (float b, float e) { return b <= 0.0f ? 0.0f : fastExp2 (e * fastLog2 (b)); }
 inline float fastDbToGain (float db) { return fastExp2 (db * 0.1660964047f); }
 inline float fastMidiToHz (float m, float a4) { return a4 * fastExp2 ((m - 69.0f) * (1.0f / 12.0f)); }

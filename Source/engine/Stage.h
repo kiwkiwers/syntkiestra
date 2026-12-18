@@ -47,7 +47,7 @@ public:
             dirL[s].prepare (kDirLen);
             dirR[s].prepare (kDirLen);
         }
-        bleedL.prepare (4096); bleedR.prepare (4096);
+        bleedBufL.prepare (4096); bleedBufR.prepare (4096);
         bleedLp[0].setCutoff (3800.0f, sr); bleedLp[1].setCutoff (3800.0f, sr);
         haveGeo = false; fadePos = kFade;
         reset();
@@ -59,8 +59,8 @@ public:
             er[s].clear(); dirL[s].clear(); dirR[s].clear();
             airL[s].reset(); airR[s].reset();
         }
-        bleedL.clear(); bleedR.clear();
-        erAirL.reset(); erAirR.reset();
+        bleedBufL.clear(); bleedBufR.clear();
+        for (int f = 0; f < 3; ++f) { erAirL[f].reset(); erAirR[f].reset(); }
     }
 
     // Call once per block (cheap when nothing changed).
@@ -73,10 +73,14 @@ public:
     float directGain (int s) const { return dGainT[s]; }
     float azimuthPan (int s) const { return panT[s]; }
 
-    // sec*: per-section stereo buses (n samples). Adds the direct sound, early reflections and
-    // bleed to outL/outR. erLevel scales the reflections, bleed is 0..1.
-    void process (float* const* secL, float* const* secR, const bool* secActive, float* outL, float* outR,
-                  int n, float erLevel, float bleed)
+    // sec*: per-section stereo buses (n samples). Writes the direct sound plus early reflections
+    // of each family (strings, winds, brass) into famL/famR[family], and the bleed between
+    // sections into bleedL/bleedR. erLevel[family] scales the reflections (0 = dry), bleedFrom
+    // says which families leak into the bleed bus.
+    void process (float* const* secL, float* const* secR, const bool* secActive,
+                  float* const* famL, float* const* famR, float* bleedL, float* bleedR,
+                  int n, const float* erLevel, const bool* bleedFrom, float bleed,
+                  const bool* erApart = nullptr, float* erOutL = nullptr, float* erOutR = nullptr)
     {
         if (havePending && fadePos >= kFade)
         {
@@ -88,7 +92,7 @@ public:
         const TapSet& A = sets[cur];
         const TapSet& B = sets[1 - cur];
         const float airA = kRooms[currentGeo.room].airHz;
-        erAirL.setCutoff (airA, sr); erAirR.setCutoff (airA, sr);
+        for (int f = 0; f < 3; ++f) { erAirL[f].setCutoff (airA, sr); erAirR[f].setCutoff (airA, sr); }
         const float bleedGain = bleed * 0.22f;
         const int bd1 = (int) (0.0090f * sr), bd2 = (int) (0.0135f * sr);
 
@@ -97,9 +101,11 @@ public:
             const bool fading = fadePos < kFade;
             const float fade = fading ? (float) fadePos / (float) kFade : 1.0f;
             const float wA = fading ? std::sin (0.5f * kPi * fade) : 1.0f, wB = fading ? std::cos (0.5f * kPi * fade) : 0.0f;
-            float l = 0, r = 0, el = 0, erR = 0, bl = 0;
+            float l[3] {}, r[3] {}, el[3] {}, erR[3] {};
+            float bl = 0;
             for (int s = 0; s < 7; ++s)
             {
+                const int f = kSections[s].family;
                 // smoothed direct delay, gain and air absorption per section
                 dDel[s] += (dDelT[s] - dDel[s]) * smoothK;
                 dGain[s] += (dGainT[s] - dGain[s]) * smoothK;
@@ -111,13 +117,14 @@ public:
                 float yl = hermite (dirL[s], dDel[s]) * dGain[s];
                 float yr = hermite (dirR[s], dDel[s]) * dGain[s];
                 yl = airL[s].process (yl); yr = airR[s].process (yr);
-                l += yl; r += yr;
-                bl += m * dGain[s];
+                l[f] += yl; r[f] += yr;
+                if (bleedFrom[f]) bl += m * dGain[s];
+                if (erLevel[f] <= 0.0f) continue;
                 const auto& ta = A.t[s];
                 for (int k = 0; k < kTaps; ++k)
                 {
                     const float x = er[s].read (ta.d[k]);
-                    el += x * ta.gl[k] * wA; erR += x * ta.gr[k] * wA;
+                    el[f] += x * ta.gl[k] * wA; erR[f] += x * ta.gr[k] * wA;
                 }
                 if (fading)
                 {
@@ -125,15 +132,23 @@ public:
                     for (int k = 0; k < kTaps; ++k)
                     {
                         const float x = er[s].read (tb.d[k]);
-                        el += x * tb.gl[k] * wB; erR += x * tb.gr[k] * wB;
+                        el[f] += x * tb.gl[k] * wB; erR[f] += x * tb.gr[k] * wB;
                     }
                 }
             }
-            bleedL.push (bl); bleedR.push (bl);
-            const float b1 = bleedLp[0].process (bleedL.read (bd1)) * bleedGain;
-            const float b2 = bleedLp[1].process (bleedR.read (bd2)) * bleedGain;
-            outL[i] += l + erAirL.process (el) * erLevel + b1;
-            outR[i] += r + erAirR.process (erR) * erLevel + b2;
+            bleedBufL.push (bl); bleedBufR.push (bl);
+            bleedL[i] = bleedLp[0].process (bleedBufL.read (bd1)) * bleedGain;
+            bleedR[i] = bleedLp[1].process (bleedBufR.read (bd2)) * bleedGain;
+            float oL = 0.0f, oR = 0.0f;
+            for (int f = 0; f < 3; ++f)
+            {
+                // reflections either ride with the family or go to a separate bus (dry stems, wet return)
+                const float eL = erLevel[f] > 0.0f ? erAirL[f].process (el[f]) * erLevel[f] : 0.0f;
+                const float eR = erLevel[f] > 0.0f ? erAirR[f].process (erR[f]) * erLevel[f] : 0.0f;
+                if (erApart != nullptr && erApart[f]) { famL[f][i] = l[f]; famR[f][i] = r[f]; oL += eL; oR += eR; }
+                else { famL[f][i] = l[f] + eL; famR[f][i] = r[f] + eR; }
+            }
+            if (erOutL != nullptr) { erOutL[i] = oL; erOutR[i] = oR; }
             if (fadePos < kFade) ++fadePos;
         }
         for (int s = 0; s < 7; ++s) quietCount[s] = secActive[s] ? 0 : quietCount[s] + n;
@@ -147,8 +162,8 @@ private:
     bool haveGeo = false, havePending = false;
     Geometry pendingGeo, currentGeo;
     float sr = 48000.0f;
-    DelayBuf er[7], dirL[7], dirR[7], bleedL, bleedR;
-    OnePoleLP airL[7], airR[7], erAirL, erAirR, bleedLp[2];
+    DelayBuf er[7], dirL[7], dirR[7], bleedBufL, bleedBufR;
+    OnePoleLP airL[7], airR[7], erAirL[3], erAirR[3], bleedLp[2];
     float dDel[7] {}, dDelT[7] {}, dGain[7] { 1, 1, 1, 1, 1, 1, 1 }, dGainT[7] { 1, 1, 1, 1, 1, 1, 1 }, panT[7] {};
     int quietCount[7] {};
     float smoothK = 0.001f;

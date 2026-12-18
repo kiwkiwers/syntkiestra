@@ -42,6 +42,13 @@ enum P : int
     STEP_RATE, STEP_GLIDE,
     STEP0, STEP1, STEP2, STEP3, STEP4, STEP5, STEP6, STEP7,
     STEP8, STEP9, STEP10, STEP11, STEP12, STEP13, STEP14, STEP15,
+    // added in 1.1 (appended, so sessions saved with 1.0 keep their values)
+    SHORTS, SCOOP,
+    FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6,           // ostinato pattern per section
+    FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6,    // step length
+    FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6,    // stroke length
+    FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6,
+    FSWING, FACCENT,
     NUM_PARAMS
 };
 
@@ -87,13 +94,39 @@ constexpr int kTposIndex[kNumSections]  = { TPOS0, TPOS1, TPOS2, TPOS3, TPOS4, T
 constexpr int kTrateIndex[kNumSections] = { TRATE0, TRATE1, TRATE2, TRATE3, TRATE4, TRATE5, TRATE6 };
 constexpr int kMuteIndex[kNumSections]  = { MUTE0, MUTE1, MUTE2, MUTE3, MUTE4, -1, MUTE6 };
 constexpr int kLevelIndex[kNumSections] = { LV0, LV1, LV2, LV3, LV4, LV5, LV6 };
+constexpr int kFigIndex[kNumSections]   = { FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6 };
+constexpr int kFdivIndex[kNumSections]  = { FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6 };
+constexpr int kFlenIndex[kNumSections]  = { FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6 };
+constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6 };
 
 // Technique choice indices per family
 namespace tech
 {
-    enum Strings { S_NORMALE, S_FLAUTANDO, S_COLLEGNO, S_TREMOLO, S_HARMONICS, S_PIZZ };
-    enum Winds   { W_NORMALE, W_FLUTTER, W_BREATHY, W_GROWL, W_CLICKS };
-    enum Brass   { B_NORMALE, B_FLUTTER, B_GROWL, B_FALL, B_CUIVRE };
+    enum Strings { S_NORMALE, S_FLAUTANDO, S_COLLEGNO, S_TREMOLO, S_HARMONICS, S_PIZZ, S_TRILL_H, S_TRILL_W, S_REBOW };
+    enum Winds   { W_NORMALE, W_FLUTTER, W_BREATHY, W_GROWL, W_CLICKS, W_TRILL_H, W_TRILL_W };
+    enum Brass   { B_NORMALE, B_FLUTTER, B_GROWL, B_FALL, B_CUIVRE, B_TRILL_H, B_TRILL_W, B_RIP };
     enum BrassMute { M_OPEN, M_STRAIGHT, M_CUP, M_HARMON };
+
+    // Keyswitches: nine slots, mapped to the closest technique of each family
+    constexpr int kKeyswitches = 9;
+    constexpr int kKeyswitchMap[kKeyswitches][3] = {
+        { S_NORMALE,   W_NORMALE,  B_NORMALE },   // normale
+        { S_FLAUTANDO, W_BREATHY,  B_NORMALE },   // flautando / breathy
+        { S_TREMOLO,   W_FLUTTER,  B_FLUTTER },   // tremolo / flutter tongue
+        { S_PIZZ,      W_CLICKS,   B_NORMALE },   // pizzicato / key clicks
+        { S_HARMONICS, W_NORMALE,  B_NORMALE },   // harmonics
+        { S_COLLEGNO,  W_GROWL,    B_GROWL },     // col legno / growl
+        { S_TRILL_H,   W_TRILL_H,  B_TRILL_H },   // trill, half step
+        { S_TRILL_W,   W_TRILL_W,  B_TRILL_W },   // trill, whole step
+        { S_REBOW,     W_NORMALE,  B_RIP },       // rebow / rip
+    };
+}
+
+// Ostinato figures: 16-step patterns (bit i = step i)
+namespace figure
+{
+    enum { OFF, PULSE, OFFBEAT, GALLOP, SYNCOPATED, ARP_UP, ARP_UPDOWN };
+    constexpr unsigned kPattern[7] = { 0x0000u, 0xFFFFu, 0xAAAAu, 0xDDDDu, 0x4949u, 0xFFFFu, 0xFFFFu };
+    constexpr double kStepBeats[5] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0 };   // 1/4, 1/8, 1/8T, 1/16, 1/16T
 }
 } // namespace sk

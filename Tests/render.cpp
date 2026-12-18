@@ -109,6 +109,79 @@ int main (int argc, char** argv)
         ev.push_back ({ 4.5, 0x81, 60, 100 }); ev.push_back ({ 4.6, 0x82, 67, 30 });
         len = 7.0;
     }
+    else if (scen == "mpe-dense")
+    {
+        // a Seaboard-like stream: five notes, each sending bend, pressure and slide every millisecond
+        st.mpe = 0;
+        for (int v = 0; v < 5; ++v)
+        {
+            const uint8_t c = (uint8_t) (1 + v);
+            ev.push_back ({ 0.1 + v * 0.01, (uint8_t) (0x90 | c), (uint8_t) (55 + v * 4), 90 });
+            for (int i = 0; i < 4000; ++i)
+            {
+                const double t = 0.12 + i * 0.001;
+                const int bend = 8192 + (int) (300 * std::sin (i * 0.004 + v));
+                ev.push_back ({ t, (uint8_t) (0xE0 | c), (uint8_t) (bend & 127), (uint8_t) (bend >> 7) });
+                ev.push_back ({ t, (uint8_t) (0xD0 | c), (uint8_t) (60 + 40 * std::sin (i * 0.002 + v)), 0 });
+                ev.push_back ({ t, (uint8_t) (0xB0 | c), 74, (uint8_t) (64 + 50 * std::sin (i * 0.003 + v)) });
+            }
+            ev.push_back ({ 4.2, (uint8_t) (0x80 | c), (uint8_t) (55 + v * 4), 64 });
+        }
+        len = 5.5;
+    }
+    else if (scen == "figures")
+    {
+        setP ("fig_v1", 1); setP ("fdiv_v1", 3); setP ("flen_v1", 0.35f);       // pulse in 16ths
+        setP ("fig_vc", 3); setP ("fdiv_vc", 3);                                  // gallop
+        setP ("fig_va", 5); setP ("fdiv_va", 1);                                  // arpeggio in 8ths
+        setP ("fig_br", 4); setP ("fdiv_br", 1); setP ("size", 0.8f);             // syncopated brass
+        setP ("fswing", 0.3f);
+        if (std::getenv ("FIGALL")) { setP ("fig_v2", 1); setP ("fdiv_v2", 3); setP ("fig_cb", 2); setP ("fdiv_cb", 1); setP ("fig_ww", 2); setP ("fdiv_ww", 1); setP ("mix", 0.1f); }
+        chord (0.0, 4.0, { 50, 57, 62, 65, 69 });
+        len = 5.0;
+    }
+    else if (scen == "keyswitch")
+    {
+        st.keyswitchStart = 12;
+        chord (0.2, 5.5, { 48, 55, 64, 67 });
+        ev.push_back ({ 1.5, 0x90, 15, 100 }); ev.push_back ({ 1.6, 0x80, 15, 0 });   // pizzicato
+        ev.push_back ({ 2.6, 0x90, 18, 100 }); ev.push_back ({ 2.7, 0x80, 18, 0 });   // trill, half step
+        ev.push_back ({ 3.8, 0x90, 14, 100 }); ev.push_back ({ 3.9, 0x80, 14, 0 });   // tremolo
+        ev.push_back ({ 4.6, 0x90, 12, 100 }); ev.push_back ({ 4.7, 0x80, 12, 0 });   // normale
+        len = 6.5;
+    }
+    else if (scen == "trills")
+    {
+        for (const char* id : { "v1", "v2", "va", "vc", "cb" }) setP ((std::string ("t_") + id).c_str(), 7);
+        setP ("t_ww", 5); setP ("t_br", 7); setP ("size", 0.85f);
+        chord (0.2, 3.5, { 50, 57, 62, 66, 69 });
+        len = 4.5;
+    }
+    else if (scen == "rise")
+    {
+        setP ("shape", 6); setP ("spread", 0.7f); setP ("size", 0.85f);
+        chord (0.2, 3.5, { 48, 55, 60, 64, 67 }, 110);
+        len = 5.0;
+    }
+    else if (scen == "shorts")
+    {
+        setP ("shorts", 0.9f); setP ("size", 0.7f);
+        for (int i = 0; i < 16; ++i) chord (0.2 + i * 0.214, 0.2 + i * 0.214 + 0.09, { 48, 55, 64 + (i % 4 == 0 ? 3 : 0) }, i % 4 == 0 ? 120 : 90);
+        len = 4.5;
+    }
+    else if (scen == "rip")
+    {
+        setP ("t_br", 7); setP ("size", 0.9f); setP ("dyn", 0.8f);
+        chord (0.2, 2.0, { 48, 55, 60, 64 }, 120);
+        chord (2.4, 4.0, { 50, 57, 62, 65 }, 120);
+        len = 5.0;
+    }
+    else if (scen == "divisi")
+    {
+        setP ("size", 1.0f); setP ("mode", 1);
+        chord (0.2, 2.5, { 52, 55, 59, 62, 64, 67, 71, 74, 76 });
+        len = 3.0;
+    }
     else if (scen == "legato")
     {
         setP ("legato", 1); setP ("glide", 0.5f);
@@ -117,13 +190,20 @@ int main (int argc, char** argv)
         chord (0.2, 4.9, { 48 });
         len = 7.0;
     }
+    const bool multi = std::getenv ("OUTPUTS") != nullptr;
+    if (multi) st.outputs = std::atoi (std::getenv ("OUTPUTS"));
     e.pushSettings (st);
+    if (const char* so = std::getenv ("SOLO")) { StageLayout lay; lay.solo[std::atoi (so)] = true; e.pushStage (lay); }
     Routes rt; rt.n = 1; rt.r[0] = { SRC_LFO1, paramIndex ("color"), 0.2f };
     e.pushRoutes (rt);
 
-    std::sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
+    std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
     const int total = (int) (len * sr);
     std::vector<float> L ((size_t) total), R ((size_t) total);
+    std::vector<float> aux[6];
+    for (auto& a : aux) a.assign ((size_t) total, 0.0f);
+    double auxE[3] {};
+    int maxVoices[7] {};
     std::vector<MidiEvent> blockEv;
     size_t ei = 0;
     double busy = 0.0;
@@ -140,7 +220,15 @@ int main (int argc, char** argv)
         }
         e.setTransport (120.0, pos / (double) sr * 2.0, true);
         const auto t0 = std::chrono::steady_clock::now();
-        e.process (L.data() + pos, R.data() + pos, n, blockEv.data(), (int) blockEv.size());
+        if (multi)
+        {
+            float* outs[8] = { L.data() + pos, R.data() + pos, aux[0].data() + pos, aux[1].data() + pos, aux[2].data() + pos, aux[3].data() + pos, aux[4].data() + pos, aux[5].data() + pos };
+            e.process (outs, n, blockEv.data(), (int) blockEv.size());
+            for (int f = 0; f < 3; ++f) for (int i = 0; i < n; ++i) auxE[f] += aux[2 * f][(size_t) (pos + i)] * aux[2 * f][(size_t) (pos + i)];
+        }
+        else e.process (L.data() + pos, R.data() + pos, n, blockEv.data(), (int) blockEv.size());
+        ParamRequest rq[64]; const int nr = e.takeParamRequests (rq, 64);
+        for (int i = 0; i < nr; ++i) { e.setParam (rq[i].index, rq[i].value); std::printf ("  t=%.2f s: %s -> %s\n", pos / (double) sr, paramDefs()[(size_t) rq[i].index].id.c_str(), formatParam (rq[i].index, rq[i].value).c_str()); }
         busy += std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
         for (int i = 0; i < n; ++i)
         {
@@ -149,9 +237,12 @@ int main (int argc, char** argv)
             peak = std::fmax (peak, std::fmax (std::fabs (a), std::fabs (b)));
             sum += a * a + b * b;
         }
-        if (e.readSnapshot (snap)) ++snaps;
+        if (e.readSnapshot (snap)) { ++snaps; for (int s = 0; s < 7; ++s) maxVoices[s] = std::max (maxVoices[s], (int) snap.secVoices[s]); }
     }
     writeWav (out, L, R, sr);
+    if (multi) std::printf ("outputs=%d  main %.1f dB, strings %.1f dB, winds %.1f dB, brass %.1f dB (rms)\n", st.outputs, 10 * std::log10 (sum / (2.0 * total) + 1e-20),
+                             10 * std::log10 (auxE[0] / total + 1e-20), 10 * std::log10 (auxE[1] / total + 1e-20), 10 * std::log10 (auxE[2] / total + 1e-20));
+    std::printf ("max voices per section: %d %d %d %d %d %d %d   render path: %s\n", maxVoices[0], maxVoices[1], maxVoices[2], maxVoices[3], maxVoices[4], maxVoices[5], maxVoices[6], e.renderPath());
     std::printf ("scenario=%s sr=%d block=%d  peak=%.3f (%.1f dBFS)  rms=%.1f dBFS  bad=%d  realtime=%.1fx  cpu=%.1f%%  snaps=%d players=%d\n",
                  scen.c_str(), sr, block, peak, 20 * std::log10 (peak + 1e-12), 10 * std::log10 (sum / (2.0 * total) + 1e-20), bad,
                  len / busy, 100.0 * busy / len, snaps, (int) snap.playersSounding);

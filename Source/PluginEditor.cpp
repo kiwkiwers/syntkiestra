@@ -105,7 +105,61 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
         obj->setProperty ("store", SyntkiestraProcessor::readStore());
         obj->setProperty ("version", JucePlugin_VersionString);
         obj->setProperty ("host", juce::PluginHostType().getHostDescription());
+        obj->setProperty ("presets", SyntkiestraProcessor::listPresets());
+        obj->setProperty ("presetFolder", SyntkiestraProcessor::presetFolder().getFullPathName());
         done (juce::var (obj));
+    });
+    // ---- user presets, one file each
+    o = o.withNativeFunction ("presetList", [] (Args, Done done) { done (SyntkiestraProcessor::listPresets()); });
+    o = o.withNativeFunction ("presetSave", [] (Args a, Done done)
+    {
+        done (a.size() >= 2 && SyntkiestraProcessor::savePreset (a[0].toString(), a[1]));
+    });
+    o = o.withNativeFunction ("presetDelete", [] (Args a, Done done)
+    {
+        done (a.size() >= 1 && SyntkiestraProcessor::deletePreset (a[0].toString()));
+    });
+    o = o.withNativeFunction ("presetReveal", [] (Args a, Done done)
+    {
+        const auto f = a.size() >= 1 ? SyntkiestraProcessor::presetFile (a[0].toString()) : juce::File();
+        if (f.existsAsFile()) f.revealToUser(); else SyntkiestraProcessor::presetFolder().startAsProcess();
+        done (true);
+    });
+    o = o.withNativeFunction ("presetImport", [this] (Args, Done done)
+    {
+        // copies the chosen files into the preset folder and answers with their names
+        chooser = std::make_unique<juce::FileChooser> ("import presets", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
+                                                       juce::String ("*") + SyntkiestraProcessor::kPresetExt);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
+                              [done] (const juce::FileChooser& fc)
+                              {
+                                  juce::Array<juce::var> names;
+                                  for (const auto& f : fc.getResults())
+                                  {
+                                      auto v = SyntkiestraProcessor::readPresetFile (f);
+                                      if (! v.isObject()) continue;
+                                      const auto name = v["name"].toString();
+                                      if (SyntkiestraProcessor::savePreset (name, v)) names.add (name);
+                                  }
+                                  done (names);
+                              });
+    });
+    o = o.withNativeFunction ("presetExport", [this] (Args a, Done done)
+    {
+        if (a.size() < 1) { done (false); return; }
+        const auto src = SyntkiestraProcessor::presetFile (a[0].toString());
+        if (! src.existsAsFile()) { done (false); return; }
+        chooser = std::make_unique<juce::FileChooser> ("export preset",
+                                                       juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile (src.getFileName()),
+                                                       juce::String ("*") + SyntkiestraProcessor::kPresetExt);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [done, src] (const juce::FileChooser& fc)
+                              {
+                                  auto dest = fc.getResult();
+                                  if (dest == juce::File()) { done (false); return; }
+                                  if (! dest.hasFileExtension (SyntkiestraProcessor::kPresetExt)) dest = dest.withFileExtension (SyntkiestraProcessor::kPresetExt);
+                                  done (src.copyFileTo (dest));
+                              });
     });
     o = o.withNativeFunction ("setExtra", [this] (Args a, Done done)
     {
@@ -227,6 +281,11 @@ void SyntkiestraEditor::timerCallback()
     o->setProperty ("mpe", (bool) snap.mpeActive);
     o->setProperty ("players", (int) snap.playersSounding);
     o->setProperty ("cpu", std::round (snap.cpu * 1000.0f) / 1000.0f);
+    juce::Array<juce::var> fig;
+    for (int s = 0; s < 7; ++s) fig.add ((int) snap.figStep[s]);
+    o->setProperty ("fig", fig);
+    o->setProperty ("ks", (int) snap.keyswitch);
+    o->setProperty ("routed", (int) snap.routedFamilies);
     browser.emitEventIfBrowserIsVisible ("engine", juce::var (o));
 }
 

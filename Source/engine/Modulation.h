@@ -49,7 +49,7 @@ struct RouteTable
         for (int i = 0; i < rs.n && i < kMaxRoutes; ++i)
         {
             const Route& x = rs.r[i];
-            if (x.src <= SRC_NONE || x.src >= NUM_SRC || x.dest < 0 || x.dest >= NUM_PARAMS || x.depth == 0.0f) continue;
+            if (x.src <= SRC_NONE || x.src >= NUM_SRC || x.dest < 0 || x.dest >= NUM_PARAMS || std::fabs (x.depth) < 1.0e-6f) continue;
             if (paramDefs()[(size_t) x.dest].isChoice) continue;
             r[n] = x; next[n] = first[x.dest]; first[x.dest] = n; ++n;
         }
@@ -76,7 +76,7 @@ inline float lfoShape (int shape, double phase, uint32_t seed)
     const uint32_t cycle = (uint32_t) (int64_t) fl;
     switch (shape)
     {
-        case 0: return std::sin (kTwoPi * p);
+        case 0: return fastSinCycles (p);
         case 1: return p < 0.25f ? 4.0f * p : (p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f);
         case 2: return 1.0f - 2.0f * p;
         case 3: return p < 0.5f ? 1.0f : -1.0f;

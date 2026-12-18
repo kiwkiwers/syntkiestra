@@ -24,18 +24,33 @@ THE SOFTWARE.
 
 #include "ModulatedDelay.h"
 #include "Utils.h"
+#include <algorithm>
+#include <vector>
 #include <stdint.h>
+#include <cmath>
 
 namespace Cloudseed
 {
+#ifndef SK_MODSIN
+#define SK_MODSIN
+// syntkiestra patch 7: polynomial sine for the slow delay modulation (std::sin dominated the profile)
+inline double ModSin(double phase)
+{
+	double t = phase - std::floor(phase);
+	t = t < 0.5 ? t : t - 1.0;
+	const double y = 8.0 * t - 16.0 * t * std::fabs(t);
+	return 0.225 * (y * std::fabs(y) - y) + y;
+}
+#endif
+
 	class ModulatedDelay
 	{
 	private:
 
 		static const int ModulationUpdateRate = 8;
-		static const int DelayBufferSize = 192000 * 2;
-
-		float delayBuffer[DelayBufferSize] = { 0 };
+		// sized by Allocate() for the sample rate (syntkiestra patch 6); was a fixed 384000 floats
+		int DelayBufferSize = 4096;
+		std::vector<float> delayBuffer = std::vector<float> (4096, 0.0f);
 		int writeIndex;
 		int readIndexA;
 		int readIndexB;
@@ -94,7 +109,16 @@ namespace Cloudseed
 
 		void ClearBuffers()
 		{
-			Utils::ZeroBuffer(delayBuffer, DelayBufferSize);
+			Utils::ZeroBuffer(delayBuffer.data(), DelayBufferSize);
+		}
+
+		// Not real-time safe: call from prepare
+		void Allocate(int size)
+		{
+			DelayBufferSize = std::max(size, 64);
+			delayBuffer.assign((size_t)DelayBufferSize, 0.0f);
+			writeIndex = 0;
+			Update();
 		}
 
 
@@ -105,8 +129,10 @@ namespace Cloudseed
 			if (modPhase > 1)
 				modPhase = std::fmod(modPhase, 1.0);
 
-			auto mod = std::sin(modPhase * 2 * M_PI);
+			auto mod = ModSin(modPhase);
 			auto totalDelay = SampleDelay + ModAmount * mod;
+			if (totalDelay > DelayBufferSize - 2) totalDelay = DelayBufferSize - 2;
+			if (totalDelay < 0) totalDelay = 0;
 
 			auto delayA = (int)totalDelay;
 			auto delayB = (int)totalDelay + 1;

@@ -14,3 +14,11 @@ Credit: Ghost Note Audio, the original authors of the Cloud Seed algorithm.
 4. MSVC-only `std::sinf`/`std::sqrtf`/`std::expf` calls replaced with the standard overloads.
 5. `std::rand()` (used for modulation start phases) replaced with a small deterministic generator,
    so the same project renders identically every time.
+6. Delay buffers (`ModulatedDelay`, `ModulatedAllpass`, `MultitapDelay`) are sized for the sample
+   rate when `SetSamplerate` runs (in prepare, never on the audio thread) instead of fixed arrays
+   for 384,000 samples. Every delay is clamped to its buffer. Memory per instance drops from
+   about 67 MB to about 9 MB at 48 kHz.
+
+7. `DSP/ModulatedAllpass.h`, `DSP/ModulatedDelay.h`: the modulation LFO uses a polynomial sine
+   (`ModSin`, error about 1e-4) instead of `std::sin`. It only moves delay times by a few
+   samples, so the difference is inaudible, and it was the largest single cost in the reverb.

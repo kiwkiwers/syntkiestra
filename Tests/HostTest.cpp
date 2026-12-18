@@ -1,7 +1,43 @@
-// Loads the built VST3 like a DAW would: instantiate, play MIDI, check the audio, save and
-// restore state. Run: syntkiestra_host_test <path to syntkiestra.vst3>
+// Loads the built VST3 like a DAW would: instantiate, play MIDI, check the audio on every
+// output, keyswitches, save and restore state, and a session saved by version 1.0.
+// Run: syntkiestra_host_test <path to syntkiestra.vst3>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
+
+namespace
+{
+int failures = 0;
+void check (bool ok, const char* what)
+{
+    std::printf ("  %s  %s\n", ok ? "ok  " : "FAIL", what);
+    if (! ok) ++failures;
+}
+double db (double x) { return 10.0 * std::log10 (x + 1.0e-20); }
+
+// A hosted VST3's state is the host wrapper's XML, with the plugin's own data as base64 in "IComponent".
+std::unique_ptr<juce::XmlElement> pluginState (const juce::MemoryBlock& outer)
+{
+    auto head = juce::AudioProcessor::getXmlFromBinary (outer.getData(), (int) outer.getSize());
+    if (head == nullptr) return {};
+    auto* c = head->getChildByName ("IComponent");
+    if (c == nullptr) return {};
+    juce::MemoryBlock mem;
+    if (! mem.fromBase64Encoding (c->getAllSubText())) return {};
+    return juce::AudioProcessor::getXmlFromBinary (mem.getData(), (int) mem.getSize());
+}
+juce::MemoryBlock withPluginState (const juce::MemoryBlock& outer, const juce::XmlElement& inner)
+{
+    auto head = juce::AudioProcessor::getXmlFromBinary (outer.getData(), (int) outer.getSize());
+    juce::MemoryBlock pb;
+    juce::AudioProcessor::copyXmlToBinary (inner, pb);
+    auto* c = head->getChildByName ("IComponent");
+    c->deleteAllTextElements();
+    c->addTextElement (pb.toBase64Encoding());
+    juce::MemoryBlock out;
+    juce::AudioProcessor::copyXmlToBinary (*head, out);
+    return out;
+}
+} // namespace
 
 int main (int argc, char** argv)
 {
@@ -11,13 +47,21 @@ int main (int argc, char** argv)
     juce::OwnedArray<juce::PluginDescription> found;
     fmt.findAllTypesForFile (found, argv[1]);
     if (found.isEmpty()) { std::printf ("FAIL: no plugin found\n"); return 1; }
-    std::printf ("found: %s by %s, instrument=%d, inputs=%d outputs=%d\n", found[0]->name.toRawUTF8(), found[0]->manufacturerName.toRawUTF8(),
-                 (int) found[0]->isInstrument, found[0]->numInputChannels, found[0]->numOutputChannels);
+    std::printf ("found: %s %s by %s, instrument=%d, inputs=%d outputs=%d\n", found[0]->name.toRawUTF8(), found[0]->version.toRawUTF8(),
+                 found[0]->manufacturerName.toRawUTF8(), (int) found[0]->isInstrument, found[0]->numInputChannels, found[0]->numOutputChannels);
     juce::String err;
     auto plugin = fmt.createInstanceFromDescription (*found[0], 48000.0, 512, err);
     if (plugin == nullptr) { std::printf ("FAIL: %s\n", err.toRawUTF8()); return 1; }
-    std::printf ("parameters: %d, latency: %d, tail: %.1f s\n", plugin->getParameters().size(), plugin->getLatencySamples(), plugin->getTailLengthSeconds());
-    plugin->setPlayConfigDetails (0, 2, 48000.0, 512);
+
+    std::printf ("output buses:");
+    for (int b = 0; b < plugin->getBusCount (false); ++b)
+        std::printf (" %s(%d%s)", plugin->getBus (false, b)->getName().toRawUTF8(), plugin->getBus (false, b)->getNumberOfChannels(),
+                     plugin->getBus (false, b)->isEnabled() ? "" : ", off");
+    std::printf ("\nparameters: %d, latency: %d, tail: %.1f s\n", plugin->getParameters().size(), plugin->getLatencySamples(), plugin->getTailLengthSeconds());
+    check (plugin->getBusCount (false) == 4, "four output buses: main, strings, winds, brass");
+    plugin->enableAllBuses();
+    const int outCh = plugin->getTotalNumOutputChannels();
+    check (outCh == 8, "all buses on gives eight channels");
     plugin->prepareToPlay (48000.0, 512);
 
     auto findParam = [&] (const juce::String& name) -> juce::AudioProcessorParameter*
@@ -25,41 +69,120 @@ int main (int argc, char** argv)
         for (auto* p : plugin->getParameters()) if (p->getName (64) == name) return p;
         return nullptr;
     };
-    if (auto* p = findParam ("size")) { p->setValueNotifyingHost (0.9f); std::printf ("size -> %s\n", p->getCurrentValueAsText().toRawUTF8()); }
-    if (auto* p = findParam ("violins i technique")) { p->setValueNotifyingHost (3.0f / 5.0f); std::printf ("violins i technique -> %s\n", p->getCurrentValueAsText().toRawUTF8()); }
-    if (auto* p = findParam ("violins i bow position")) { p->setValueNotifyingHost (0.85f); std::printf ("bow -> %s\n", p->getCurrentValueAsText().toRawUTF8()); }
-
-    juce::AudioBuffer<float> buf (2, 512);
-    double sumSq = 0.0; float peak = 0.0f; int bad = 0; long n = 0;
-    const int blocks = (int) (48000.0 * 6.0 / 512);
-    for (int b = 0; b < blocks; ++b)
+    auto setText = [&] (const char* name, const char* text)
     {
-        juce::MidiBuffer midi;
-        if (b == 5) for (int note : { 48, 55, 64, 67 }) midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), 17);
-        if (b == 40) midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, 110), 0);
-        if (b == 250) for (int note : { 48, 55, 64, 67 }) midi.addEvent (juce::MidiMessage::noteOff (1, note), 3);
-        buf.clear();
-        plugin->processBlock (buf, midi);
-        for (int c = 0; c < 2; ++c)
-            for (int i = 0; i < 512; ++i)
-            {
-                const float x = buf.getSample (c, i);
-                if (! std::isfinite (x)) ++bad;
-                peak = std::max (peak, std::abs (x)); sumSq += x * x; ++n;
-            }
-    }
-    std::printf ("audio: peak %.1f dBFS, rms %.1f dBFS, bad samples %d\n", 20 * std::log10 (peak + 1e-12), 10 * std::log10 (sumSq / n + 1e-20), bad);
+        if (auto* p = findParam (name)) { p->setValueNotifyingHost (p->getValueForText (text)); return p->getCurrentValueAsText(); }
+        return juce::String ("(missing)");
+    };
+    std::printf ("size -> %s\n", setText ("size", "90%").toRawUTF8());
+    if (auto* p = findParam ("size")) p->setValueNotifyingHost (0.9f);
+    std::printf ("violins i technique -> %s\n", setText ("violins i technique", "tremolo").toRawUTF8());
+    std::printf ("violins i figure -> %s\n", setText ("violins i figure", "pulse").toRawUTF8());
 
+    juce::AudioBuffer<float> buf (outCh, 512);
+    auto play = [&] (double seconds, std::function<void (int, juce::MidiBuffer&)> midiAt, double* rmsOut)
+    {
+        int bad = 0;
+        for (int c = 0; c < 4; ++c) rmsOut[c] = 0.0;
+        const int blocks = (int) (48000.0 * seconds / 512);
+        for (int b = 0; b < blocks; ++b)
+        {
+            juce::MidiBuffer midi;
+            midiAt (b, midi);
+            buf.clear();
+            plugin->processBlock (buf, midi);
+            for (int c = 0; c < outCh; ++c)
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float x = buf.getSample (c, i);
+                    if (! std::isfinite (x) || std::abs (x) > 1.0f) ++bad;
+                    rmsOut[c / 2] += x * x;
+                }
+        }
+        for (int c = 0; c < 4; ++c) rmsOut[c] /= blocks * 512.0 * 2.0;
+        return bad;
+    };
+    auto chord = [] (int b, juce::MidiBuffer& m)
+    {
+        if (b == 5) for (int note : { 48, 55, 64, 67 }) m.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), 17);
+        if (b == 40) m.addEvent (juce::MidiMessage::controllerEvent (1, 1, 110), 0);
+        if (b == 200) for (int note : { 48, 55, 64, 67 }) m.addEvent (juce::MidiMessage::noteOff (1, note), 3);
+    };
+
+    std::printf ("main output only:\n");
+    double rms[4];
+    int bad = play (5.0, chord, rms);
+    std::printf ("  rms main %.1f, strings %.1f, winds %.1f, brass %.1f dBFS\n", db (rms[0]), db (rms[1]), db (rms[2]), db (rms[3]));
+    check (bad == 0, "no bad samples");
+    check (db (rms[0]) > -45.0, "main output plays");
+    check (rms[1] + rms[2] + rms[3] == 0.0, "family outputs silent until switched on");
+
+    // keyswitch: the slot at C-1 + 3 is pizzicato; the host parameter must follow
+    std::printf ("keyswitch:\n");
+    play (0.5, [] (int b, juce::MidiBuffer& m) { if (b == 2) { m.addEvent (juce::MidiMessage::noteOn (1, 15, (juce::uint8) 100), 0); m.addEvent (juce::MidiMessage::noteOff (1, 15), 100); } }, rms);
+    const auto tech = findParam ("violins i technique")->getCurrentValueAsText();
+    std::printf ("  violins i technique is now %s\n", tech.toRawUTF8());
+    check (tech == "pizzicato", "keyswitch changes the host parameter");
+
+    // family outputs, switched on through the saved state like the settings page does
+    std::printf ("family outputs:\n");
     juce::MemoryBlock state;
     plugin->getStateInformation (state);
-    std::printf ("state: %d bytes\n", (int) state.getSize());
+    auto xml = pluginState (state);
+    check (xml != nullptr, "state is readable xml");
+    std::printf ("  saved by version %s\n", xml->getStringAttribute ("version").toRawUTF8());
+    {
+        auto extra = juce::JSON::parse (xml->getStringAttribute ("extra"));
+        if (! extra.isObject()) extra = juce::var (new juce::DynamicObject());
+        juce::var settings (new juce::DynamicObject());
+        settings.getDynamicObject()->setProperty ("outs", 1);
+        extra.getDynamicObject()->setProperty ("settings", settings);
+        xml->setAttribute ("extra", juce::JSON::toString (extra, true));
+        const auto withOuts = withPluginState (state, *xml);
+        plugin->setStateInformation (withOuts.getData(), (int) withOuts.getSize());
+    }
+    if (auto* p = findParam ("violins i technique")) p->setValueNotifyingHost (p->getValueForText ("normale"));
+    bad = play (5.0, chord, rms);
+    std::printf ("  rms main %.1f, strings %.1f, winds %.1f, brass %.1f dBFS\n", db (rms[0]), db (rms[1]), db (rms[2]), db (rms[3]));
+    check (bad == 0, "no bad samples");
+    check (db (rms[1]) > -50.0 && db (rms[2]) > -60.0 && db (rms[3]) > -70.0, "each family plays on its own output");
+    check (db (rms[0]) > -60.0, "main still carries the hall");
+
+    // state round trip
+    std::printf ("state:\n");
+    plugin->getStateInformation (state);
+    std::printf ("  %d bytes\n", (int) state.getSize());
     if (auto* p = findParam ("size")) p->setValueNotifyingHost (0.1f);
     plugin->setStateInformation (state.getData(), (int) state.getSize());
-    float restored = -1.0f;
-    if (auto* p = findParam ("size")) restored = p->getValue();
-    std::printf ("restored size: %.2f (expected 0.90)\n", restored);
+    const float restored = findParam ("size")->getValue();
+    check (std::abs (restored - 0.9f) < 0.01f, "size restored");
+
+    // a session from 1.0: none of the new parameters stored. They must take their defaults.
+    std::printf ("session from 1.0:\n");
+    {
+        auto old = pluginState (state);
+        const juce::StringArray added { "shorts", "scoop", "fswing", "faccent" };
+        for (auto* c = old->getFirstChildElement(); c != nullptr;)
+        {
+            auto* next = c->getNextElement();
+            const auto id = c->getStringAttribute ("id");
+            if (added.contains (id) || id.startsWith ("fig_") || id.startsWith ("fdiv_") || id.startsWith ("flen_") || id.startsWith ("fshift_")) old->removeChildElement (c, true);
+            c = next;
+        }
+        old->setAttribute ("version", "1.0.0");
+        if (auto* p = findParam ("violins i figure")) p->setValueNotifyingHost (p->getValueForText ("gallop"));
+        if (auto* p = findParam ("shorts")) p->setValueNotifyingHost (0.0f);
+        const auto oldState = withPluginState (state, *old);
+        plugin->setStateInformation (oldState.getData(), (int) oldState.getSize());
+        const auto fig = findParam ("violins i figure")->getCurrentValueAsText();
+        const auto shorts = findParam ("shorts")->getCurrentValueAsText();
+        std::printf ("  violins i figure %s, shorts %s, size %.2f\n", fig.toRawUTF8(), shorts.toRawUTF8(), findParam ("size")->getValue());
+        check (fig == "off", "new parameters take their defaults");
+        check (std::abs (findParam ("size")->getValue() - 0.9f) < 0.01f, "old values load");
+        bad = play (2.0, chord, rms);
+        check (bad == 0 && db (rms[0]) > -50.0, "plays after loading");
+    }
     plugin->releaseResources();
-    const bool ok = bad == 0 && peak > 0.01f && peak <= 1.0f && std::abs (restored - 0.9f) < 0.01f;
-    std::printf (ok ? "PASS\n" : "FAIL\n");
-    return ok ? 0 : 1;
+    std::printf (failures == 0 ? "PASS\n" : "FAIL (%d)\n", failures);
+    return failures == 0 ? 0 : 1;
 }

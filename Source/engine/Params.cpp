@@ -47,7 +47,7 @@ static std::vector<ParamDef> build()
     C ("glide", "Glide", 0.3f);
     C ("lift", "Lift", 0.5f);
 
-    H ("shape", "Shape", 1, { "None", "Bloom", "Cascade", "Ripple", "Shimmer", "Swell" });
+    H ("shape", "Shape", 1, { "None", "Bloom", "Cascade", "Ripple", "Shimmer", "Swell", "Rise" });
     C ("spread", "Spread", 0.45f);
     H ("sync", "Sync", 0, { "Free", "1/16", "1/8", "1/4" });
     C ("depth", "Depth", 0.6f);
@@ -96,9 +96,9 @@ static std::vector<ParamDef> build()
     C ("space", "Space", 0.45f);
     C ("volume", "Output", 0.75f);
 
-    const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato" };
-    const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks" };
-    const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre" };
+    const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow" };
+    const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks", "Trill 1/2", "Trill 1" };
+    const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre", "Trill 1/2", "Trill 1", "Rip" };
     for (int s = 0; s < kNumSections; ++s)
         d.push_back ({ std::string ("t_") + secIds[s], std::string (secNames[s]) + " technique", true, 0.0f,
                        s < 5 ? techStrings : (s == 5 ? techWinds : techBrass) });
@@ -142,6 +142,22 @@ static std::vector<ParamDef> build()
         float v = 0.5f + 0.38f * std::sin (i * 0.95f) * (i % 4 == 0 ? 1.0f : 0.7f);
         d.push_back ({ "step" + std::to_string (i + 1), "Step " + std::to_string (i + 1), false, v, {} });
     }
+
+    // 1.1
+    C ("shorts", "Shorts", 0.6f);
+    C ("scoop", "Scoop", 0.5f);
+    for (int s = 0; s < kNumSections; ++s)
+        d.push_back ({ std::string ("fig_") + secIds[s], std::string (secNames[s]) + " figure", true, 0.0f,
+                       { "Off", "Pulse", "Offbeat", "Gallop", "Syncopated", "Arp up", "Arp up-down" } });
+    for (int s = 0; s < kNumSections; ++s)
+        d.push_back ({ std::string ("fdiv_") + secIds[s], std::string (secNames[s]) + " figure rate", true, 1.0f,
+                       { "1/4", "1/8", "1/8T", "1/16", "1/16T" } });
+    for (int s = 0; s < kNumSections; ++s)
+        d.push_back ({ std::string ("flen_") + secIds[s], std::string (secNames[s]) + " figure length", false, 0.5f, {} });
+    for (int s = 0; s < kNumSections; ++s)
+        d.push_back ({ std::string ("fshift_") + secIds[s], std::string (secNames[s]) + " figure shift", false, 0.0f, {} });
+    C ("fswing", "Swing", 0.0f);
+    C ("faccent", "Accent", 0.5f);
     return d;
 }
 
@@ -219,6 +235,7 @@ std::string formatParam (int i, float v)
     if (i == RND_RATE) { std::snprintf (b, sizeof b, "%.2f Hz", conv::randHz (v)); return b; }
     if ((i >= ENV0_A && i <= ENV1_R) && i != ENV0_S && i != ENV1_S) return ms (conv::envMs (v));
     if (i == LFO0_FADE || i == LFO1_FADE || i == LFO2_FADE) { std::snprintf (b, sizeof b, "%.1f s", v * 5.0f); return b; }
+    if (i >= FSHIFT0 && i <= FSHIFT6) { std::snprintf (b, sizeof b, "+%d steps", (int) std::lround (v * 7.0f)); return b; }
     std::snprintf (b, sizeof b, "%d%%", (int) std::lround (v * 100.0f));
     return b;
 }

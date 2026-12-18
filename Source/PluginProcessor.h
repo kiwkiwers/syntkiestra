@@ -52,15 +52,25 @@ public:
     std::array<std::atomic<int>, 128> ccMap;
     void clearMidiMap();
 
-    // file-backed store shared by every instance (presets, favourites, interface preferences)
+    // file-backed store shared by every instance (favourites, interface preferences)
     static juce::File storeFile();
     static juce::var readStore();
     static void writeStore (const juce::var& store);
+
+    // user presets: one .skpreset file (JSON) each, in Documents/syntkiestra/presets
+    static constexpr const char* kPresetExt = ".skpreset";
+    static juce::File presetFolder();
+    static juce::File presetFile (const juce::String& name);
+    static juce::var listPresets();                       // array of preset objects, each with "name"
+    static bool savePreset (const juce::String& name, const juce::var& preset);
+    static bool deletePreset (const juce::String& name);  // moves the file to the recycle bin
+    static juce::var readPresetFile (const juce::File& f); // null if it isn't a preset
 
 private:
     std::vector<std::atomic<float>*> raw;
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<sk::MidiEvent> events;
+    juce::AudioBuffer<float> monoScratch;
     juce::var extra;   // DynamicObject
     mutable juce::CriticalSection extraLock;
 

@@ -67,6 +67,13 @@ namespace Cloudseed
 			SetModRate(modRate);
 		}
 
+		// Not real-time safe: call from prepare
+		void Allocate(int samples)
+		{
+			for (int i = 0; i < MaxStageCount; i++)
+				filters[i].Allocate(samples);
+		}
+
 		void SetSeed(int seed)
 		{
 			this->seed = seed;

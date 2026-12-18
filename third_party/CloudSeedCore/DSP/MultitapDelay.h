@@ -26,6 +26,7 @@ THE SOFTWARE.
 #include <memory>
 #include <array>
 #include <cmath>
+#include <algorithm>
 #include "Utils.h"
 #include "RandomBuffer.h"
 
@@ -35,10 +36,10 @@ namespace Cloudseed
 	{
 	public:
 		static const int MaxTaps = 256;
-		static const int DelayBufferSize = 192000 * 2;
+		int DelayBufferSize = 4800; // sized by Allocate() (syntkiestra patch 6)
 
 	private:
-		float delayBuffer[DelayBufferSize] = { 0 };
+		std::vector<float> delayBuffer = std::vector<float> (4800, 0.0f);
 
 		float tapGains[MaxTaps] = { 0 };
 		float tapPosition[MaxTaps] = { 0 };
@@ -111,7 +112,7 @@ namespace Cloudseed
 				{
 					float offset = tapPosition[j] * lengthScaler;
 					float decayEffective = std::exp(-offset / lengthSamples * 3.3) * decay + (1-decay);
-					int readIdx = writeIdx - (int)offset;
+					int readIdx = writeIdx - std::min((int)offset, DelayBufferSize - 1);
 					if (readIdx < 0) readIdx += DelayBufferSize;
 
 					output[i] += delayBuffer[readIdx] * tapGains[j] * decayEffective * totalGain;
@@ -123,7 +124,15 @@ namespace Cloudseed
 
 		void ClearBuffers()
 		{
-			Utils::ZeroBuffer(delayBuffer, DelayBufferSize);
+			Utils::ZeroBuffer(delayBuffer.data(), DelayBufferSize);
+		}
+
+		// Not real-time safe: call from prepare
+		void Allocate(int size)
+		{
+			DelayBufferSize = std::max(size, 64);
+			delayBuffer.assign((size_t)DelayBufferSize, 0.0f);
+			writeIdx = 0;
 		}
 
 

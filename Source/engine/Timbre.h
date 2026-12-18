@@ -11,6 +11,12 @@
 //  - flutter, growl, tremolo: amplitude modulation handled per player in Engine.cpp.
 //  - brass mutes: resonant filter sets (straight, cup, harmon).
 #pragma once
+#if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+ #include <xmmintrin.h>
+ #define SK_SIMD_SSE 1
+#else
+ #define SK_SIMD_SSE 0
+#endif
 #include "Dsp.h"
 #include "Arranger.h"
 #include "Params.h"
@@ -25,7 +31,7 @@ struct SpecIn
     int tech = 0;
     float techAmt = 1.0f;
     float pos = 0.5f;        // bow position / embouchure, 0..1
-    bool sordino = false;    // strings mute
+    float sordino = 0.0f;    // strings mute, 0..1 (blends while the mute goes on or off)
     float f0 = 440.0f;
     float sr = 48000.0f;
     int kCap = 40;
@@ -84,7 +90,7 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
             case tech::S_PIZZ:      o.noise *= 1.0f - 0.9f * A; o.vibScale = 1.0f - 0.6f * A; break;
             default: break;
         }
-        if (in.sordino) { o.levelDb -= 3.5f; o.noise *= 0.7f; }
+        if (in.sordino > 0.0f) { o.levelDb -= 3.5f * in.sordino; o.noise *= 1.0f - 0.3f * in.sordino; }
         if (tasto > 0) lp = lerpf (60.0f, 2.8f, std::pow (tasto, 0.7f));
     }
     else if (in.family == WINDS)
@@ -129,7 +135,7 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
     const float cb = 2.0f * std::cos (kPi * beta);
     float sm2 = 0.0f, sm1 = std::sin (kPi * beta);
     const float pizzStep = pizz ? fastExp (-in.pizzT * 0.25f / tau0 * A) : 1.0f;
-    const float sordStep = in.sordino ? 0.97044553f : 1.0f;   // exp(-0.03)
+    const float sordStep = in.sordino > 0.0f ? fastExp (-0.03f * in.sordino) : 1.0f;
     float pizzF = 1.0f, sordF = 1.0f;
     const float lpInv = tasto > 0 ? 1.0f / lp : 0.0f;
     const bool legno = in.family == STRINGS && in.tech == tech::S_COLLEGNO;
@@ -182,10 +188,12 @@ struct BodyBank
 {
     Bell bL[kBodyModes], bR[kBodyModes];
     float key = -1;
-    void configure (int sec, float amount, bool sordino, float sr)
+    // returns true when the coefficients changed
+    bool configure (int sec, float amount, float sordino, float sr)
     {
-        const float k = amount * 10.0f + (sordino ? 100.0f : 0.0f) + sec * 1000.0f + sr * 0.001f;
-        if (k == key) return;
+        sordino = std::round (sordino * 50.0f) / 50.0f;   // re-tune in small steps while the mute moves
+        const float k = amount * 10.0f + sordino * 100.0f + sec * 1000.0f + sr * 0.001f;
+        if (k == key) return false;
         key = k;
         const int fam = kSections[sec].family;
         const Mode* m = fam == STRINGS ? kViolinBody : (fam == WINDS ? kWindBody : kBrassBody);
@@ -196,16 +204,79 @@ struct BodyBank
         {
             float hz = m[i].hz * (m[i].hz > 1500.0f ? high : low);
             float db = m[i].db * scale;
-            if (sordino && fam == STRINGS && m[i].hz > 1500.0f) { hz *= 0.72f; db -= 9.0f; }
+            if (sordino > 0.0f && fam == STRINGS && m[i].hz > 1500.0f) { hz *= 1.0f - 0.28f * sordino; db -= 9.0f * sordino; }
             bL[i].set (hz, m[i].q, db, sr);
             bR[i].set (hz, m[i].q, db, sr);
         }
+        return true;
     }
     inline void process (float& l, float& r)
     {
         for (int i = 0; i < kBodyModes; ++i) { l = bL[i].process (l); r = bR[i].process (r); }
     }
     void reset() { for (int i = 0; i < kBodyModes; ++i) { bL[i].reset(); bR[i].reset(); } }
+};
+
+// All seven sections' body resonances, left and right, run side by side: 14 chains in 16 lanes.
+// Each chain is a cascade of bell filters (TPT state variable), so the modes of one chain are
+// serial, but the chains are independent and vectorise four at a time.
+struct BodySimd
+{
+    static constexpr int kChains = 16;
+    alignas (16) float a1[kBodyModes][kChains] {}, a2[kBodyModes][kChains] {}, a3[kBodyModes][kChains] {}, km[kBodyModes][kChains] {};
+    alignas (16) float ic1[kBodyModes][kChains] {}, ic2[kBodyModes][kChains] {};
+
+    void load (int sec, const BodyBank& b)
+    {
+        for (int i = 0; i < kBodyModes; ++i)
+            for (int c = 0; c < 2; ++c)
+            {
+                const Bell& bl = c == 0 ? b.bL[i] : b.bR[i];
+                const int l = 2 * sec + c;
+                a1[i][l] = bl.f.a1; a2[i][l] = bl.f.a2; a3[i][l] = bl.f.a3; km[i][l] = bl.m * bl.f.k;
+            }
+    }
+    void reset()
+    {
+        for (int i = 0; i < kBodyModes; ++i) for (int l = 0; l < kChains; ++l) ic1[i][l] = ic2[i][l] = 0.0f;
+    }
+    // x: 16 lanes, processed in place (lanes 2s and 2s+1 are section s left and right)
+    inline void process (float* x)
+    {
+#if SK_SIMD_SSE
+        for (int v = 0; v < kChains; v += 4)
+        {
+            __m128 X = _mm_load_ps (x + v);
+            const __m128 two = _mm_set1_ps (2.0f);
+            for (int i = 0; i < kBodyModes; ++i)
+            {
+                const __m128 c1 = _mm_load_ps (&ic1[i][v]), c2 = _mm_load_ps (&ic2[i][v]);
+                const __m128 A1 = _mm_load_ps (&a1[i][v]), A2 = _mm_load_ps (&a2[i][v]), A3 = _mm_load_ps (&a3[i][v]);
+                const __m128 v3 = _mm_sub_ps (X, c2);
+                const __m128 v1 = _mm_add_ps (_mm_mul_ps (A1, c1), _mm_mul_ps (A2, v3));
+                const __m128 v2 = _mm_add_ps (c2, _mm_add_ps (_mm_mul_ps (A2, c1), _mm_mul_ps (A3, v3)));
+                _mm_store_ps (&ic1[i][v], _mm_sub_ps (_mm_mul_ps (two, v1), c1));
+                _mm_store_ps (&ic2[i][v], _mm_sub_ps (_mm_mul_ps (two, v2), c2));
+                X = _mm_add_ps (X, _mm_mul_ps (_mm_load_ps (&km[i][v]), v1));
+            }
+            _mm_store_ps (x + v, X);
+        }
+#else
+        for (int l = 0; l < kChains; ++l)
+        {
+            float X = x[l];
+            for (int i = 0; i < kBodyModes; ++i)
+            {
+                const float v3 = X - ic2[i][l];
+                const float v1 = a1[i][l] * ic1[i][l] + a2[i][l] * v3;
+                const float v2 = ic2[i][l] + a2[i][l] * ic1[i][l] + a3[i][l] * v3;
+                ic1[i][l] = 2.0f * v1 - ic1[i][l]; ic2[i][l] = 2.0f * v2 - ic2[i][l];
+                X += km[i][l] * v1;
+            }
+            x[l] = X;
+        }
+#endif
+    }
 };
 
 // Brass mutes and cuivre colouring, applied to the brass section bus.

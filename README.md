@@ -10,13 +10,19 @@ VST3 for Windows, made for Ableton Live 12. MPE ready (ROLI Seaboard BLOCK).
 
 ## Install
 
-1. Open the **Actions** tab of this repository, pick the latest green **build** run and download the
-   **syntkiestra-windows** artifact.
+1. Download the latest release:
+   **[syntkiestra-windows.zip](https://github.com/kiwkiwers/syntkiestra/releases/latest/download/syntkiestra-windows.zip)**.
+   This link always points at the newest version that passed every test. Older versions are on the
+   [releases page](https://github.com/kiwkiwers/syntkiestra/releases).
 2. Unzip it and copy the `syntkiestra.vst3` folder to `C:\Program Files\Common Files\VST3\`.
 3. In Ableton: **Options → Settings → Plug-Ins**, turn on **Use VST3 Plug-In System Folders**, then
    **Rescan**. syntkiestra appears under **Plug-Ins → kiwkiwers**.
 
 `syntkiestra.exe` is a standalone version for playing without a DAW.
+
+To update, close Ableton, replace the `syntkiestra.vst3` folder and open Ableton again. Projects
+saved with an older version load with the new controls at their defaults. `CHANGELOG.md` lists
+what changed.
 
 The interface uses Microsoft Edge WebView2, which is already part of Windows 10 and 11. If the
 window stays blank, install the "Evergreen" WebView2 runtime from Microsoft.
@@ -41,25 +47,77 @@ What the five dimensions do:
 
 Every MPE source can also be routed anywhere on the **mod** page.
 
+## Keyswitches
+
+Nine keys starting at **C0** (MIDI note 12, shown as **C-1** in Ableton) set the technique of every
+section at once:
+
+| Key (Ableton) | Strings | Woodwinds | Brass |
+|---|---|---|---|
+| C-1 | normale | normale | normale |
+| C♯-1 | flautando | breathy | normale |
+| D-1 | tremolo | flutter tongue | flutter tongue |
+| D♯-1 | pizzicato | key clicks | normale |
+| E-1 | harmonics | normale | normale |
+| F-1 | col legno | growl | growl |
+| F♯-1 | trill ½ | trill ½ | trill ½ |
+| G-1 | trill 1 | trill 1 | trill 1 |
+| G♯-1 | rebow | normale | rip |
+
+The change goes back to the host as a parameter change, so it shows up in the interface, records as
+automation and saves with the project. **Settings → MIDI** moves the keys (or turns them off) and can
+assign a controller instead: its range is split into the same nine slots. The strip above the
+on-screen keyboard does the same with a click.
+
+## Separate outputs
+
+syntkiestra has four stereo outputs: main, strings, winds and brass. **Settings → Engine → Outputs**:
+
+- **main**: everything on the main output (the default).
+- **families**: strings, winds and brass each on their own output, with their reflections; the hall
+  tail and the bleed between sections stay on the main output.
+- **families dry**: the family outputs carry only the direct sound, and the main output carries the
+  whole room. Use the main output as a reverb return.
+
+In Ableton, add an audio track per family, set **Audio From** to the syntkiestra track and pick
+**strings**, **winds** or **brass** below it, and set **Monitor** to **In**. This setting is saved
+with each project, so other projects keep everything on the main output.
+
+## Presets
+
+Your presets are files in **Documents\syntkiestra\presets** (`.skpreset`, plain JSON), so you can
+back them up, share them and keep them in sync between computers. The preset browser imports and
+exports them and opens the folder. Presets saved with 1.0 move there by themselves the first time
+1.1 opens.
+
 ## The pages
 
 - **arrange**: who plays which note. Mode, style, voicing, doubling, legato (poly legato glides each
-  player to the nearest new note), glide, lift for the melody.
+  player to the nearest new note), glide, lift for the melody. Sections divide into up to four parts
+  (violins), three (violas, celli, winds, brass) or two (basses), as long as enough players are seated.
 - **gesture**: how a chord enters: bloom from the basses up, cascade down, ripple across the stage,
-  shimmer, swell. Spread, tempo sync, pedal point, 4–3 suspensions, humanise.
+  shimmer, swell, or rise (every player glides up into the chord). Spread, tempo sync, pedal point, 4–3 suspensions, humanise.
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
   settles as chords are held, weight.
 - **tone**: colour, body resonance, air, bite, detune, octave.
 - **technique**: per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
-  bow position (sul tasto ↔ sul ponticello), con sordino. Woodwinds: flutter tongue, breathy, growl,
-  key clicks, embouchure. Brass: flutter tongue, growl, fall, cuivré, and straight, cup and harmon
-  mutes. Rate sets tremolo, flutter and growl speed.
-- **shape**: attack, swell and its time, release, dynamic range, velocity.
+  half- and whole-step trills, measured rebowing, bow position (sul tasto ↔ sul ponticello), con
+  sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, embouchure. Brass: flutter
+  tongue, growl, fall, cuivré, trills, rip, and straight, cup and harmon mutes. Rate sets tremolo,
+  flutter, growl and trill speed. Changing technique while you play crossfades smoothly.
+- **figures**: rhythms each section repeats on the notes it plays, locked to your project tempo:
+  pulse, offbeat, gallop, syncopated (3+3+2), and arpeggios that walk through the chord you hold.
+  Rate (quarters down to sixteenth triplets), stroke length, and shift (to make sections answer each
+  other) per section; swing and accents for all of them.
+- **shape**: attack, swell and its time, release, dynamic range, velocity, shorts (quick notes are
+  played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
+  brass notes blat, strings catch with a short scrape).
 - **hall**: studio, hall or cathedral; decay, pre-delay, distance, width, bleed, mix.
 - **mix**: section levels, mute and solo.
 - **mod**: three LFOs, two envelopes, a random source and a 16-step sequencer, each running per
   player (spread lets the orchestra move like a crowd instead of in lockstep). Up to 16 routes, from
   any modulator or MIDI/MPE source to any continuous control. Right-click any control → Modulate.
+  Modulated controls show a white line that moves with the modulation as you play.
 
 Macros: **size** (soloists to full tutti; winds and brass join as it grows), **dynamics** (follows the
 mod wheel by default), **motion**, **space**.
@@ -72,8 +130,8 @@ explained in the line at the bottom as you hover it.
 ## How it sounds the way it does
 
 - **Players** are additive: a harmonic series computed with the Chebyshev recurrence
-  `sin(kθ) = 2cos θ · sin((k−1)θ) − sin((k−2)θ)` from one quadrature oscillator, four players at a
-  time in SIMD, plus shaped bow and breath noise (deterministic + stochastic modelling, after Serra
+  `sin(kθ) = 2cos θ · sin((k−1)θ) − sin((k−2)θ)` from one quadrature oscillator, eight players at a
+  time with AVX2 (four with SSE on older processors), plus shaped bow and breath noise (deterministic + stochastic modelling, after Serra
   and Smith). Amplitudes are interpolated per sample; partials fade out before Nyquist, so nothing
   aliases.
 - **Techniques** reshape that series the way the physical gesture does: bow position moves a
@@ -86,7 +144,13 @@ explained in the line at the bottom as you hover it.
   crossfades to the new reflections. The tail is **CloudSeedCore** (Ghost Note Audio), run in fixed
   64-sample blocks; its latency is taken off the pre-delay.
 - **Tuning**: held chords drift towards just intonation relative to the bass, as real players adjust.
+- **Articulation**: notes scoop into pitch, brass blats when struck hard, strings scrape, and every
+  release ends with the sound of the bow leaving the string or the breath stopping.
 - A no-lookahead safety limiter keeps playing immediate (no added latency).
+- **CPU**: the spectrum of each player is recomputed every few milliseconds rather than every block
+  unless something fast is happening, quiet release tails lose their top partials first, and the
+  seven body resonators run side by side. 1.1 uses about half the CPU of 1.0, and the reverb about
+  9 MB of memory at 48 kHz instead of 67 MB.
 
 ## Building from source
 
@@ -100,6 +164,11 @@ cmake --build build --config Release --target syntkiestra_VST3
 
 JUCE 8.0.18 is downloaded automatically (or pass `-DSYNTKIESTRA_JUCE_DIR=path\to\JUCE`). The engine
 has no JUCE dependency; `syntkiestra_render` renders test phrases to WAV files headlessly.
+`-DSYNTKIESTRA_HOST_TEST=ON` adds `syntkiestra_host_test`, which loads the built VST3 like a DAW and
+checks the audio, the outputs, keyswitches and saving.
+
+Every push runs the engine tests, the host test and [pluginval](https://github.com/Tracktion/pluginval)
+at its strictest level. A push to `main` that passes them becomes a release.
 
 The interface is a single web page, `ui/index.html`. Opened in a browser it runs as a preview with
 simulated players, without sound.

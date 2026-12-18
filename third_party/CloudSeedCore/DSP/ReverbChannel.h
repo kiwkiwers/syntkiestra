@@ -98,6 +98,13 @@ namespace Cloudseed
 		void SetSamplerate(int samplerate)
 		{
 			this->samplerate = samplerate;
+			// buffers sized for syntkiestra's room programs (lines up to 0.4 s, diffusers up to
+			// 0.07 s, pre-delay up to 0.12 s), with headroom; delays are clamped to the buffers
+			preDelay.Allocate((int)(samplerate * 0.25) + 64);
+			multitap.Allocate((int)(samplerate * 0.6) + 64);
+			diffuser.Allocate((int)(samplerate * 0.1) + 64);
+			for (int i = 0; i < TotalLineCount; i++)
+				lines[i].Allocate((int)(samplerate * 0.5) + 64, (int)(samplerate * 0.1) + 64);
 			highPass.SetSamplerate(samplerate);
 			lowPass.SetSamplerate(samplerate);
 			diffuser.SetSamplerate(samplerate);

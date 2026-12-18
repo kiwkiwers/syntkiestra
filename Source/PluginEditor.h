@@ -8,7 +8,7 @@
 class SyntkiestraEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    static constexpr int kW = 1200, kH = 720;
+    static constexpr int kW = 1280, kH = 720;
 
     explicit SyntkiestraEditor (SyntkiestraProcessor&);
     ~SyntkiestraEditor() override;
@@ -27,6 +27,7 @@ private:
     juce::WebBrowserComponent browser;
     std::vector<std::unique_ptr<juce::WebSliderParameterAttachment>> sliderAttachments;
     std::vector<std::unique_ptr<juce::WebComboBoxParameterAttachment>> comboAttachments;
+    std::unique_ptr<juce::FileChooser> chooser;
     int seenStateVersion = 0;
     uint32_t lastFrame = 0;
     sk::Snapshot snap;
