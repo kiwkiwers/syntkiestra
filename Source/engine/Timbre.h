@@ -1,0 +1,260 @@
+// syntkiestra: spectral model of a player, body resonances and mutes.
+//
+// Every player is an additive harmonic series plus shaped noise (deterministic + stochastic,
+// after Serra & Smith's Spectral Modeling Synthesis). Extended techniques are expressed as
+// transformations of that model:
+//  - bow position (sul tasto <-> sul ponticello): a low-pass on the harmonic series towards the
+//    fingerboard; towards the bridge a weaker fundamental, stronger upper partials and a comb
+//    pattern from the bow point (harmonics with a node at the bow point vanish), plus noise.
+//  - con sordino: the mute's mass lowers and damps the bridge resonances ("bridge hill").
+//  - flautando, col legno, harmonics, pizzicato: spectral, noise and envelope changes.
+//  - flutter, growl, tremolo: amplitude modulation handled per player in Engine.cpp.
+//  - brass mutes: resonant filter sets (straight, cup, harmon).
+#pragma once
+#include "Dsp.h"
+#include "Arranger.h"
+#include "Params.h"
+
+namespace sk
+{
+constexpr int kMaxPartials = 64;
+
+struct SpecIn
+{
+    int family = STRINGS;
+    int tech = 0;
+    float techAmt = 1.0f;
+    float pos = 0.5f;        // bow position / embouchure, 0..1
+    bool sordino = false;    // strings mute
+    float f0 = 440.0f;
+    float sr = 48000.0f;
+    int kCap = 40;
+    float dyn = 0.5f;        // effective dynamics 0..1
+    float colour = 0.0f;     // -1..1
+    float bite = 0.0f;       // transient brightness 0..1
+    float pizzT = 0.0f;      // seconds since pluck
+};
+
+struct SpecOut
+{
+    float a[kMaxPartials] {};
+    int K = 1;
+    float levelDb = 0.0f;    // technique level offset
+    float noise = 1.0f;      // noise multiplier
+    float vibScale = 1.0f;
+    float noiseHz = 3500.0f, noiseQ = 0.7f;
+};
+
+struct LogTable
+{
+    float log2k[kMaxPartials + 1], pontRise[kMaxPartials + 1];
+    LogTable()
+    {
+        log2k[0] = 0; pontRise[0] = 0;
+        for (int k = 1; k <= kMaxPartials; ++k) { log2k[k] = std::log2 ((float) k); pontRise[k] = 1.0f - std::exp (-(k - 1) / 6.0f); }
+    }
+};
+inline const LogTable& logTable() { static const LogTable t; return t; }
+
+inline void computeSpectrum (const SpecIn& in, SpecOut& o)
+{
+    const auto& L = logTable();
+    const float nyq = 0.45f * in.sr;
+    int K = (int) std::floor (nyq / std::max (in.f0, 1.0f));
+    K = std::max (1, std::min (K, std::min (in.kCap, kMaxPartials)));
+    o.K = K; o.levelDb = 0; o.noise = 1; o.vibScale = 1;
+    const float A = in.techAmt;
+    const float c = in.colour;
+    float tilt = 1.0f;
+    float tasto = 0, pont = 0, oddEven = 0, lp = 1000.0f;
+
+    if (in.family == STRINGS)
+    {
+        tilt = 1.0f + 0.5f * (1.0f - in.dyn);
+        tasto = clamp01 ((0.5f - in.pos) / 0.5f);
+        pont = clamp01 ((in.pos - 0.5f) / 0.5f);
+        o.noiseHz = 3600.0f; o.noiseQ = 0.6f;
+        o.noise = 1.0f + 1.6f * pont;
+        switch (in.tech)
+        {
+            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.85f * A); tilt += 0.5f * A; o.noise *= 1.0f + 3.0f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.5f * A; o.noiseHz = 2400.0f; break;
+            case tech::S_COLLEGNO:  o.noise *= 1.0f + 7.0f * A; o.levelDb -= 8.0f * A; o.vibScale = 1.0f - 0.8f * A; o.noiseHz = 2700.0f; o.noiseQ = 1.1f; break;
+            case tech::S_TREMOLO:   o.noise *= 1.0f + 0.8f * A; break;
+            case tech::S_HARMONICS: o.noise *= 1.0f - 0.6f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.7f * A; break;
+            case tech::S_PIZZ:      o.noise *= 1.0f - 0.9f * A; o.vibScale = 1.0f - 0.6f * A; break;
+            default: break;
+        }
+        if (in.sordino) { o.levelDb -= 3.5f; o.noise *= 0.7f; }
+        if (tasto > 0) lp = lerpf (60.0f, 2.8f, std::pow (tasto, 0.7f));
+    }
+    else if (in.family == WINDS)
+    {
+        tilt = 1.25f + 0.6f * (1.0f - in.dyn) - (in.pos - 0.5f) * 0.8f;
+        oddEven = 0.55f;
+        o.noiseHz = 4200.0f; o.noiseQ = 0.5f;
+        o.noise = 1.0f + std::max (0.0f, in.pos - 0.5f) * 1.5f;
+        switch (in.tech)
+        {
+            case tech::W_FLUTTER: o.noise *= 1.0f + 2.0f * A; o.noiseHz = 2200.0f; break;
+            case tech::W_BREATHY: tilt += 0.8f * A; o.noise *= 1.0f + 5.0f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
+            case tech::W_GROWL:   tilt -= 0.3f * A; o.noise *= 1.0f + 2.0f * A; o.noiseHz = 1100.0f; o.noiseQ = 0.9f; break;
+            default: break;
+        }
+    }
+    else
+    {
+        const float soft = 1.0f - in.dyn;
+        tilt = 0.55f + 1.3f * soft * soft - (in.pos - 0.5f) * 0.9f;
+        o.noiseHz = 1500.0f; o.noiseQ = 0.8f;
+        o.noise = 0.6f;
+        switch (in.tech)
+        {
+            case tech::B_FLUTTER: o.noise *= 1.0f + 2.0f * A; break;
+            case tech::B_GROWL:   tilt -= 0.25f * A; o.noise *= 1.0f + 1.5f * A; break;
+            case tech::B_CUIVRE:  tilt -= 0.6f * A; o.levelDb += 2.0f * A; break;
+            default: break;
+        }
+    }
+    tilt -= 0.45f * c + 0.7f * in.bite;
+    tilt = clampf (tilt, 0.15f, 3.2f);
+
+    // bow-point comb (strings): beta from about 0.11 (normale) to 0.04 (at the bridge)
+    const float beta = lerpf (0.11f, 0.04f, pont);
+    const float combDepth = in.family == STRINGS ? 0.35f + 0.4f * pont : 0.0f;
+    const bool harmonics = in.family == STRINGS && in.tech == tech::S_HARMONICS;
+    const bool pizz = in.family == STRINGS && in.tech == tech::S_PIZZ;
+    const float tau0 = clampf (0.9f * std::pow (220.0f / in.f0, 0.4f), 0.15f, 2.0f);
+
+    // sin(pi k beta) by Chebyshev recurrence, geometric factors by running products
+    const float cb = 2.0f * std::cos (kPi * beta);
+    float sm2 = 0.0f, sm1 = std::sin (kPi * beta);
+    const float pizzStep = pizz ? fastExp (-in.pizzT * 0.25f / tau0 * A) : 1.0f;
+    const float sordStep = in.sordino ? 0.97044553f : 1.0f;   // exp(-0.03)
+    float pizzF = 1.0f, sordF = 1.0f;
+    const float lpInv = tasto > 0 ? 1.0f / lp : 0.0f;
+    const bool legno = in.family == STRINGS && in.tech == tech::S_COLLEGNO;
+    float sumsq = 0;
+    for (int k = 1; k <= K; ++k)
+    {
+        float a = fastExp2 (-tilt * L.log2k[k]);
+        if (tasto > 0) { const float r = k * lpInv; a /= 1.0f + r * r; }
+        if (pont > 0)
+        {
+            a *= 1.0f + 2.5f * pont * L.pontRise[k];
+            if (k == 1) a *= 1.0f - 0.75f * pont;
+            else if (k == 2) a *= 1.0f - 0.35f * pont;
+        }
+        if (combDepth > 0)
+        {
+            const float sv = k == 1 ? sm1 : cb * sm1 - sm2;
+            if (k > 1) { sm2 = sm1; sm1 = sv; }
+            a *= (1.0f - combDepth) + combDepth * std::sqrt (std::fabs (sv));
+        }
+        if (oddEven > 0 && (k % 2) == 0 && k <= 8) a *= 1.0f - oddEven * (1.0f - k / 10.0f);
+        if (legno) a *= 1.0f - 0.75f * A * (k == 1 ? 0.6f : 1.0f);
+        if (harmonics && k > 1) a *= (1.0f - 0.97f * A) + (k == 2 ? 0.05f : 0.0f);
+        a *= pizzF * sordF; pizzF *= pizzStep; sordF *= sordStep;
+        // taper partials approaching the Nyquist guard so the partial count can change silently
+        const float edge = (nyq - k * in.f0) / (0.06f * in.sr);
+        if (edge < 1.0f) a *= clamp01 (edge);
+        o.a[k - 1] = a;
+        sumsq += a * a;
+    }
+    const float norm = 1.0f / std::sqrt (std::max (sumsq, 1.0e-12f));
+    for (int k = 0; k < K; ++k) o.a[k] *= norm;
+    for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
+}
+
+// ---------------------------------------------------------------- body resonances
+struct Mode { float hz, db, q; };
+constexpr int kBodyModes = 10;
+constexpr Mode kViolinBody[kBodyModes] = {
+    { 275, 5, 12 }, { 405, 3, 10 }, { 470, 7, 14 }, { 550, 7, 14 }, { 700, 2, 8 },
+    { 1050, 2, 6 }, { 1600, 1, 5 }, { 2400, 6, 2.2f }, { 3100, 4, 3 }, { 4600, -4, 1.5f } };
+constexpr Mode kWindBody[kBodyModes] = {
+    { 450, 3, 2 }, { 800, 1, 3 }, { 1100, 6, 2.5f }, { 1500, 3, 4 }, { 2000, 1, 3 },
+    { 2700, 4, 3 }, { 3500, 2, 4 }, { 4200, 1, 3 }, { 5000, -3, 1 }, { 7000, -4, 1 } };
+constexpr Mode kBrassBody[kBodyModes] = {
+    { 350, 2, 2 }, { 700, 2, 3 }, { 1000, 2, 3 }, { 1250, 6, 2.2f }, { 1700, 2, 3 },
+    { 2400, 4, 3 }, { 3000, 1, 3 }, { 3800, 1, 3 }, { 5000, -2, 1.5f }, { 6500, -5, 1 } };
+
+struct BodyBank
+{
+    Bell bL[kBodyModes], bR[kBodyModes];
+    float key = -1;
+    void configure (int sec, float amount, bool sordino, float sr)
+    {
+        const float k = amount * 10.0f + (sordino ? 100.0f : 0.0f) + sec * 1000.0f + sr * 0.001f;
+        if (k == key) return;
+        key = k;
+        const int fam = kSections[sec].family;
+        const Mode* m = fam == STRINGS ? kViolinBody : (fam == WINDS ? kWindBody : kBrassBody);
+        float low = 1.0f, high = 1.0f;
+        switch (sec) { case 2: low = 0.82f; high = 0.9f; break; case 3: low = 0.42f; high = 0.7f; break; case 4: low = 0.3f; high = 0.55f; break; default: break; }
+        const float scale = 0.4f + amount * 1.1f;
+        for (int i = 0; i < kBodyModes; ++i)
+        {
+            float hz = m[i].hz * (m[i].hz > 1500.0f ? high : low);
+            float db = m[i].db * scale;
+            if (sordino && fam == STRINGS && m[i].hz > 1500.0f) { hz *= 0.72f; db -= 9.0f; }
+            bL[i].set (hz, m[i].q, db, sr);
+            bR[i].set (hz, m[i].q, db, sr);
+        }
+    }
+    inline void process (float& l, float& r)
+    {
+        for (int i = 0; i < kBodyModes; ++i) { l = bL[i].process (l); r = bR[i].process (r); }
+    }
+    void reset() { for (int i = 0; i < kBodyModes; ++i) { bL[i].reset(); bR[i].reset(); } }
+};
+
+// Brass mutes and cuivre colouring, applied to the brass section bus.
+struct MuteFilter
+{
+    SVF hpL, hpR, lpL, lpR;
+    Bell p1L, p1R, p2L, p2R;
+    int mute = 0; float gain = 1.0f; float key = -1;
+    void configure (int m, float harmonPos, float cuivre, float sr)
+    {
+        const float k = m * 10.0f + harmonPos + cuivre * 100.0f;
+        if (k == key) return;
+        key = k; mute = m;
+        switch (m)
+        {
+            case tech::M_STRAIGHT:
+                hpL.set (350, 0.7f, sr); hpR.set (350, 0.7f, sr);
+                p1L.set (1800, 2.0f, 9, sr); p1R.set (1800, 2.0f, 9, sr);
+                p2L.set (900, 2.0f, -6, sr); p2R.set (900, 2.0f, -6, sr);
+                gain = dbToGain (-5); break;
+            case tech::M_CUP:
+                lpL.set (1900, 0.7f, sr); lpR.set (1900, 0.7f, sr);
+                p1L.set (800, 1.5f, 5, sr); p1R.set (800, 1.5f, 5, sr);
+                p2L.set (3000, 1.0f, -6, sr); p2R.set (3000, 1.0f, -6, sr);
+                gain = dbToGain (-8); break;
+            case tech::M_HARMON:
+            {
+                const float hz = 1600.0f + 1000.0f * harmonPos;
+                hpL.set (650, 0.7f, sr); hpR.set (650, 0.7f, sr);
+                p1L.set (hz, 5.0f, 14, sr); p1R.set (hz, 5.0f, 14, sr);
+                p2L.set (hz * 2.1f, 3.0f, 5, sr); p2R.set (hz * 2.1f, 3.0f, 5, sr);
+                gain = dbToGain (-9); break;
+            }
+            default:
+                p1L.set (2600, 2.0f, 6.0f * cuivre, sr); p1R.set (2600, 2.0f, 6.0f * cuivre, sr);
+                gain = 1.0f; break;
+        }
+    }
+    inline void process (float& l, float& r)
+    {
+        switch (mute)
+        {
+            case tech::M_STRAIGHT: hpL.tick (l); hpR.tick (r); l = p2L.process (p1L.process (hpL.hp)); r = p2R.process (p1R.process (hpR.hp)); break;
+            case tech::M_CUP:      lpL.tick (l); lpR.tick (r); l = p2L.process (p1L.process (lpL.lp)); r = p2R.process (p1R.process (lpR.lp)); break;
+            case tech::M_HARMON:   hpL.tick (l); hpR.tick (r); l = p2L.process (p1L.process (hpL.hp)); r = p2R.process (p1R.process (hpR.hp)); break;
+            default:               l = p1L.process (l); r = p1R.process (r); break;
+        }
+        l *= gain; r *= gain;
+    }
+    void reset() { hpL.reset(); hpR.reset(); lpL.reset(); lpR.reset(); p1L.reset(); p1R.reset(); p2L.reset(); p2R.reset(); }
+};
+} // namespace sk

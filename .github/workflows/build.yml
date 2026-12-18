@@ -1,0 +1,55 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: WebView2 SDK
+        shell: pwsh
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory "$env:RUNNER_TEMP\nuget"
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP\nuget"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel --target syntkiestra_VST3 syntkiestra_Standalone syntkiestra_render
+
+      - name: Engine test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter syntkiestra_render.exe | Select-Object -First 1
+          foreach ($s in "chords","tutti","techniques","pizz","mpe","mpe-auto","legato") { & $exe.FullName "$env:RUNNER_TEMP\$s.wav" $s 48000 256; if ($LASTEXITCODE -ne 0) { exit 1 } }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist\syntkiestra"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item -Recurse build\syntkiestra_artefacts\Release\VST3\syntkiestra.vst3 $out
+          Copy-Item build\syntkiestra_artefacts\Release\Standalone\syntkiestra.exe $out
+          Copy-Item README.md $out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syntkiestra-windows
+          path: dist
+          if-no-files-found: error
+
+  engine-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and render
+        run: |
+          g++ -std=c++17 -O2 -DBUFFER_SIZE=64 -DMAX_STR_SIZE=32 -Ithird_party/CloudSeedCore Tests/render.cpp Source/engine/Engine.cpp Source/engine/Params.cpp third_party/CloudSeedCore/DSP/RandomBuffer.cpp third_party/CloudSeedCore/DSP/Biquad.cpp third_party/CloudSeedCore/Parameters.cpp -o render
+          for s in chords tutti techniques pizz mpe mpe-auto legato; do ./render /tmp/$s.wav $s 48000 256; done
+          ./render /tmp/c96.wav chords 96000 333

@@ -1,0 +1,234 @@
+#include "PluginEditor.h"
+#include "BinaryData.h"
+
+namespace
+{
+std::vector<std::byte> bytes (const char* data, int size)
+{
+    std::vector<std::byte> v ((size_t) size);
+    std::memcpy (v.data(), data, (size_t) size);
+    return v;
+}
+
+// Serve the page as plain ASCII: some web views ignore the declared charset, so every non-ASCII
+// character becomes an escape (\uXXXX inside scripts, &#x...; elsewhere). The page source stays UTF-8.
+juce::String asciiPage (const char* data, int size)
+{
+    const auto src = juce::String::fromUTF8 (data, size);
+    juce::String out;
+    out.preallocateBytes ((size_t) size + 4096);
+    bool inScript = false;
+    for (auto p = src.getCharPointer(); ! p.isEmpty();)
+    {
+        if (*p == '<')
+        {
+            if (! inScript && juce::CharacterFunctions::compareIgnoreCaseUpTo (p, juce::CharPointer_ASCII ("<script"), 7) == 0) inScript = true;
+            else if (inScript && juce::CharacterFunctions::compareIgnoreCaseUpTo (p, juce::CharPointer_ASCII ("</script"), 8) == 0) inScript = false;
+        }
+        const auto c = (uint32_t) p.getAndAdvance();
+        if (c < 128) { out << (juce::juce_wchar) c; continue; }
+        if (! inScript) { out << "&#x" << juce::String::toHexString ((int) c) << ";"; continue; }
+        auto esc = [&out] (uint32_t u) { out << "\\u" << juce::String::toHexString ((int) u).paddedLeft ('0', 4); };
+        if (c > 0xFFFF) { const auto v = c - 0x10000; esc (0xD800 + (v >> 10)); esc (0xDC00 + (v & 0x3FF)); }
+        else esc (c);
+    }
+    return out;
+}
+
+juce::var array (const float* x, int n)
+{
+    juce::Array<juce::var> a;
+    for (int i = 0; i < n; ++i) a.add (std::round (x[i] * 1000.0f) / 1000.0f);
+    return a;
+}
+} // namespace
+
+SyntkiestraEditor::SyntkiestraEditor (SyntkiestraProcessor& p)
+    : AudioProcessorEditor (p), proc (p), browser (makeOptions())
+{
+    // attach every host parameter to its relay
+    const auto& defs = sk::paramDefs();
+    size_t si = 0, ci = 0;
+    for (const auto& d : defs)
+    {
+        auto* param = proc.apvts.getParameter (d.id);
+        if (d.isChoice) comboAttachments.push_back (std::make_unique<juce::WebComboBoxParameterAttachment> (*param, *comboRelays[ci++], &proc.undoManager));
+        else sliderAttachments.push_back (std::make_unique<juce::WebSliderParameterAttachment> (*param, *sliderRelays[si++], &proc.undoManager));
+    }
+    addAndMakeVisible (browser);
+    browser.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
+
+    setResizable (true, true);
+    setResizeLimits (kW * 6 / 10, kH * 6 / 10, kW * 2, kH * 2);
+    if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) kW / (double) kH);
+    setSize (kW, kH);
+    seenStateVersion = proc.stateVersion.load();
+    startTimerHz (30);
+}
+
+SyntkiestraEditor::~SyntkiestraEditor() { stopTimer(); }
+
+juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
+{
+    auto o = juce::WebBrowserComponent::Options {}
+                 .withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
+                 .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2 {}
+                                              .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("syntkiestra-webview"))
+                                              .withBackgroundColour (juce::Colour (0xff3a3f44))
+                                              .withStatusBarDisabled()
+                                              .withBuiltInErrorPageDisabled())
+                 .withNativeIntegrationEnabled()
+                 .withKeepPageLoadedWhenBrowserIsHidden()
+                 .withResourceProvider ([this] (const auto& url) { return getResource (url); });
+
+    for (const auto& d : sk::paramDefs())
+    {
+        if (d.isChoice)
+        {
+            comboRelays.push_back (std::make_unique<juce::WebComboBoxRelay> (d.id));
+            o = o.withOptionsFrom (*comboRelays.back());
+        }
+        else
+        {
+            sliderRelays.push_back (std::make_unique<juce::WebSliderRelay> (d.id));
+            o = o.withOptionsFrom (*sliderRelays.back());
+        }
+    }
+
+    using Args = const juce::Array<juce::var>&;
+    using Done = juce::WebBrowserComponent::NativeFunctionCompletion;
+
+    o = o.withNativeFunction ("getInit", [this] (Args, Done done)
+    {
+        auto* obj = new juce::DynamicObject();
+        obj->setProperty ("extra", proc.getAllExtra());
+        obj->setProperty ("store", SyntkiestraProcessor::readStore());
+        obj->setProperty ("version", JucePlugin_VersionString);
+        obj->setProperty ("host", juce::PluginHostType().getHostDescription());
+        done (juce::var (obj));
+    });
+    o = o.withNativeFunction ("setExtra", [this] (Args a, Done done)
+    {
+        if (a.size() >= 2) proc.setExtra (a[0].toString(), a[1]);
+        done (true);
+    });
+    o = o.withNativeFunction ("storeWrite", [] (Args a, Done done)
+    {
+        if (a.size() >= 1) SyntkiestraProcessor::writeStore (a[0]);
+        done (true);
+    });
+    o = o.withNativeFunction ("uiNote", [this] (Args a, Done done)
+    {
+        if (a.size() >= 2) proc.engine.uiNote ((int) a[0], (int) a[1]);
+        done (true);
+    });
+    o = o.withNativeFunction ("panic", [this] (Args, Done done) { proc.engine.panic(); done (true); });
+    o = o.withNativeFunction ("midiLearn", [this] (Args a, Done done)
+    {
+        const int idx = a.size() >= 1 ? sk::paramIndex (a[0].toString().toStdString()) : -1;
+        proc.learnParam.store (idx);
+        done (idx);
+    });
+    o = o.withNativeFunction ("openUrl", [] (Args a, Done done)
+    {
+        if (a.size() >= 1)
+        {
+            const juce::URL u (a[0].toString());
+            if (u.getScheme() == "https") u.launchInDefaultBrowser();
+        }
+        done (true);
+    });
+    o = o.withNativeFunction ("storeFolder", [] (Args, Done done)
+    {
+        SyntkiestraProcessor::storeFile().getParentDirectory().createDirectory();
+        SyntkiestraProcessor::storeFile().getParentDirectory().startAsProcess();
+        done (true);
+    });
+    return o;
+}
+
+std::optional<juce::WebBrowserComponent::Resource> SyntkiestraEditor::getResource (const juce::String& url)
+{
+    // JUCE hands over the path ("/", "/juce/juce.js"); strip the root too in case a full URL arrives
+    auto path = url;
+    const auto& root = juce::WebBrowserComponent::getResourceProviderRoot();
+    if (path.startsWith (root)) path = path.substring (root.length());
+    path = path.upToFirstOccurrenceOf ("?", false, false).upToFirstOccurrenceOf ("#", false, false).trimCharactersAtStart ("/");
+    if (path.isEmpty() || path == "index.html")
+    {
+        static const juce::String page = asciiPage (BinaryData::index_html, BinaryData::index_htmlSize);
+        const auto ascii = page.toRawUTF8();
+        return juce::WebBrowserComponent::Resource { bytes (ascii, (int) std::strlen (ascii)), "text/html; charset=utf-8" };
+    }
+    if (path == "juce/juce.js")
+    {
+        // JUCE's frontend library, repackaged as a classic script: ES module imports are not
+        // allowed from every web view's custom URL scheme, a plain script always loads.
+        static const juce::String bridge = []
+        {
+            auto interop = juce::String::fromUTF8 (BinaryData::check_native_interop_js, BinaryData::check_native_interop_jsSize);
+            auto lib = juce::String::fromUTF8 (BinaryData::index_js, BinaryData::index_jsSize)
+                           .replace ("import \"./check_native_interop.js\";", "");
+            const int e = lib.lastIndexOf ("export {");
+            if (e >= 0) lib = lib.substring (0, e) + "window.Juce = {" + lib.substring (e + 8);
+            return "(function () {\n" + interop + "\n" + lib + "\n})();\n";
+        }();
+        const auto utf8 = bridge.toRawUTF8();
+        return juce::WebBrowserComponent::Resource { bytes (utf8, (int) std::strlen (utf8)), "text/javascript; charset=utf-8" };
+    }
+    return std::nullopt;
+}
+
+void SyntkiestraEditor::timerCallback()
+{
+    // the host restored a state: the page reloads its own copy of the extra state
+    if (const int v = proc.stateVersion.load(); v != seenStateVersion)
+    {
+        seenStateVersion = v;
+        browser.emitEventIfBrowserIsVisible ("stateRestored", proc.getAllExtra());
+    }
+    // MIDI learn finished on the audio thread
+    if (const int cc = proc.learnedCc.exchange (-1); cc >= 0)
+    {
+        const int idx = proc.learnedParam.exchange (-1);
+        if (idx >= 0)
+        {
+            auto map = proc.getExtra ("midimap");
+            auto* m = map.isObject() ? map.getDynamicObject() : nullptr;
+            juce::var fresh (new juce::DynamicObject());
+            auto* f = fresh.getDynamicObject();
+            const juce::String id (sk::paramDefs()[(size_t) idx].id);
+            if (m != nullptr)
+                for (const auto& p : m->getProperties())
+                    if (p.value.toString() != id) f->setProperty (p.name, p.value);
+            f->setProperty (juce::String (cc), id);
+            proc.setExtra ("midimap", fresh);
+            auto* ev = new juce::DynamicObject();
+            ev->setProperty ("cc", cc); ev->setProperty ("param", id); ev->setProperty ("map", fresh);
+            browser.emitEventIfBrowserIsVisible ("learned", juce::var (ev));
+        }
+    }
+    // only forward new frames: when the host isn't running audio, the page animates on its own
+    if (! proc.engine.readSnapshot (snap) || snap.frame == 0 || snap.frame == lastFrame) return;
+    lastFrame = snap.frame;
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("frame", (int) snap.frame);
+    o->setProperty ("sec", array (snap.secLevel, 7));
+    juce::Array<juce::var> pitches;
+    for (int s = 0; s < 7; ++s) pitches.add (array (snap.secPitch[s], snap.secVoices[s]));
+    o->setProperty ("pitch", pitches);
+    o->setProperty ("chair", array (snap.chair, 48));
+    o->setProperty ("peak", array (snap.outPeak, 2));
+    o->setProperty ("dyn", snap.dynLive);
+    o->setProperty ("mod", array (snap.mod, sk::NUM_SRC));
+    juce::Array<juce::var> held;
+    for (int i = 0; i < snap.heldCount; ++i) held.add ((int) snap.held[i]);
+    o->setProperty ("held", held);
+    o->setProperty ("mpe", (bool) snap.mpeActive);
+    o->setProperty ("players", (int) snap.playersSounding);
+    o->setProperty ("cpu", std::round (snap.cpu * 1000.0f) / 1000.0f);
+    browser.emitEventIfBrowserIsVisible ("engine", juce::var (o));
+}
+
+void SyntkiestraEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colour (0xff3a3f44)); }
+void SyntkiestraEditor::resized() { browser.setBounds (getLocalBounds()); }
