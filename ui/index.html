@@ -1073,7 +1073,7 @@ function renderBrowser(){
  if(!p){$('#pinfo').innerHTML='';return}
  const vv={};for(const d of D)vv[d.id]=d.d;Object.assign(vv,p.v);
  const facts=[['Size',sizeName(vv.size),CATS.orch[1]],['Dynamics',MARKS[Math.min(7,Math.floor(vv.dyn*8))],CATS.level[1]],['Entry',DP.shape.opts[vv.shape],CATS.motion[1]],['Room',DP.room.opts[vv.room],CATS.space[1]]];
- $('#pinfo').innerHTML=`<h3>${esc(p.name)}</h3><div class="tags">${esc(p.cat)}${p.tags?.length?', '+esc(p.tags.join(', ')):''}</div><div class="facts">${facts.map(([k,v,c])=>`<div>${k}<b><i class="dot" style="--c:${c}"></i>${esc(v)}</b></div>`).join('')}</div><p>${esc(p.desc||'Your own preset.')}</p><div class="btns"><button class="chip" id="pload">Load and close</button>${p.user?`<button class="chip dim" id="pexp">Export</button>${PLUGIN?'<button class="chip dim" id="pshow">Show file</button>':''}<button class="chip dim" id="pdel">Delete</button>`:''}</div>`;
+ $('#pinfo').innerHTML=`<h3>${esc(p.name)}</h3><div class="tags">${esc(p.cat)}${p.tags?.length?', '+esc(p.tags.join(', ')):''}</div><div class="facts">${facts.map(([k,v,c])=>`<div>${k}<b><i class="dot" style="--c:${c}"></i>${esc(v)}</b></div>`).join('')}</div><p>${esc(p.desc||'Your own preset.')}</p><div class="btns"><button class="chip" id="pload">Load and close</button>${p.user?`${PLUGIN?'<button class="chip dim" id="pexp">Export</button><button class="chip dim" id="pshow">Show file</button>':''}<button class="chip dim" id="pdel">Delete</button>`:''}</div>`;
 }
 $('#pcats').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(b){bCat=b.dataset.cat;renderBrowser()}});
 $('#psearch').addEventListener('input',renderBrowser);
@@ -1094,9 +1094,7 @@ $('#pinfo').addEventListener('click',e=>{
   dialog(`<h3>Delete "${esc(n)}"?</h3><p>${PLUGIN?'The file goes to the recycle bin, so you can still get it back.':'It is removed from this browser.'}</p><div class="btns"><button type="button" class="chip dim" data-cancel>Cancel</button><button class="chip">Delete</button></div>`,()=>{
    user=user.filter(p=>p.name!==n);bSel=null;renderBrowser();
    if(PLUGIN)Promise.resolve(Host.call('presetDelete',n)).then(ok=>{toast(ok===false?'Couldn\'t delete "'+n+'"':'Deleted "'+n+'"');refreshUser()});else{store.set('user',user);toast('Deleted "'+n+'"')}})}
- if(e.target.id==='pexp'){const n=bSel||curName,p=user.find(x=>x.name===n);if(!p)return;
-  if(PLUGIN){Promise.resolve(Host.call('presetExport',n)).then(ok=>{if(ok)toast('Exported "'+n+'"')});return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...p,format:'syntkiestra preset 1'},null,1)],{type:'application/json'}));a.download=n.replace(/[\\/:*?"<>|]+/g,' ').trim()+'.skpreset';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+ if(e.target.id==='pexp'){const n=bSel||curName;Promise.resolve(Host.call('presetExport',n)).then(ok=>{if(ok)toast('Exported "'+n+'"')})}
  if(e.target.id==='pshow')Host.call('presetReveal',bSel||curName);
 });
 $('#ovPresets').addEventListener('keydown',e=>{
