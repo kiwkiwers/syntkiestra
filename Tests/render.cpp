@@ -51,6 +51,7 @@ int main (int argc, char** argv)
     Engine e;
     e.prepare (sr, block);
     Settings st; st.quality = 1;
+    FigurePatterns figs {}; MorphTarget morph {};
     if (std::getenv ("NOLIM")) st.safeLimiter = false;
     std::vector<Ev> ev;
     double len = 14.0;
@@ -129,6 +130,60 @@ int main (int argc, char** argv)
         }
         len = 5.5;
     }
+    else if (scen == "drone")
+    {
+        // a bourdon held under a legato line: overlapping notes, then small gaps, then a real gap
+        setP ("legato", 1); setP ("size", 0.72f);
+        ev.push_back ({ 0.2, 0x90, 48, 90 }); ev.push_back ({ 7.0, 0x80, 48, 64 });
+        const int mel[] = { 64, 65, 67, 69, 67, 65, 64, 62 };
+        double t = 1.6;
+        for (int i = 0; i < (std::getenv ("DRONEONLY") ? 0 : 8); ++i)
+        {
+            const double len = 0.5;
+            double off = t + len + (i < 3 ? 0.04 : -0.0);     // first notes overlap the next by 40 ms
+            if (i >= 3 && i < 6) off = t + len - 0.03;        // then small 30 ms gaps
+            ev.push_back ({ t, 0x90, (uint8_t) mel[i], 85 }); ev.push_back ({ off, 0x80, (uint8_t) mel[i], 64 });
+            t += (i == 5) ? len + 0.45 : len;                 // and one obvious gap (about 450 ms)
+        }
+        len = 8.0;
+    }
+    else if (scen == "gaps")
+    {
+        // one line: overlaps, small gaps (legato) and obvious gaps (new notes)
+        setP ("legato", 1); setP ("size", 0.5f);
+        const double gaps[] = { -0.04, -0.04, 0.03, 0.06, 0.09, 0.3, 0.5 };
+        double t = 0.2; int note = 60;
+        for (int i = 0; i < 7; ++i)
+        {
+            ev.push_back ({ t, 0x90, (uint8_t) note, 85 }); ev.push_back ({ t + 0.45, 0x80, (uint8_t) note, 64 });
+            t += 0.45 + gaps[i]; note += (i % 2 ? -3 : 5);
+        }
+        ev.push_back ({ t, 0x90, (uint8_t) note, 85 }); ev.push_back ({ t + 0.6, 0x80, (uint8_t) note, 64 });
+        len = t + 1.8;
+    }
+    else if (scen == "brass")
+    {
+        // brass from pp to ff: the brass sections soloed if SOLO is set
+        setP ("size", 1.0f); setP ("mode", 0);
+        chord (0.2, 5.6, { 46, 53, 58, 62, 65 }, 100);
+        for (int i = 0; i <= 50; ++i) ev.push_back ({ 0.3 + i * 0.1, 0xB0, 1, (uint8_t) (10 + i * 2.3) });
+        len = 6.5;
+    }
+    else if (scen == "harm")
+    {
+        setP ("harm", 3); setP ("size", 0.8f); setP ("key", 3);   // D major, full harmony
+        const int mel[] = { 66, 69, 71, 69, 66, 64, 62 };
+        for (int i = 0; i < 7; ++i) { ev.push_back ({ 0.2 + i * 0.6, 0x90, (uint8_t) mel[i], 90 }); ev.push_back ({ 0.2 + i * 0.6 + 0.62, 0x80, (uint8_t) mel[i], 64 }); }
+        len = 5.5;
+    }
+    else if (scen == "counter")
+    {
+        setP ("ctr", 3); setP ("ctrrate", 1); setP ("ctrmove", 0.7f); setP ("size", 0.75f);
+        chord (0.2, 2.2, { 48, 55, 64, 67 });
+        chord (2.2, 4.2, { 45, 52, 60, 64 });
+        chord (4.2, 6.2, { 41, 48, 57, 60 });
+        len = 7.0;
+    }
     else if (scen == "figures")
     {
         setP ("fig_v1", 1); setP ("fdiv_v1", 3); setP ("flen_v1", 0.35f);       // pulse in 16ths
@@ -139,6 +194,26 @@ int main (int argc, char** argv)
         if (std::getenv ("FIGALL")) { setP ("fig_v2", 1); setP ("fdiv_v2", 3); setP ("fig_cb", 2); setP ("fdiv_cb", 1); setP ("fig_ww", 2); setP ("fdiv_ww", 1); setP ("mix", 0.1f); }
         chord (0.0, 4.0, { 50, 57, 62, 65, 69 });
         len = 5.0;
+    }
+    else if (scen == "custom")
+    {
+        // drawn figures: violins I play a custom rhythm with accents; celli follow dynamics
+        setP ("fig_v1", 7); setP ("fdiv_v1", 3); setP ("flen_v1", 0.4f); setP ("faccent", 0.8f);
+        figs.steps[0] = 0b1011010110110101; figs.accents[0] = 0b0001000000010001;
+        setP ("fig_vc", 1); setP ("fdiv_vc", 1); setP ("fdyn", 0.6f);
+        chord (0.0, 6.0, { 50, 57, 62, 65, 69 });
+        for (int i = 0; i <= 50; ++i) ev.push_back ({ 0.5 + i * 0.1, 0xB0, 1, (uint8_t) (20 + i * 2.1) });
+        len = 6.5;
+    }
+    else if (scen == "morph")
+    {
+        // preset morph: B is darker, bigger and in the cathedral; the knob sweeps A -> B
+        morph.valid = true;
+        for (int i = 0; i < NUM_PARAMS; ++i) morph.v[i] = paramDefs()[(size_t) i].def;
+        morph.v[paramIndex ("color")] = 0.1f; morph.v[paramIndex ("size")] = 1.0f; morph.v[paramIndex ("room")] = 2.0f; morph.v[paramIndex ("t_v1")] = 2.0f;
+        chord (0.2, 6.0, { 48, 55, 64, 67 });
+        for (int i = 0; i <= 40; ++i) ev.push_back ({ 1.0 + i * 0.1, 0xF0, (uint8_t) i, 40 });   // 0xF0: set morph (harness only)
+        len = 7.0;
     }
     else if (scen == "keyswitch")
     {
@@ -190,6 +265,26 @@ int main (int argc, char** argv)
         chord (0.2, 4.9, { 48 });
         len = 7.0;
     }
+    if (const char* sp = std::getenv ("SETP"))
+    {   // SETP="mix=0,space=0.2": set any parameter by id
+        std::string all = sp; size_t a = 0;
+        while (a < all.size())
+        {
+            size_t b = all.find (',', a); if (b == std::string::npos) b = all.size();
+            const std::string kv = all.substr (a, b - a); const size_t eq = kv.find ('=');
+            if (eq != std::string::npos) setP (kv.substr (0, eq).c_str(), (float) std::atof (kv.c_str() + eq + 1));
+            a = b + 1;
+        }
+    }
+    if (morph.valid) e.pushMorph (morph);
+    e.pushFigures (figs);
+    if (std::getenv ("WARMUP"))
+    {   // play something else live first, then export: the export must come out the same as without it
+        std::vector<float> wl (4096), wr (4096);
+        MidiEvent on[3] = { { 0, 0x90, 62, 100 }, { 0, 0x90, 69, 100 }, { 0, 0x90, 77, 100 } };
+        for (int b = 0; b < 40; ++b) e.process (wl.data(), wr.data(), 1024, b == 0 ? on : nullptr, b == 0 ? 3 : 0);
+    }
+    if (std::getenv ("OFFLINE")) e.setOffline (true);
     const bool multi = std::getenv ("OUTPUTS") != nullptr;
     if (multi) st.outputs = std::atoi (std::getenv ("OUTPUTS"));
     e.pushSettings (st);
@@ -200,10 +295,10 @@ int main (int argc, char** argv)
     std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
     const int total = (int) (len * sr);
     std::vector<float> L ((size_t) total), R ((size_t) total);
-    std::vector<float> aux[6];
+    std::vector<float> aux[2 * kNumSections];
     for (auto& a : aux) a.assign ((size_t) total, 0.0f);
-    double auxE[3] {};
-    int maxVoices[7] {};
+    double auxE[kNumSections] {};
+    int maxVoices[kNumSections] {};
     std::vector<MidiEvent> blockEv;
     size_t ei = 0;
     double busy = 0.0;
@@ -215,6 +310,7 @@ int main (int argc, char** argv)
         blockEv.clear();
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
+            if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }
             MidiEvent m; m.pos = std::max (0, (int) (ev[ei].t * sr) - pos); m.status = ev[ei].s; m.d1 = ev[ei].a; m.d2 = ev[ei].b;
             blockEv.push_back (m); ++ei;
         }
@@ -222,9 +318,10 @@ int main (int argc, char** argv)
         const auto t0 = std::chrono::steady_clock::now();
         if (multi)
         {
-            float* outs[8] = { L.data() + pos, R.data() + pos, aux[0].data() + pos, aux[1].data() + pos, aux[2].data() + pos, aux[3].data() + pos, aux[4].data() + pos, aux[5].data() + pos };
+            float* outs[2 * kMaxOutputPairs] = { L.data() + pos, R.data() + pos };
+            for (int a = 0; a < 2 * kNumSections; ++a) outs[2 + a] = aux[a].data() + pos;
             e.process (outs, n, blockEv.data(), (int) blockEv.size());
-            for (int f = 0; f < 3; ++f) for (int i = 0; i < n; ++i) auxE[f] += aux[2 * f][(size_t) (pos + i)] * aux[2 * f][(size_t) (pos + i)];
+            for (int f = 0; f < kNumSections; ++f) for (int i = 0; i < n; ++i) auxE[f] += aux[2 * f][(size_t) (pos + i)] * aux[2 * f][(size_t) (pos + i)];
         }
         else e.process (L.data() + pos, R.data() + pos, n, blockEv.data(), (int) blockEv.size());
         ParamRequest rq[64]; const int nr = e.takeParamRequests (rq, 64);
@@ -237,12 +334,18 @@ int main (int argc, char** argv)
             peak = std::fmax (peak, std::fmax (std::fabs (a), std::fabs (b)));
             sum += a * a + b * b;
         }
-        if (e.readSnapshot (snap)) { ++snaps; for (int s = 0; s < 7; ++s) maxVoices[s] = std::max (maxVoices[s], (int) snap.secVoices[s]); }
+        if (e.readSnapshot (snap)) { ++snaps; for (int s = 0; s < kNumSections; ++s) maxVoices[s] = std::max (maxVoices[s], (int) snap.secVoices[s]); }
     }
     writeWav (out, L, R, sr);
-    if (multi) std::printf ("outputs=%d  main %.1f dB, strings %.1f dB, winds %.1f dB, brass %.1f dB (rms)\n", st.outputs, 10 * std::log10 (sum / (2.0 * total) + 1e-20),
-                             10 * std::log10 (auxE[0] / total + 1e-20), 10 * std::log10 (auxE[1] / total + 1e-20), 10 * std::log10 (auxE[2] / total + 1e-20));
-    std::printf ("max voices per section: %d %d %d %d %d %d %d   render path: %s\n", maxVoices[0], maxVoices[1], maxVoices[2], maxVoices[3], maxVoices[4], maxVoices[5], maxVoices[6], e.renderPath());
+    if (multi)
+    {
+        std::printf ("outputs=%d  main %.1f dB |", st.outputs, 10 * std::log10 (sum / (2.0 * total) + 1e-20));
+        for (int f = 0; f < kNumSections; ++f) std::printf (" %.0f", 10 * std::log10 (auxE[f] / total + 1e-20));
+        std::printf (" dB (rms per section output)\n");
+    }
+    std::printf ("max voices per section:");
+    for (int s = 0; s < kNumSections; ++s) std::printf (" %d", maxVoices[s]);
+    std::printf ("   key %d/%d   render path: %s\n", (int) snap.keyTonic, (int) snap.keyScale, e.renderPath());
     std::printf ("scenario=%s sr=%d block=%d  peak=%.3f (%.1f dBFS)  rms=%.1f dBFS  bad=%d  realtime=%.1fx  cpu=%.1f%%  snaps=%d players=%d\n",
                  scen.c_str(), sr, block, peak, 20 * std::log10 (peak + 1e-12), 10 * std::log10 (sum / (2.0 * total) + 1e-20), bad,
                  len / busy, 100.0 * busy / len, snaps, (int) snap.playersSounding);

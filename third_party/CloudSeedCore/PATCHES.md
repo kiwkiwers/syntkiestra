@@ -22,3 +22,7 @@ Credit: Ghost Note Audio, the original authors of the Cloud Seed algorithm.
 7. `DSP/ModulatedAllpass.h`, `DSP/ModulatedDelay.h`: the modulation LFO uses a polynomial sine
    (`ModSin`, error about 1e-4) instead of `std::sin`. It only moves delay times by a few
    samples, so the difference is inaudible, and it was the largest single cost in the reverb.
+
+8. `DSP/ModulatedAllpass.h`, `DSP/ModulatedDelay.h`: `ClearBuffers` also restarts the modulation
+   at its first phase, so a cleared reverb always sounds the same. syntkiestra clears it when an
+   export starts, which makes exports repeatable.

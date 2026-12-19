@@ -7,8 +7,13 @@
 //    fingerboard; towards the bridge a weaker fundamental, stronger upper partials and a comb
 //    pattern from the bow point (harmonics with a node at the bow point vanish), plus noise.
 //  - con sordino: the mute's mass lowers and damps the bridge resonances ("bridge hill").
-//  - flautando, col legno, harmonics, pizzicato: spectral, noise and envelope changes.
-//  - flutter, growl, tremolo: amplitude modulation handled per player in Engine.cpp.
+//  - flautando, harmonics, pizzicato, col legno (struck): spectral and envelope changes, with
+//    noise used sparingly (it is the bow and the breath, not the technique).
+//  - flutter, growl, tremolo: amplitude and roughness modulation handled per player in Engine.cpp.
+//  - brass: a bell-and-bore model. Below the bell's cutoff the bore holds the harmonics and the
+//    bell radiates them weakly; above it partials fall away, and how steeply depends on how hard
+//    the player blows: loud brass sends its energy far up the series (the nonlinear steepening
+//    in the bore that makes brass "brassy"). Horns, trumpets and low brass have their own bells.
 //  - brass mutes: resonant filter sets (straight, cup, harmon).
 #pragma once
 #if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
@@ -28,6 +33,7 @@ constexpr int kMaxPartials = 64;
 struct SpecIn
 {
     int family = STRINGS;
+    int section = 0;
     int tech = 0;
     float techAmt = 1.0f;
     float pos = 0.5f;        // bow position / embouchure, 0..1
@@ -83,11 +89,15 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
         o.noise = 1.0f + 1.6f * pont;
         switch (in.tech)
         {
-            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.85f * A); tilt += 0.5f * A; o.noise *= 1.0f + 3.0f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.5f * A; o.noiseHz = 2400.0f; break;
-            case tech::S_COLLEGNO:  o.noise *= 1.0f + 7.0f * A; o.levelDb -= 8.0f * A; o.vibScale = 1.0f - 0.8f * A; o.noiseHz = 2700.0f; o.noiseQ = 1.1f; break;
-            case tech::S_TREMOLO:   o.noise *= 1.0f + 0.8f * A; break;
-            case tech::S_HARMONICS: o.noise *= 1.0f - 0.6f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.7f * A; break;
+            // flautando: a light, fast bow over the fingerboard. Flute-like: few harmonics, a breath of air.
+            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.9f * A); tilt += 0.7f * A; o.noise *= 1.0f + 0.6f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.45f * A; o.noiseHz = 5200.0f; o.noiseQ = 0.9f; break;
+            // col legno battuto: the wood of the bow strikes the string. A dry, pitched tick that dies fast.
+            case tech::S_COLLEGNO:  o.noise *= 1.0f - 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
+            case tech::S_TREMOLO:   o.noise *= 1.0f + 0.25f * A; break;
+            // harmonics: glassy, almost a sine with a little of the octave
+            case tech::S_HARMONICS: o.noise *= 1.0f - 0.7f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.75f * A; break;
             case tech::S_PIZZ:      o.noise *= 1.0f - 0.9f * A; o.vibScale = 1.0f - 0.6f * A; break;
+            case tech::S_REBOW:     o.noise *= 1.0f + 0.2f * A; break;
             default: break;
         }
         if (in.sordino > 0.0f) { o.levelDb -= 3.5f * in.sordino; o.noise *= 1.0f - 0.3f * in.sordino; }
@@ -101,25 +111,52 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
         o.noise = 1.0f + std::max (0.0f, in.pos - 0.5f) * 1.5f;
         switch (in.tech)
         {
-            case tech::W_FLUTTER: o.noise *= 1.0f + 2.0f * A; o.noiseHz = 2200.0f; break;
-            case tech::W_BREATHY: tilt += 0.8f * A; o.noise *= 1.0f + 5.0f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
-            case tech::W_GROWL:   tilt -= 0.3f * A; o.noise *= 1.0f + 2.0f * A; o.noiseHz = 1100.0f; o.noiseQ = 0.9f; break;
+            case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
+            case tech::W_BREATHY: tilt += 0.8f * A; o.noise *= 1.0f + 1.6f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; o.noiseHz = 5600.0f; break;
+            case tech::W_GROWL:   tilt -= 0.25f * A; o.noise *= 1.0f + 0.3f * A; break;
             default: break;
         }
     }
     else
     {
-        const float soft = 1.0f - in.dyn;
-        tilt = 0.55f + 1.3f * soft * soft - (in.pos - 0.5f) * 0.9f;
-        o.noiseHz = 1500.0f; o.noiseQ = 0.8f;
-        o.noise = 0.6f;
+        // brass: bell cutoff and bore per section (horn, trumpet, trombones and tuba)
+        const int kind = in.section == TP ? 1 : (in.section == LB ? 2 : 0);
+        float d = in.dyn;
+        if (in.tech == tech::B_CUIVRE) d = std::max (d, 0.7f + 0.3f * A);   // forced: brassy at any dynamic
+        const float brassy = smoothstep ((d - 0.3f) / 0.65f);
+        const float fcBase[3] = { 640.0f, 1350.0f, 760.0f };
+        float fc = fcBase[kind];
+        if (kind == 2) fc *= clampf (std::sqrt (in.f0 / 147.0f), 0.55f, 1.15f);   // the tuba's bell is lower
+        fc *= 1.0f + 0.25f * (in.pos - 0.5f);
+        static const float slopeSoft[3] = { 21.0f, 17.0f, 18.0f }, slopeLoud[3] = { 9.0f, 3.5f, 5.0f }, rise[3] = { 0.55f, 0.85f, 0.45f };
+        float slope = lerpf (slopeSoft[kind], slopeLoud[kind], brassy);
+        slope -= 5.0f * c + 9.0f * in.bite + 6.0f * (in.pos - 0.5f);
         switch (in.tech)
         {
-            case tech::B_FLUTTER: o.noise *= 1.0f + 2.0f * A; break;
-            case tech::B_GROWL:   tilt -= 0.25f * A; o.noise *= 1.0f + 1.5f * A; break;
-            case tech::B_CUIVRE:  tilt -= 0.6f * A; o.levelDb += 2.0f * A; break;
+            case tech::B_GROWL: slope -= 2.5f * A; break;
+            case tech::B_CUIVRE: slope -= 3.0f * A; o.levelDb += 2.0f * A; break;
             default: break;
         }
+        slope = clampf (slope, 1.5f, 30.0f);
+        o.noiseHz = 1800.0f + 900.0f * kind; o.noiseQ = 0.8f;
+        o.noise = 0.35f;
+        if (in.tech == tech::B_FLUTTER) o.noise *= 1.0f + 0.4f * A;
+        const float al = rise[kind] * 0.5f, sl = slope / 12.04f;
+        const float nyqB = 0.45f * in.sr;
+        float sumsqB = 0.0f;
+        for (int k = 1; k <= K; ++k)
+        {
+            const float x = k * in.f0 / fc, x2 = x * x;
+            const float l2 = fastLog2 (1.0f + x2);
+            float a = fastExp2 (al * (fastLog2 (x2 + 1.0e-9f) - l2) - sl * l2);
+            const float edge = (nyqB - k * in.f0) / (0.06f * in.sr);
+            if (edge < 1.0f) a *= clamp01 (edge);
+            o.a[k - 1] = a; sumsqB += a * a;
+        }
+        const float nB = 1.0f / std::sqrt (std::max (sumsqB, 1.0e-12f));
+        for (int k = 0; k < K; ++k) o.a[k] *= nB;
+        for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
+        return;
     }
     tilt -= 0.45f * c + 0.7f * in.bite;
     tilt = clampf (tilt, 0.15f, 3.2f);
@@ -157,8 +194,8 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
             a *= (1.0f - combDepth) + combDepth * std::sqrt (std::fabs (sv));
         }
         if (oddEven > 0 && (k % 2) == 0 && k <= 8) a *= 1.0f - oddEven * (1.0f - k / 10.0f);
-        if (legno) a *= 1.0f - 0.75f * A * (k == 1 ? 0.6f : 1.0f);
-        if (harmonics && k > 1) a *= (1.0f - 0.97f * A) + (k == 2 ? 0.05f : 0.0f);
+        if (legno) a *= (1.0f - 0.55f * A) + 0.55f * A * (k == 1 ? 0.5f : k <= 6 ? 1.3f : 0.7f);   // wood: a hollow, knocking colour
+        if (harmonics && k > 1) a *= (1.0f - 0.97f * A) + A * (k == 2 ? 0.12f : k == 3 ? 0.05f : 0.01f);
         a *= pizzF * sordF; pizzF *= pizzStep; sordF *= sordStep;
         // taper partials approaching the Nyquist guard so the partial count can change silently
         const float edge = (nyq - k * in.f0) / (0.06f * in.sr);
@@ -198,7 +235,16 @@ struct BodyBank
         const int fam = kSections[sec].family;
         const Mode* m = fam == STRINGS ? kViolinBody : (fam == WINDS ? kWindBody : kBrassBody);
         float low = 1.0f, high = 1.0f;
-        switch (sec) { case 2: low = 0.82f; high = 0.9f; break; case 3: low = 0.42f; high = 0.7f; break; case 4: low = 0.3f; high = 0.55f; break; default: break; }
+        switch (sec)
+        {
+            case VA: low = 0.82f; high = 0.9f; break;
+            case VC: low = 0.42f; high = 0.7f; break;
+            case CB: low = 0.3f; high = 0.55f; break;
+            case HN: low = 0.62f; high = 0.72f; break;
+            case TP: low = 1.1f; high = 1.08f; break;
+            case LB: low = 0.5f; high = 0.62f; break;
+            default: break;
+        }
         const float scale = 0.4f + amount * 1.1f;
         for (int i = 0; i < kBodyModes; ++i)
         {
@@ -217,12 +263,12 @@ struct BodyBank
     void reset() { for (int i = 0; i < kBodyModes; ++i) { bL[i].reset(); bR[i].reset(); } }
 };
 
-// All seven sections' body resonances, left and right, run side by side: 14 chains in 16 lanes.
+// All nine sections' body resonances, left and right, run side by side: 18 chains in 20 lanes.
 // Each chain is a cascade of bell filters (TPT state variable), so the modes of one chain are
 // serial, but the chains are independent and vectorise four at a time.
 struct BodySimd
 {
-    static constexpr int kChains = 16;
+    static constexpr int kChains = 2 * kNumSections + 2;   // padded to a multiple of four
     alignas (16) float a1[kBodyModes][kChains] {}, a2[kBodyModes][kChains] {}, a3[kBodyModes][kChains] {}, km[kBodyModes][kChains] {};
     alignas (16) float ic1[kBodyModes][kChains] {}, ic2[kBodyModes][kChains] {};
 

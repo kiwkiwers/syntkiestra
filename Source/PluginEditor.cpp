@@ -267,11 +267,15 @@ void SyntkiestraEditor::timerCallback()
     lastFrame = snap.frame;
     auto* o = new juce::DynamicObject();
     o->setProperty ("frame", (int) snap.frame);
-    o->setProperty ("sec", array (snap.secLevel, 7));
+    o->setProperty ("sec", array (snap.secLevel, sk::kNumSections));
     juce::Array<juce::var> pitches;
-    for (int s = 0; s < 7; ++s) pitches.add (array (snap.secPitch[s], snap.secVoices[s]));
+    for (int s = 0; s < sk::kNumSections; ++s) pitches.add (array (snap.secPitch[s], snap.secVoices[s]));
     o->setProperty ("pitch", pitches);
-    o->setProperty ("chair", array (snap.chair, 48));
+    o->setProperty ("chair", array (snap.chair, 64));
+    juce::Array<juce::var> lines;
+    for (int c = 0; c < 64; ++c) lines.add ((int) snap.chairLine[c]);
+    o->setProperty ("line", lines);
+    o->setProperty ("key", juce::Array<juce::var> { (int) snap.keyTonic, (int) snap.keyScale });
     o->setProperty ("peak", array (snap.outPeak, 2));
     o->setProperty ("dyn", snap.dynLive);
     o->setProperty ("mod", array (snap.mod, sk::NUM_SRC));
@@ -282,10 +286,10 @@ void SyntkiestraEditor::timerCallback()
     o->setProperty ("players", (int) snap.playersSounding);
     o->setProperty ("cpu", std::round (snap.cpu * 1000.0f) / 1000.0f);
     juce::Array<juce::var> fig;
-    for (int s = 0; s < 7; ++s) fig.add ((int) snap.figStep[s]);
+    for (int s = 0; s < sk::kNumSections; ++s) fig.add ((int) snap.figStep[s]);
     o->setProperty ("fig", fig);
     o->setProperty ("ks", (int) snap.keyswitch);
-    o->setProperty ("routed", (int) snap.routedFamilies);
+    o->setProperty ("routed", (int) snap.routedSections);
     browser.emitEventIfBrowserIsVisible ("engine", juce::var (o));
 }
 

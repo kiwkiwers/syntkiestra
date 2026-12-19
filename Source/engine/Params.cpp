@@ -9,6 +9,7 @@ namespace conv
 {
     static float pw (float v, float e) { return std::pow (v < 0 ? 0 : v, e); }
     float glideMs (float v)     { return 20.0f + 580.0f * pw (v, 1.6f); }
+    float gapMs (float v)       { return 250.0f * v; }
     float liftDb (float v)      { return 6.0f * v; }
     float spreadMs (float v)    { return 900.0f * pw (v, 1.3f); }
     float vibDelayMs (float v)  { return 1200.0f * pw (v, 1.2f); }
@@ -34,130 +35,136 @@ namespace conv
 
 static std::vector<ParamDef> build()
 {
-    std::vector<ParamDef> d;
-    auto C = [&] (const char* id, const char* name, float def) { d.push_back ({ id, name, false, def, {} }); };
-    auto H = [&] (const char* id, const char* name, int def, std::vector<std::string> ch) { d.push_back ({ id, name, true, (float) def, std::move (ch) }); };
+    // every parameter goes into its own slot, so the list always follows the enum's order
+    std::vector<ParamDef> d ((size_t) NUM_PARAMS);
+    auto C = [&] (int i, const std::string& id, const std::string& name, float def) { d[(size_t) i] = { id, name, false, def, {} }; };
+    auto H = [&] (int i, const std::string& id, const std::string& name, int def, std::vector<std::string> ch) { d[(size_t) i] = { id, name, true, (float) def, std::move (ch) }; };
     const std::vector<std::string> offOn { "Off", "On" };
 
-    H ("mode", "Mode", 0, { "Auto", "Tutti", "Melody", "Split" });
-    H ("style", "Style", 0, { "Romantic", "Cinematic", "Chamber", "Minimal" });
-    H ("voicing", "Voicing", 1, { "Close", "Open", "Wide" });
-    C ("double", "Doubling", 0.4f);
-    H ("legato", "Legato", 1, { "Off", "Poly" });
-    C ("glide", "Glide", 0.3f);
-    C ("lift", "Lift", 0.5f);
+    C (SIZE, "size", "Size", 0.62f);
+    C (DYN, "dyn", "Dynamics", 0.55f);
+    C (MOTION, "motion", "Motion", 0.5f);
+    C (SPACE, "space", "Space", 0.45f);
+    C (VOLUME, "volume", "Output", 0.75f);
+    C (MORPH, "morph", "Morph", 0.0f);
 
-    H ("shape", "Shape", 1, { "None", "Bloom", "Cascade", "Ripple", "Shimmer", "Swell", "Rise" });
-    C ("spread", "Spread", 0.45f);
-    H ("sync", "Sync", 0, { "Free", "1/16", "1/8", "1/4" });
-    C ("depth", "Depth", 0.6f);
-    H ("pedal", "Pedal", 0, offOn);
-    H ("suspend", "Suspend", 0, offOn);
-    C ("human", "Humanise", 0.35f);
+    H (MODE, "mode", "Mode", 0, { "Auto", "Tutti", "Melody", "Split" });
+    H (STYLE, "style", "Style", 0, { "Romantic", "Cinematic", "Chamber", "Minimal" });
+    H (VOICING, "voicing", "Voicing", 1, { "Close", "Open", "Wide" });
+    C (DOUBLE, "double", "Doubling", 0.4f);
+    C (LIFT, "lift", "Lift", 0.5f);
+    H (OCTAVE, "octave", "Octave", 2, { "-2", "-1", "0", "+1", "+2" });
 
-    C ("breath", "Breath", 0.55f);
-    C ("drift", "Drift", 0.4f);
-    C ("vib", "Vibrato", 0.5f);
-    C ("vibdelay", "Vib delay", 0.35f);
-    C ("bowing", "Bowing", 0.5f);
-    C ("tuning", "Tuning", 0.3f);
-    C ("weight", "Weight", 0.4f);
+    H (LEGATO, "legato", "Legato", 1, { "Off", "Poly" });
+    C (GLIDE, "glide", "Transition", 0.3f);
+    C (DRAMA, "drama", "Drama", 0.35f);
+    C (LGAP, "lgap", "Legato gap", 0.4f);
 
-    C ("color", "Colour", 0.5f);
-    C ("body", "Body", 0.6f);
-    C ("air", "Air", 0.35f);
-    C ("bite", "Bite", 0.4f);
-    C ("ens", "Detune", 0.5f);
-    H ("octave", "Octave", 2, { "-2", "-1", "0", "+1", "+2" });
+    H (HARM, "harm", "Harmonize", 0, { "Off", "Thirds", "Triads", "Full" });
+    H (KEY, "key", "Key", 0, { "Auto", "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" });
+    H (SCALE, "scale", "Scale", 0, { "Major", "Minor", "Dorian", "Mixolydian", "Harmonic minor", "Lydian" });
+    H (CTR, "ctr", "Counter-line", 0, { "Off", "Violins II", "Violas", "Celli", "Woodwinds", "Horns", "Low brass" });
+    H (CTRRATE, "ctrrate", "Counter rate", 1, { "1/4", "1/8", "1/8T", "1/16" });
+    C (CTRMOVE, "ctrmove", "Counter motion", 0.5f);
 
-    C ("attack", "Attack", 0.25f);
-    C ("swell", "Swell", 0.4f);
-    C ("swelltime", "Swell time", 0.35f);
-    C ("release", "Release", 0.4f);
-    C ("range", "Range", 0.65f);
-    C ("vel", "Velocity", 0.5f);
+    H (SHAPE, "shape", "Shape", 1, { "None", "Bloom", "Cascade", "Ripple", "Shimmer", "Swell", "Rise" });
+    C (SPREAD, "spread", "Spread", 0.45f);
+    H (SYNC, "sync", "Sync", 0, { "Free", "1/16", "1/8", "1/4" });
+    C (DEPTH, "depth", "Depth", 0.6f);
+    H (PEDAL, "pedal", "Pedal", 0, offOn);
+    H (SUSPEND, "suspend", "Suspend", 0, offOn);
+    C (HUMAN, "human", "Humanise", 0.35f);
 
-    H ("room", "Room", 1, { "Studio", "Hall", "Cathedral" });
-    C ("decay", "Decay", 0.45f);
-    C ("predelay", "Pre-delay", 0.2f);
-    C ("distance", "Distance", 0.3f);
-    C ("width", "Width", 0.75f);
-    C ("bleed", "Bleed", 0.3f);
-    C ("mix", "Hall mix", 0.35f);
+    C (BREATH, "breath", "Breath", 0.55f);
+    C (DRIFT, "drift", "Drift", 0.4f);
+    C (VIB, "vib", "Vibrato", 0.5f);
+    C (VIBDELAY, "vibdelay", "Vib delay", 0.35f);
+    C (BOWING, "bowing", "Bowing", 0.5f);
+    C (TUNING, "tuning", "Tuning", 0.3f);
+    C (WEIGHT, "weight", "Weight", 0.4f);
 
-    const char* secIds[kNumSections]   = { "v1", "v2", "va", "vc", "cb", "ww", "br" };
-    const char* secNames[kNumSections] = { "Violins I", "Violins II", "Violas", "Celli", "Basses", "Woodwinds", "Brass" };
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("lv_") + secIds[s], std::string (secNames[s]) + " level", false, 0.8f, {} });
+    C (COLOR, "color", "Colour", 0.5f);
+    C (BODY, "body", "Body", 0.6f);
+    C (AIR, "air", "Air", 0.35f);
+    C (BITE, "bite", "Bite", 0.4f);
+    C (ENS, "ens", "Detune", 0.5f);
 
-    C ("size", "Size", 0.62f);
-    C ("dyn", "Dynamics", 0.55f);
-    C ("motion", "Motion", 0.5f);
-    C ("space", "Space", 0.45f);
-    C ("volume", "Output", 0.75f);
+    C (ATTACK, "attack", "Attack", 0.25f);
+    C (SWELL, "swell", "Swell", 0.4f);
+    C (SWELLTIME, "swelltime", "Swell time", 0.35f);
+    C (RELEASE, "release", "Release", 0.4f);
+    C (RANGE, "range", "Range", 0.65f);
+    C (VEL, "vel", "Velocity", 0.5f);
+    C (SHORTS, "shorts", "Shorts", 0.6f);
+    C (SCOOP, "scoop", "Scoop", 0.5f);
 
+    const char* secIds[kNumSections]   = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
+    const char* secNames[kNumSections] = { "Violins I", "Violins II", "Violas", "Celli", "Basses", "Woodwinds", "Horns", "Trumpets", "Low brass" };
     const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow" };
     const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks", "Trill 1/2", "Trill 1" };
     const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre", "Trill 1/2", "Trill 1", "Rip" };
     for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("t_") + secIds[s], std::string (secNames[s]) + " technique", true, 0.0f,
-                       s < 5 ? techStrings : (s == 5 ? techWinds : techBrass) });
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("ta_") + secIds[s], std::string (secNames[s]) + " amount", false, 1.0f, {} });
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("tp_") + secIds[s], std::string (secNames[s]) + (s < 5 ? " bow position" : " embouchure"), false, 0.5f, {} });
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("tr_") + secIds[s], std::string (secNames[s]) + " rate", false, 0.45f, {} });
-    for (int s = 0; s < 5; ++s)
-        d.push_back ({ std::string ("tm_") + secIds[s], std::string (secNames[s]) + " mute", true, 0.0f, { "Off", "Con sord" } });
-    d.push_back ({ "tm_br", "Brass mute", true, 0.0f, { "Open", "Straight", "Cup", "Harmon" } });
+    {
+        const std::string id = secIds[s], nm = secNames[s];
+        const bool strings = s < 5, winds = s == 5;
+        H (kTechIndex[s], "t_" + id, nm + " technique", 0, strings ? techStrings : (winds ? techWinds : techBrass));
+        C (kTamtIndex[s], "ta_" + id, nm + " amount", 1.0f);
+        C (kTposIndex[s], "tp_" + id, nm + (strings ? " bow position" : " embouchure"), 0.5f);
+        C (kTrateIndex[s], "tr_" + id, nm + " rate", 0.45f);
+        if (strings) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Off", "Con sord" });
+        else if (! winds) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Open", "Straight", "Cup", "Harmon" });
+        H (kFigIndex[s], "fig_" + id, nm + " figure", 0, { "Off", "Pulse", "Offbeat", "Gallop", "Syncopated", "Arp up", "Arp up-down", "Custom" });
+        H (kFdivIndex[s], "fdiv_" + id, nm + " figure rate", 1, { "1/4", "1/8", "1/8T", "1/16", "1/16T" });
+        C (kFlenIndex[s], "flen_" + id, nm + " figure length", 0.5f);
+        C (kFshiftIndex[s], "fshift_" + id, nm + " figure shift", 0.0f);
+        C (kLevelIndex[s], "lv_" + id, nm + " level", 0.8f);
+    }
+    C (FSWING, "fswing", "Swing", 0.0f);
+    C (FACCENT, "faccent", "Accent", 0.5f);
+    C (FDYN, "fdyn", "Figures follow dynamics", 0.0f);
+
+    H (ROOM, "room", "Room", 1, { "Studio", "Hall", "Cathedral" });
+    C (DECAY, "decay", "Decay", 0.45f);
+    C (PREDELAY, "predelay", "Pre-delay", 0.2f);
+    C (DISTANCE, "distance", "Distance", 0.3f);
+    C (WIDTH, "width", "Width", 0.75f);
+    C (BLEED, "bleed", "Bleed", 0.3f);
+    C (MIX, "mix", "Hall mix", 0.35f);
 
     for (int l = 0; l < 3; ++l)
     {
         const std::string p = "lfo" + std::to_string (l + 1);
         const std::string n = "LFO " + std::to_string (l + 1);
-        d.push_back ({ p + "_shape", n + " shape", true, 0.0f, { "Sine", "Triangle", "Saw", "Square", "S&H", "Drift" } });
-        d.push_back ({ p + "_rate", n + " rate", false, l == 0 ? 0.45f : (l == 1 ? 0.3f : 0.6f), {} });
-        d.push_back ({ p + "_sync", n + " sync", true, 0.0f, { "Free", "1/16", "1/8", "1/4", "1/2", "1 bar" } });
-        d.push_back ({ p + "_spread", n + " spread", false, 0.5f, {} });
-        d.push_back ({ p + "_fade", n + " fade", false, 0.0f, {} });
-        d.push_back ({ p + "_retrig", n + " retrigger", true, 0.0f, { "Free", "Note" } });
+        const int b = LFO0_SHAPE + l * 6;
+        H (b, p + "_shape", n + " shape", 0, { "Sine", "Triangle", "Saw", "Square", "S&H", "Drift" });
+        C (b + 1, p + "_rate", n + " rate", l == 0 ? 0.45f : (l == 1 ? 0.3f : 0.6f));
+        H (b + 2, p + "_sync", n + " sync", 0, { "Free", "1/16", "1/8", "1/4", "1/2", "1 bar" });
+        C (b + 3, p + "_spread", n + " spread", 0.5f);
+        C (b + 4, p + "_fade", n + " fade", 0.0f);
+        H (b + 5, p + "_retrig", n + " retrigger", 0, { "Free", "Note" });
     }
     for (int e = 0; e < 2; ++e)
     {
         const std::string p = "env" + std::to_string (e + 1);
         const std::string n = "Env " + std::to_string (e + 1);
-        d.push_back ({ p + "_a", n + " attack", false, 0.35f, {} });
-        d.push_back ({ p + "_d", n + " decay", false, 0.55f, {} });
-        d.push_back ({ p + "_s", n + " sustain", false, 0.6f, {} });
-        d.push_back ({ p + "_r", n + " release", false, 0.5f, {} });
+        const int b = ENV0_A + e * 4;
+        C (b, p + "_a", n + " attack", 0.35f);
+        C (b + 1, p + "_d", n + " decay", 0.55f);
+        C (b + 2, p + "_s", n + " sustain", 0.6f);
+        C (b + 3, p + "_r", n + " release", 0.5f);
     }
-    C ("rnd_rate", "Random rate", 0.4f);
-    C ("rnd_smooth", "Random smooth", 0.7f);
-    C ("rnd_spread", "Random spread", 0.8f);
-    H ("step_rate", "Steps rate", 1, { "1/16", "1/8", "1/4", "1/2" });
-    C ("step_glide", "Steps glide", 0.2f);
+    C (RND_RATE, "rnd_rate", "Random rate", 0.4f);
+    C (RND_SMOOTH, "rnd_smooth", "Random smooth", 0.7f);
+    C (RND_SPREAD, "rnd_spread", "Random spread", 0.8f);
+    H (STEP_RATE, "step_rate", "Steps rate", 1, { "1/16", "1/8", "1/4", "1/2" });
+    C (STEP_GLIDE, "step_glide", "Steps glide", 0.2f);
     for (int i = 0; i < 16; ++i)
     {
         float v = 0.5f + 0.38f * std::sin (i * 0.95f) * (i % 4 == 0 ? 1.0f : 0.7f);
-        d.push_back ({ "step" + std::to_string (i + 1), "Step " + std::to_string (i + 1), false, v, {} });
+        C (STEP0 + i, "step" + std::to_string (i + 1), "Step " + std::to_string (i + 1), v);
     }
-
-    // 1.1
-    C ("shorts", "Shorts", 0.6f);
-    C ("scoop", "Scoop", 0.5f);
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("fig_") + secIds[s], std::string (secNames[s]) + " figure", true, 0.0f,
-                       { "Off", "Pulse", "Offbeat", "Gallop", "Syncopated", "Arp up", "Arp up-down" } });
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("fdiv_") + secIds[s], std::string (secNames[s]) + " figure rate", true, 1.0f,
-                       { "1/4", "1/8", "1/8T", "1/16", "1/16T" } });
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("flen_") + secIds[s], std::string (secNames[s]) + " figure length", false, 0.5f, {} });
-    for (int s = 0; s < kNumSections; ++s)
-        d.push_back ({ std::string ("fshift_") + secIds[s], std::string (secNames[s]) + " figure shift", false, 0.0f, {} });
-    C ("fswing", "Swing", 0.0f);
-    C ("faccent", "Accent", 0.5f);
+    for (const auto& p : d)
+        if (p.id.empty()) std::fprintf (stderr, "syntkiestra: a parameter slot was left empty\n");
     return d;
 }
 
@@ -195,6 +202,8 @@ std::string formatParam (int i, float v)
     switch (i)
     {
         case GLIDE: return ms (conv::glideMs (v));
+        case LGAP: return v < 0.004f ? std::string ("Touching only") : ms (conv::gapMs (v));
+        case FDYN: if (v < 0.01f) return "Off"; std::snprintf (b, sizeof b, "Above %d%%", (int) std::lround (v * 100.0f)); return b;
         case LIFT: std::snprintf (b, sizeof b, "%.1f dB", conv::liftDb (v)); return b;
         case SPREAD: return ms (conv::spreadMs (v));
         case VIBDELAY: return ms (conv::vibDelayMs (v));
@@ -218,13 +227,13 @@ std::string formatParam (int i, float v)
         }
         default: break;
     }
-    if (i >= LV0 && i <= LV6)
+    if (inList (i, kLevelIndex))
     {
         if (v <= 0.001f) return "-inf dB";
         std::snprintf (b, sizeof b, "%+.1f dB", 40.0f * std::log10 (v / 0.8f)); return b;
     }
-    if (i >= TRATE0 && i <= TRATE6) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v)); return b; }
-    if (i >= TPOS0 && i <= TPOS4)
+    if (inList (i, kTrateIndex)) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v)); return b; }
+    if (i == TPOS0 || i == TPOS1 || i == TPOS2 || i == TPOS3 || i == TPOS4)
     {
         if (v < 0.47f) std::snprintf (b, sizeof b, "Sul tasto %d", (int) std::lround ((0.5f - v) * 200));
         else if (v > 0.53f) std::snprintf (b, sizeof b, "Sul pont %d", (int) std::lround ((v - 0.5f) * 200));
@@ -233,9 +242,9 @@ std::string formatParam (int i, float v)
     }
     if (i == LFO0_RATE || i == LFO1_RATE || i == LFO2_RATE) { std::snprintf (b, sizeof b, "%.2f Hz", conv::lfoHz (v)); return b; }
     if (i == RND_RATE) { std::snprintf (b, sizeof b, "%.2f Hz", conv::randHz (v)); return b; }
-    if ((i >= ENV0_A && i <= ENV1_R) && i != ENV0_S && i != ENV1_S) return ms (conv::envMs (v));
+    if (i == ENV0_A || i == ENV0_D || i == ENV0_R || i == ENV1_A || i == ENV1_D || i == ENV1_R) return ms (conv::envMs (v));
     if (i == LFO0_FADE || i == LFO1_FADE || i == LFO2_FADE) { std::snprintf (b, sizeof b, "%.1f s", v * 5.0f); return b; }
-    if (i >= FSHIFT0 && i <= FSHIFT6) { std::snprintf (b, sizeof b, "+%d steps", (int) std::lround (v * 7.0f)); return b; }
+    if (inList (i, kFshiftIndex)) { std::snprintf (b, sizeof b, "+%d steps", (int) std::lround (v * 7.0f)); return b; }
     std::snprintf (b, sizeof b, "%d%%", (int) std::lround (v * 100.0f));
     return b;
 }

@@ -1,16 +1,22 @@
 // syntkiestra engine.
 //
 // Signal flow per control block (<= 32 samples):
-//   MIDI / MPE / keyswitches -> held notes -> arranger -> section voices (up to 4 per section)
-//   -> chairs -> players. Ostinato figures re-strike players on a tempo grid.
+//   MIDI / MPE / keyswitches -> held notes, with legato links between them -> harmonize ->
+//   arranger -> section lines (up to four per section, plus a counter-line) -> chairs -> players.
+//   Ostinato figures re-strike players on a tempo grid.
 //   players: additive (harmonic series by Chebyshev recurrence, 8 players per SIMD group)
-//          -> panned into section buses (+ shaped bow/breath noise, scrapes, blats, lift-offs)
-//   section bus -> brass mute (crossfaded) / drive -> body resonances -> level, mute, solo
-//   -> stage (direct sound + image-source early reflections per family + bleed) -> width
-//   -> outputs: main (with CloudSeed late reverb), and optionally strings / winds / brass
+//          -> panned into section buses (+ shaped bow/breath noise, tonguing, scrapes, lift-offs)
+//   section bus -> brass mutes (crossfaded) -> body resonances (all sections at once, SIMD)
+//   -> level, mute, solo -> stage (direct sound + image-source early reflections per section
+//   + bleed) -> width -> outputs: main (with CloudSeed late reverb) and one per section
 //   -> output volume -> safety limiter per output
+//
+// Lines and players are sticky: a held note keeps its players, a line only moves when the note
+// it plays is legato-linked to a new one, and players that finish a line rejoin the chord
+// softly, never with an attack or a glide.
 #include "Engine.h"
 #include "Arranger.h"
+#include "Harmony.h"
 #include "Timbre.h"
 #include "Reverb.h"
 #include "Render.h"
@@ -19,6 +25,12 @@
 #include <cstring>
 #if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
  #include <xmmintrin.h>
+#endif
+#ifdef SK_TRACE   // test builds only: what every player does, for Tests/render.cpp
+ #include <cstdio>
+ #define SKT(...) std::printf (__VA_ARGS__)
+#else
+ #define SKT(...) ((void) 0)
 #endif
 
 namespace sk
@@ -30,13 +42,24 @@ constexpr int kSlots = 96;
 constexpr int kLanes = render::kLanes;
 constexpr int kGroups = kSlots / kLanes;
 constexpr int kHeldMax = 32;
+constexpr int kVoiceRec = 8;               // line records per section: up to four playing, the rest just ended
+constexpr int kGoneMax = 16;
 constexpr float kJust[12] = { 0.0f, 11.7f, 3.9f, 15.6f, -13.7f, -2.0f, -9.8f, 2.0f, 13.7f, -15.6f, 17.6f, -11.7f };
-constexpr float kSecGain[7] = { 1.0f, 0.95f, 0.95f, 1.05f, 1.15f, 0.85f, 0.8f };
-constexpr float kSecSpread[7] = { 0.32f, 0.28f, 0.28f, 0.3f, 0.22f, 0.3f, 0.36f };
-constexpr float kNoiseScale[7] = { 1.0f, 1.0f, 0.85f, 0.62f, 0.45f, 1.0f, 1.0f };
+constexpr float kSecGain[kNumSections] = { 1.0f, 0.95f, 0.95f, 1.05f, 1.15f, 0.85f, 1.05f, 0.95f, 1.15f };
+constexpr float kSecSpread[kNumSections] = { 0.32f, 0.28f, 0.28f, 0.3f, 0.22f, 0.3f, 0.3f, 0.24f, 0.32f };
+constexpr float kNoiseScale[kNumSections] = { 1.0f, 1.0f, 0.85f, 0.62f, 0.45f, 1.0f, 0.7f, 1.1f, 0.55f };
+constexpr float kDynBoostDb[3] = { 0.0f, 2.0f, 9.0f };   // per family: how much louder ff gets than mf (brass blares)
 constexpr float kPlayerGain = 0.12f;
 constexpr float kTechFadeMs = 120.0f;      // technique changes blend over this long
 constexpr float kGestureSilenceMs = 250.0f; // a chord counts as a new phrase after this much silence
+constexpr double kFreshMs = 80.0;          // a note pressed this recently is new (it articulates)
+constexpr double kOverlapConfirmMs = 220.0; // an overlapped note still held after this was a chord, not legato
+constexpr float kJoinMs = 380.0f;          // players rejoining a held chord fade in over about this long
+
+enum Entry { ENTRY_ATTACK, ENTRY_JOIN };
+enum LegKind { LG_LEGATO, LG_FAST, LG_LINE, LG_SUSPEND };
+enum VState { V_FREE, V_ACTIVE, V_GONE };
+enum Curve { C_SMOOTH, C_SMOOTHER };
 
 // lock-free single producer / single consumer queue (UI keyboard -> audio)
 template <typename T, int N>
@@ -50,8 +73,9 @@ struct Spsc
 inline float approach (float x, float target, float step) { return x < target ? std::min (target, x + step) : std::max (target, x - step); }
 inline int64_t floorDiv (double x) { return (int64_t) std::floor (x); }
 inline int mod16 (int64_t x) { return (int) (((x % 16) + 16) % 16); }
+inline float smootherstep (float x) { x = clamp01 (x); return x * x * x * (x * (x * 6.0f - 15.0f) + 10.0f); }
 
-// insertion sort for the handful of section voices (std::sort trips GCC's bounds warning on tiny arrays)
+// insertion sort for the handful of section lines (std::sort trips GCC's bounds warning on tiny arrays)
 template <typename T, typename Less>
 void smallSort (T* a, int n, Less less)
 {
@@ -85,15 +109,18 @@ struct Engine::Impl
 {
     // ------------------------------------------------------------ state
     float sr = 48000.0f;
-    float p[NUM_PARAMS] {};     // raw parameter values from the host
-    float pe[NUM_PARAMS] {};    // globally modulated values
+    float pHost[NUM_PARAMS] {}; // values from the host
+    float p[NUM_PARAMS] {};     // after preset morph
+    float pe[NUM_PARAMS] {};    // after global modulation
     double nowMs = 0.0;
     uint64_t sampleCount = 0;
     double bpm = 120.0, ppq = 0.0; bool playing = false;
+    bool offline = false;
     render::Fn renderFn = nullptr; const char* renderName = "";
 
-    Settings settings; StageLayout layout; Routes routes; RouteTable rt;
+    Settings settings; StageLayout layout; Routes routes; RouteTable rt; FigurePatterns figs; MorphTarget morphT;
     TripleBuffer<Settings> settingsIn; TripleBuffer<StageLayout> stageIn; TripleBuffer<Routes> routesIn;
+    TripleBuffer<FigurePatterns> figsIn; TripleBuffer<MorphTarget> morphIn;
     Spsc<MidiEvent, 512> uiQueue;
     std::atomic<bool> panicFlag { false };
     std::atomic<int> uiChannel { 0 };
@@ -109,9 +136,16 @@ struct Engine::Impl
         float bend = 0.0f, bendS = 0.0f;       // semitones
         float press = 0.0f, pressS = 0.0f, slide = 0.5f, slideS = 0.5f;
         bool hasPress = false, hasSlide = false;
+        double pressMs = 0.0;
+        // legato: the note this one continues from (its order), and whether it has been taken over
+        bool chain = false; uint32_t linkOrder = 0;
+        bool takenOver = false; double takenAt = 0.0;
+        double rejoinUntil = -1.0;   // a note that came back (it was a chord note after all): sections may pick it up again
         bool live() const { return on || sustained; }
     };
+    struct Gone { int note = -1; uint32_t order = 0; double atMs = -1.0e18; bool used = true; };
     Held held[kHeldMax];
+    Gone gone[kGoneMax]; int goneW = 0;
     uint32_t orderCounter = 1;
     bool sustain = false;
     bool mcmSeen = false; int mpeZoneMaster = 0; int mpeBendLive = 48, masterBendRange = 2;
@@ -123,12 +157,18 @@ struct Engine::Impl
     float lastVel = 0.8f, lastKey = 60.0f, lastLift = 0.0f;
     float dynLive = 0.55f, dynTarget = 0.55f, lastDynParam = -1.0f;
     bool needRearrange = false;
+    double nextRearrangeMs = 1.0e18;
     int pedalNote = -1;
     double lastOnsetMs = -1.0e9; float playFast = 0.0f;   // how quickly notes follow each other
     double silentSinceMs = -1.0e9;                         // when the orchestra last fell silent
     int lastKeyswitch = -1;
     float chanBendPending[16] {}, chanPressPending[16] {}, chanSlidePending[16] {};
     bool chanPressPendingValid[16] {}, chanSlidePendingValid[16] {};
+
+    // harmony
+    float pcW[12] {};                      // what has been played lately, for key detection
+    harmony::Key detected; int harmPrevDeg = -1;
+    harmony::CounterLine ctrLine; int ctrSec = -1; unsigned chordMask = 0; int ctrSrc = -1;
 
     // modulators and clocks
     double lfoPhase[3] {};
@@ -141,22 +181,27 @@ struct Engine::Impl
     // orchestra
     struct Voice
     {
-        bool active = false;
+        int state = V_FREE;
         int target = 60, src = -1; uint32_t srcOrder = 0, id = 0;
         int figTarget = -1;   // arpeggio note while a figure is running
+        int entry = ENTRY_ATTACK, lgKind = LG_LEGATO;
         float ji = 0.0f;
         float bend = 0.0f, press = 0.0f, slide = 0.5f, lift = 0.0f, vel = 0.8f; bool hasPress = false, hasSlide = false;
         bool top = false, gesture = false; int susTo = -1; double susAt = 0.0;
         uint64_t born = 0; float delayMs = 0.0f;
-        double onsetMs = 0.0;
+        double onsetMs = 0.0, goneAt = 0.0;
         float pressSlow = 0.0f;
+        bool active() const { return state == V_ACTIVE; }
         int sounding() const { return figTarget >= 0 ? figTarget : target; }
+        int resolved() const { return susTo >= 0 ? susTo : target; }
     };
     struct Section
     {
-        Voice v[kMaxVoices];
+        Voice v[kVoiceRec];
         int chairSlot[10];
         int seated = 0;
+        double parkUntil = 0.0;   // a line just ended: wait this long for a legato note before rejoining
+        bool resting = false;     // its line ended: it rests until you play something new, like a real section
         Rng noiseRng; SVF nfL, nfR, nhL, nhR;
         float nGainL = 0.0f, nGainR = 0.0f, nGainLT = 0.0f, nGainRT = 0.0f;
         BodyBank body; MuteFilter mute, muteOld; AdaaTanh drvL, drvR;
@@ -168,26 +213,26 @@ struct Engine::Impl
         float seatGain = 0.0f;
         // technique changes blend instead of jumping
         int techCur = 0, techPrev = 0; float techX = 1.0f;
-        bool pizzMode = false;
+        bool pluckMode = false;
         float sordX = 0.0f;
         int muteCur = 0; float muteX = 1.0f;
         // ostinato figure
-        int64_t figLastStep = INT64_MIN; int figStep = -1; bool figOn = false;
+        int64_t figLastStep = INT64_MIN; int figStep = -1; bool figOn = false; float figGate = 1.0f;
     };
-    Section sec[7];
+    Section sec[kNumSections];
     uint32_t voiceIdCounter = 1;
 
     struct Slot
     {
-        bool active = false, released = false, started = false, pizz = false;
+        bool active = false, released = false, started = false, pluck = false, legno = false, soft = false;
         int sec = 0, chair = 0, voice = 0; uint32_t voiceId = 0, seed = 0;
         double onsetMs = 0.0, releaseMs = 0.0;
         float delayMs = 0.0f;
-        float pitch = 60.0f, target = 60.0f, glideJ = 1.0f;
+        float pitch = 60.0f;
         float detune = 0.0f;
-        float env = 0.0f, envAtRelease = 0.0f, attackMs = 100.0f, relMs = 400.0f, pizzTau = 1.0f;
+        float env = 0.0f, envAtRelease = 0.0f, attackMs = 100.0f, relMs = 400.0f, pizzTau = 1.0f, relHold = 0.0f;
         float accentDb = 0.0f, velocity = 0.8f;
-        SmoothNoise driftP, driftA, vibN, rnd, growlN;
+        SmoothNoise driftP, driftA, vibN, rnd, growlN, raspN;
         double vibPhase = 0.0, tremPhase = 0.0, trillPhase = 0.0;
         float vibRate = 5.5f, growlV = 0.0f, rebowJit = 0.0f;
         float bowNext = 3000.0f, bowT = -1.0f, bowDur = 120.0f;
@@ -197,10 +242,16 @@ struct Engine::Impl
         float gainL = 0.0f, gainR = 0.0f, gainLT = 0.0f, gainRT = 0.0f;
         float frozen[6] {};   // expression captured while live: bend, press, slide, lift, ji, hasPress
         float loud = 0.0f, rndValue = 0.0f;
+        float topS = -1.0f;   // how much of the melody lift this player has (eases in and out)
         int lastTarget = -1;
         float fall = 0.0f;
+        // legato transition: from, to, start, length, and what it does to level and colour on the way
+        bool trOn = false; float trFrom = 60.0f, trTo = 60.0f, trDur = 50.0f, trDip = 0.0f, trDark = 0.0f, trDipDur = 50.0f, trOver = 0.0f;
+        double trStart = 0.0; int trCurve = C_SMOOTH; uint32_t trCount = 0;
+        // caught in its release by a legato note (small gap): the level comes back from where it was
+        double catchMs = -1.0; float catchLevel = 0.0f, catchDur = 40.0f;
         // articulation
-        float scoop0 = 0.0f, scoopTau = 30.0f, blat = 0.0f, scrape = 0.0f;
+        float scoop0 = 0.0f, scoopTau = 30.0f, blat = 0.0f, scrape = 0.0f, tongue = 0.0f;
         float riseSemis = 0.0f, riseMs = 0.0f;
         float lastGain = 0.0f, gainAtRelease = 0.0f, shortness = 0.0f;
         // figure strokes
@@ -218,39 +269,74 @@ struct Engine::Impl
     int laneK[kSlots] {};     // partials of the last target (ampPrev is zero above this)
     int laneUse[kSlots] {};   // partials written to ampDelta last block (zero above this)
     float envT[2][3] {}; float randHzBlock = 1.0f;
+    float shaped[kMaxPartials];
     BodySimd bodies;
     SpecOut specTmp, specOld;
 
     // buses
-    float secL[7][kCtl], secR[7][kCtl];
-    float famL[kFamilies][kCtl], famR[kFamilies][kCtl], bleedL[kCtl], bleedR[kCtl];
+    float secL[kNumSections][kCtl], secR[kNumSections][kCtl];
+    float bleedL[kCtl], bleedR[kCtl];
     float mixL[kCtl], mixR[kCtl], verbL[kCtl], verbR[kCtl], erOutL[kCtl], erOutR[kCtl];
     Stage stage; Reverb reverb;
     DCBlock dc[kMaxOutputPairs][2];
-    float widthS = 1.0f, volS = 1.0f, limGain[kMaxOutputPairs] { 1, 1, 1, 1 }, outPeak[2] {};
+    float widthS = 1.0f, volS = 1.0f, limGain[kMaxOutputPairs] {}, outPeak[2] {};
     float cpuAvg = 0.0f;
-    uint8_t routedMask = 0;
+    uint16_t routedMask = 0;
 
     // ------------------------------------------------------------ helpers
     int ch (int i) const { return (int) std::lround (p[i]); }
-    bool isPizz (int s) const { return kSections[s].family == STRINGS && ch (kTechIndex[s]) == tech::S_PIZZ; }
+    int techOf (int s) const { return ch (kTechIndex[s]); }
+    bool isPizz (int s) const { return kSections[s].family == STRINGS && techOf (s) == tech::S_PIZZ; }
+    bool isLegno (int s) const { return kSections[s].family == STRINGS && techOf (s) == tech::S_COLLEGNO; }
+    bool isPluck (int s) const { return isPizz (s) || isLegno (s); }   // struck or plucked: every note sounds anew
     bool mpeOn() const { return settings.mpe == 1 || (settings.mpe == 0 && (mcmSeen || rotationSeen)); }
+    bool legatoOn() const { return ch (LEGATO) == 1; }
+    float gapMs() const { return conv::gapMs (pe[LGAP]); }
     float velCurve (float v) const { return settings.velCurve == 0 ? std::pow (v, 0.6f) : (settings.velCurve == 2 ? std::pow (v, 1.6f) : v); }
-    int kCap() const { return settings.quality == 0 ? 24 : (settings.quality == 2 ? 64 : 40); }
+    int kCap() const { return offline ? 64 : settings.quality == 0 ? 24 : (settings.quality == 2 ? 64 : 40); }
     double beatsNow() const { return playing ? ppq : freeBeats; }
     float beatMs() const { return (float) (60000.0 / std::max (20.0, bpm)); }
     static int lane (int idx) { return idx & (kLanes - 1); }
     static int group (int idx) { return idx / kLanes; }
+    harmony::Key keyNow() const
+    {
+        const int k = ch (KEY);
+        if (k <= 0) return detected;
+        return { k - 1, std::clamp (ch (SCALE), 0, harmony::kScales - 1) };
+    }
+    int heldIndexOfOrder (uint32_t order) const
+    {
+        for (int i = 0; i < kHeldMax; ++i) if (held[i].live() && held[i].order == order) return i;
+        return -1;
+    }
 
     Impl()
     {
-        for (int i = 0; i < NUM_PARAMS; ++i) p[i] = pe[i] = paramDefs()[(size_t) i].def;
+        for (int i = 0; i < NUM_PARAMS; ++i) pHost[i] = p[i] = pe[i] = paramDefs()[(size_t) i].def;
         for (int i = 0; i < 16; ++i) rpnMsb[i] = rpnLsb[i] = 127;
-        for (int s = 0; s < 7; ++s) { for (int& c : sec[s].chairSlot) c = -1; sec[s].noiseRng.seed (0x51u + (uint32_t) s * 977u); sec[s].breathPhase = 0.137 * s; }
-        rndG.seed (0xA11CEu);
+        for (float& g : limGain) g = 1.0f;
+        reseed();
         std::memset (ampPrev, 0, sizeof (ampPrev)); std::memset (ampDelta, 0, sizeof (ampDelta));
         for (int i = 0; i < kSlots; ++i) { oc[i] = 1.0f; os[i] = 0.0f; rc[i] = 1.0f; rs[i] = 0.0f; }
         renderFn = render::select (true, &renderName);
+    }
+
+    // Every source of randomness back to its first value: rendering the same part twice gives the same audio.
+    void reseed()
+    {
+        orderCounter = 1; voiceIdCounter = 1;
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            for (int& c : sec[s].chairSlot) c = -1;
+            sec[s].noiseRng.seed (0x51u + (uint32_t) s * 977u);
+            sec[s].breathPhase = 0.137 * s;
+        }
+        rndG.seed (0xA11CEu);
+        for (double& ph : lfoPhase) ph = 0.0;
+        stepPhase = 0.0; freeBeats = 0.0;
+        ctrLine.reset(); harmPrevDeg = -1;
+        for (float& w : pcW) w = 0.0f;
+        detected = {};
     }
 
     // ------------------------------------------------------------ prepare
@@ -265,12 +351,13 @@ struct Engine::Impl
     void resetVoices()
     {
         for (auto& h : held) h = Held();
-        for (int s = 0; s < 7; ++s)
+        for (auto& g : gone) g = Gone();
+        for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
             for (auto& v : S.v) v = Voice();
             for (int& c : S.chairSlot) c = -1;
-            S.seated = 0; S.nGainL = S.nGainR = S.nGainLT = S.nGainRT = 0.0f;
+            S.seated = 0; S.parkUntil = 0.0; S.nGainL = S.nGainR = S.nGainLT = S.nGainRT = 0.0f;
             S.nfL.reset(); S.nfR.reset(); S.nhL.reset(); S.nhR.reset(); S.body.reset(); S.body.key = -1.0f; S.mute.reset(); S.muteOld.reset(); S.drvL.reset(); S.drvR.reset();
             S.energy = 0.0f; S.figLastStep = INT64_MIN; S.figStep = -1;
         }
@@ -280,8 +367,45 @@ struct Engine::Impl
         for (int i = 0; i < kSlots; ++i) laneK[i] = laneUse[i] = 0;
         bodies.reset();
         stage.reset(); reverb.clear();
-        sustain = false; pedalNote = -1;
+        sustain = false; pedalNote = -1; nextRearrangeMs = 1.0e18;
+        ctrLine.reset();
         for (float& g : limGain) g = 1.0f;
+    }
+
+    void setOffline (bool off)
+    {
+        if (off == offline) return;
+        offline = off;
+        if (off) restart();
+    }
+
+    // An export starts from the same state every time: whatever was played live before doesn't leak in.
+    void restart()
+    {
+        resetVoices(); reseed();
+        nowMs = 0.0; sampleCount = 0;
+        wheel = wheelS = 0.0f; expr = exprS = 1.0f; breathCC = breathS = 0.0f;
+        chPress = chPressS = 0.0f; chSlide = chSlideS = 0.5f; chBend = chBendS = 0.0f; chHasPress = chHasSlide = false;
+        for (int c = 0; c < 16; ++c) { chanBendPending[c] = chanPressPending[c] = 0.0f; chanSlidePending[c] = 0.5f; chanPressPendingValid[c] = chanSlidePendingValid[c] = false; }
+        lastVel = 0.8f; lastKey = 60.0f; lastLift = 0.0f;
+        dynLive = dynTarget = pHost[DYN]; lastDynParam = -1.0f;
+        needRearrange = false; lastOnsetMs = -1.0e9; playFast = 0.0f; silentSinceMs = -1.0e9; lastKeyswitch = -1;
+        chordMask = 0; ctrSrc = -1; ctrSec = -1;
+        rndVal = stepVal = 0.0f; envG[0] = ModEnv(); envG[1] = ModEnv();
+        for (float& v : srcG) v = 0.0f;
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            auto& S = sec[s];
+            S.level = 0.0f; S.levelT = 0.0f; S.seated = 0; S.activeSlots = 0; S.quietSamples = 1 << 30; S.resting = false;
+            S.lastSpecNoiseHz = 3000.0f; S.lastSpecNoiseQ = 0.7f;
+            S.techCur = S.techPrev = techOf (s); S.techX = 1.0f; S.pluckMode = isPluck (s);
+            S.sordX = kSections[s].family == STRINGS && ch (kMuteIndex[s]) == 1 ? 1.0f : 0.0f;
+            S.muteCur = kSections[s].family == BRASS ? ch (kMuteIndex[s]) : 0; S.muteX = 1.0f;
+            S.figOn = false; S.figGate = 1.0f;
+        }
+        for (int i = 0; i < kSlots; ++i) { oc[i] = 1.0f; os[i] = 0.0f; rc[i] = 1.0f; rs[i] = 0.0f; }
+        for (auto& o : dc) { o[0] = DCBlock(); o[1] = DCBlock(); o[0].setup (sr); o[1].setup (sr); }
+        widthS = 1.0f; volS = 1.0f; lastArrKey = -1.0f; playersSounding = 0;
     }
 
     void request (int index, float value)
@@ -291,15 +415,15 @@ struct Engine::Impl
     }
 
     // ------------------------------------------------------------ MIDI
-    int findHeld (int ch, int note) const
+    int findHeld (int c, int note) const
     {
-        for (int i = 0; i < kHeldMax; ++i) if (held[i].on && held[i].ch == ch && held[i].note == note) return i;
+        for (int i = 0; i < kHeldMax; ++i) if (held[i].on && held[i].ch == c && held[i].note == note) return i;
         return -1;
     }
-    int latestOnChannel (int ch) const
+    int latestOnChannel (int c) const
     {
         int best = -1; uint32_t bo = 0;
-        for (int i = 0; i < kHeldMax; ++i) if (held[i].live() && held[i].ch == ch && held[i].order >= bo) { best = i; bo = held[i].order; }
+        for (int i = 0; i < kHeldMax; ++i) if (held[i].live() && held[i].ch == c && held[i].order >= bo) { best = i; bo = held[i].order; }
         return best;
     }
     bool isMaster (int c) const { return c == (mpeZoneMaster == 0 ? 0 : 15); }
@@ -310,12 +434,48 @@ struct Engine::Impl
     {
         slot = std::clamp (slot, 0, tech::kKeyswitches - 1);
         lastKeyswitch = slot;
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             const int t = tech::kKeyswitchMap[slot][kSections[s].family];
-            p[kTechIndex[s]] = (float) t;
+            p[kTechIndex[s]] = pHost[kTechIndex[s]] = (float) t;
             request (kTechIndex[s], (float) t);
         }
+    }
+
+    void noteGone (const Held& h)
+    {
+        Gone& g = gone[goneW]; goneW = (goneW + 1) % kGoneMax;
+        g.note = h.note; g.order = h.order; g.atMs = nowMs; g.used = h.takenOver;   // a note already taken over can't be taken again
+    }
+
+    // Is the new note a legato continuation of another? Returns the order of that note, or 0.
+    uint32_t findPredecessor (int note, int c, bool& overlap)
+    {
+        overlap = false;
+        if (! legatoOn()) return 0;
+        // a note that ended within the gap, nearest in pitch
+        const double gap = gapMs();
+        int best = -1; int bestD = 99;
+        for (int i = 0; i < kGoneMax; ++i)
+        {
+            const Gone& g = gone[i];
+            if (g.used || g.note < 0 || nowMs - g.atMs > gap + 0.5) continue;
+            const int d = std::abs (g.note - note);
+            if (d <= 14 && (d < bestD || (d == bestD && best >= 0 && g.atMs > gone[best].atMs))) { best = i; bestD = d; }
+        }
+        if (best >= 0) { gone[best].used = true; return gone[best].order; }
+        // overlap: the newest held note, if it isn't part of a chord with this one, is close in pitch,
+        // and is part of a line (not a note held under everything for a while)
+        int a = -1; uint32_t ao = 0;
+        for (int i = 0; i < kHeldMax; ++i)
+            if (held[i].on && ! held[i].takenOver && held[i].order > ao && ! (held[i].ch == c && held[i].note == note)) { a = i; ao = held[i].order; }
+        if (a < 0) return 0;
+        const Held& A = held[a];
+        const double age = nowMs - A.pressMs;
+        if (age < 45.0 || std::abs (A.note - note) > 12 || (age > 2500.0 && ! A.chain)) return 0;
+        overlap = true;
+        held[a].takenOver = true; held[a].takenAt = nowMs;
+        return A.order;
     }
 
     void noteOn (int c, int note, int vel)
@@ -329,12 +489,18 @@ struct Engine::Impl
                 uint32_t bo = 0xffffffffu;
                 for (int k = 0; k < kHeldMax; ++k) if (held[k].sustained && held[k].order < bo) { bo = held[k].order; i = k; }
                 if (i < 0) return;
+                noteGone (held[i]);
             }
         }
+        bool overlap = false;
+        const uint32_t pred = findPredecessor (note, c, overlap);
         Held& h = held[i];
         h = Held();
         h.on = true; h.note = note; h.ch = c; h.order = orderCounter++;
         h.vel = velCurve (vel / 127.0f);
+        h.pressMs = nowMs;
+        h.chain = pred != 0; h.linkOrder = pred;
+        if (overlap) nextRearrangeMs = std::min (nextRearrangeMs, nowMs + kOverlapConfirmMs + 1.0);
         if (mpeOn() && ! isMaster (c))
         {   // MPE sends per-note expression on the channel just before the note: keep it
             h.bend = h.bendS = chanBendPending[c];
@@ -342,6 +508,9 @@ struct Engine::Impl
             if (chanSlidePendingValid[c]) { h.slide = h.slideS = chanSlidePending[c]; h.hasSlide = true; }
         }
         lastVel = h.vel; lastKey = (float) note;
+        // key detection
+        pcW[harmony::pcOf (note)] += 0.6f + h.vel;
+        detected = harmony::detectKey (pcW, detected);
         // playing speed: notes that follow each other quickly are played detached
         const double ioi = nowMs - lastOnsetMs;
         if (ioi > 15.0)   // notes of one chord don't count
@@ -360,6 +529,7 @@ struct Engine::Impl
         h.on = false;
         h.lift = vel / 127.0f; lastLift = h.lift;
         h.sustained = sustain;
+        if (! h.sustained) noteGone (h);
         needRearrange = true;
     }
 
@@ -442,7 +612,7 @@ struct Engine::Impl
                 const bool down = val >= 64;
                 if (sustain && ! down)
                 {
-                    for (auto& h : held) if (h.sustained) h.sustained = false;
+                    for (auto& h : held) if (h.sustained) { h.sustained = false; noteGone (h); }
                     needRearrange = true;
                 }
                 sustain = down;
@@ -474,12 +644,12 @@ struct Engine::Impl
     int seatedFor (int s) const
     {
         const float size = pe[SIZE];
-        if (! familyOn (kSections[s].family, size, ch (STYLE))) return 0;
+        if (! sectionOn (s, size, ch (STYLE))) return 0;
         int n = playersFor (s, size);
         // player limit: scale the seated count when the limit is under the full orchestra
         int total = 0;
-        for (int k = 0; k < 7; ++k) if (familyOn (kSections[k].family, size, ch (STYLE))) total += playersFor (k, size);
-        const int lim = std::min (settings.playerLimit, 48);
+        for (int k = 0; k < kNumSections; ++k) if (sectionOn (k, size, ch (STYLE))) total += playersFor (k, size);
+        const int lim = std::min (settings.playerLimit, kMaxChairs);
         if (total > lim) n = std::max (1, (int) std::floor (n * (float) lim / (float) total));
         return n;
     }
@@ -493,7 +663,7 @@ struct Engine::Impl
         const float bm = beatMs();
         const float grid = sync == 1 ? bm / 4.0f : sync == 2 ? bm / 2.0f : sync == 3 ? bm : 0.0f;
         Rng r; r.seed (4821u * 7u + orderCounter);
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             float f = 0.0f;
             const float rank = kSections[s].rank;
@@ -503,7 +673,7 @@ struct Engine::Impl
                 case 2: f = 1.0f - rank / 4.0f; break;
                 case 3: { const float ang = std::acos (clampf (layout.pan[s], -1.0f, 1.0f)) * 57.29578f; f = clamp01 ((180.0f - ang) / 180.0f); break; }
                 case 4: f = r.unit(); break;
-                case 6: f = 0.25f * rank / 4.0f; break;   // rise: everyone together, the low strings a touch first
+                case 6: f = 0.25f * rank / 4.0f; break;   // rise: everyone together, the low sections a touch first
                 default: break;
             }
             float dd = f * sp * amt;
@@ -513,199 +683,311 @@ struct Engine::Impl
         }
     }
 
-    int newVoice (int s, const ArrNote& n, float delayMs, bool gesture)
+    int newVoice (int s, const ArrNote& n, int entry, float delayMs, bool gesture)
     {
         auto& S = sec[s];
-        for (int i = 0; i < kMaxVoices; ++i)
-            if (! S.v[i].active)
-            {
-                Voice& v = S.v[i];
-                v = Voice();
-                v.active = true; v.target = n.midi; v.src = n.src; v.srcOrder = held[n.src].order; v.id = voiceIdCounter++;
-                v.born = sampleCount; v.delayMs = delayMs; v.onsetMs = nowMs + delayMs; v.gesture = gesture;
-                v.vel = held[n.src].vel;
-                pullExpression (v, true);
-                return i;
-            }
-        return -1;
+        int vi = -1;
+        for (int i = 0; i < kVoiceRec; ++i) if (S.v[i].state == V_FREE) { vi = i; break; }
+        if (vi < 0)
+        {   // reuse the line that ended longest ago
+            double oldest = 1.0e18;
+            for (int i = 0; i < kVoiceRec; ++i) if (S.v[i].state == V_GONE && S.v[i].goneAt < oldest) { oldest = S.v[i].goneAt; vi = i; }
+        }
+        if (vi < 0) return -1;
+        Voice& v = S.v[vi];
+        v = Voice();
+        v.state = V_ACTIVE; v.target = n.midi; v.src = n.src; v.srcOrder = held[n.src].order; v.id = voiceIdCounter++;
+        v.entry = entry; v.born = sampleCount; v.delayMs = delayMs; v.onsetMs = nowMs + delayMs; v.gesture = gesture;
+        v.vel = held[n.src].vel;
+        pullExpression (v, true);
+        return vi;
     }
-    // The players are moved or released by assignChairs(), which runs after every rearrangement.
-    void releaseVoice (int s, int vi) { sec[s].v[vi].active = false; }
+    void releaseVoice (int s, int vi) { sec[s].v[vi].state = V_GONE; sec[s].v[vi].goneAt = nowMs; sec[s].v[vi].figTarget = -1; }
 
     bool anyVoice() const
     {
-        for (int s = 0; s < 7; ++s) for (auto& v : sec[s].v) if (v.active) return true;
+        for (int s = 0; s < kNumSections; ++s) for (auto& v : sec[s].v) if (v.active()) return true;
         return false;
     }
 
-    void rearrange()
+    // A legato note caught a player in its release: the player carries on into the new note.
+    void catchSlot (int idx)
+    {
+        Slot& P = slots[idx];
+        SKT ("%8.1f  %-3s chair %d  caught (level %.2f)\n", nowMs, kSections[P.sec].id, P.chair, P.env);
+        P.released = false;
+        P.catchLevel = P.env; P.catchMs = nowMs;
+        P.catchDur = 25.0f + 0.4f * conv::glideMs (pe[GLIDE]);
+        P.me[0].resume(); P.me[1].resume();
+    }
+
+    // reshuffle: the arrangement itself changed (size, mode, style...), so every section takes its new share
+    void rearrange (bool reshuffle = false)
     {
         needRearrange = false;
+        const bool legato = legatoOn();
+        const double gap = gapMs();
         const int oct = (ch (OCTAVE) - 2) * 12;
-        ArrNote notes[kHeldMax]; int k = 0;
-        for (int i = 0; i < kHeldMax; ++i) if (held[i].live()) notes[k++] = { held[i].note + oct, i };
-        std::sort (notes, notes + k, [&] (const ArrNote& a, const ArrNote& b)
-                   { return a.midi != b.midi ? a.midi < b.midi : held[a.src].order < held[b.src].order; });
-        // drop exact duplicates (same pitch from two channels)
-        int w = 0; for (int i = 0; i < k; ++i) if (w == 0 || notes[w - 1].midi != notes[i].midi) notes[w++] = notes[i]; k = w;
+        ArrNote notes[kHeldMax + 8]; int k = 0;
+        for (int i = 0; i < kHeldMax; ++i) if (held[i].live() && ! held[i].takenOver) notes[k++] = { held[i].note + oct, i };
+        auto sortNotes = [&]
+        {
+            std::sort (notes, notes + k, [&] (const ArrNote& a, const ArrNote& b)
+                       { return a.midi != b.midi ? a.midi < b.midi : held[a.src].order < held[b.src].order; });
+            int w = 0; for (int i = 0; i < k; ++i) if (w == 0 || notes[w - 1].midi != notes[i].midi) notes[w++] = notes[i]; k = w;
+        };
+        sortNotes();
+        const int melodyMidi = k > 0 ? notes[k - 1].midi : -1;
+        const int highestSrc = k > 0 ? notes[k - 1].src : -1;
+        // harmonize: one finger becomes a chord in the key
+        if (ch (HARM) != harmony::H_OFF && k == 1)
+        {
+            int gen[5];
+            const int n = harmony::harmonize (notes[0].midi, ch (HARM), keyNow(), harmPrevDeg, gen);
+            for (int i = 0; i < n; ++i) notes[k++] = { gen[i], notes[0].src };
+            sortNotes();
+        }
+        chordMask = 0;
+        for (int i = 0; i < k; ++i) chordMask |= 1u << harmony::pcOf (notes[i].midi);
 
         Arrangement arr;
         ArrangeSettings as;
         as.mode = ch (MODE); as.style = ch (STYLE); as.voicing = ch (VOICING); as.dbl = pe[DOUBLE]; as.size = pe[SIZE];
-        for (int s = 0; s < 7; ++s) as.seated[s] = sec[s].seated;
+        for (int s = 0; s < kNumSections; ++s) as.seated[s] = sec[s].seated;
         arrange (notes, k, as, arr);
         if (k > 0 && ch (PEDAL) == 1)
         {
             if (pedalNote < 0) pedalNote = fitRange (CB, notes[0].midi);
-            if (pedalNote >= 0 && familyOn (STRINGS, as.size, as.style)) { arr.count[CB] = 1; arr.n[CB][0] = { pedalNote, notes[0].src }; }
+            if (pedalNote >= 0 && sectionOn (CB, as.size, as.style)) { arr.count[CB] = 1; arr.n[CB][0] = { pedalNote, notes[0].src }; }
         }
         if (k == 0) pedalNote = -1;
+
+        // counter-line: its section plays one moving line instead of its share of the chord
+        ctrSec = harmony::kCounterSection[std::clamp (ch (CTR), 0, harmony::kCounterSections - 1)];
+        if (ctrSec >= 0 && ! sectionOn (ctrSec, as.size, as.style)) ctrSec = -1;
+        if (ctrSec >= 0 && k > 0)
+        {
+            const auto& si = kSections[ctrSec];
+            ctrLine.step (counterStep(), chordMask, keyNow(), si.lo, si.hi, pe[CTRMOVE]);
+            ctrSrc = highestSrc;
+            arr.count[ctrSec] = 1; arr.n[ctrSec][0] = { ctrLine.note, ctrSrc };
+        }
+        if (k == 0) ctrLine.reset();
 
         // a chord starting after a real silence is a new phrase: it gets the entry gesture
         const bool silent = ! anyVoice();
         const bool gesture = silent && k > 0 && nowMs - silentSinceMs >= kGestureSilenceMs;
-        float delays[7] {};
+        float delays[kNumSections] {};
         if (gesture)
         {
             computeDelays (delays);
             if (! playing) freeBeats = 0.0;   // figures start with the phrase
             for (auto& S : sec) S.figLastStep = INT64_MIN;
         }
-        const int highestSrc = k > 0 ? notes[k - 1].src : -1;
-        const bool poly = ch (LEGATO) == 1;
 
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
-            auto& S = sec[s];
-            const int m = arr.count[s];
-            ArrNote want[kMaxVoices];
-            for (int i = 0; i < m; ++i) want[i] = arr.n[s][i];
-            smallSort (want, m, [] (const ArrNote& a, const ArrNote& b) { return a.midi < b.midi; });
-            int cur[kMaxVoices], c = 0;
-            for (int i = 0; i < kMaxVoices; ++i) if (S.v[i].active) cur[c++] = i;
-            if (m == 0) { for (int i = 0; i < c; ++i) releaseVoice (s, cur[i]); continue; }
-
-            if (! poly || isPizz (s) || c == 0)
-            {
-                bool used[kMaxVoices] {};
-                for (int i = 0; i < c; ++i)
-                {
-                    Voice& v = S.v[cur[i]];
-                    const int pitch = v.susTo >= 0 ? v.susTo : v.target;
-                    int match = -1;
-                    for (int j = 0; j < m; ++j) if (! used[j] && want[j].midi == pitch) { match = j; break; }
-                    if (match >= 0 && ! isPizz (s)) { used[match] = true; v.src = want[match].src; v.srcOrder = held[v.src].order; }
-                    else releaseVoice (s, cur[i]);
-                }
-                for (int j = 0; j < m; ++j) if (! used[j]) newVoice (s, want[j], gesture ? delays[s] : 0.0f, gesture);
-            }
-            else
-            {
-                float curPitch[kMaxVoices]; int tg[kMaxVoices]; int map[kMaxVoices];
-                for (int i = 0; i < c; ++i) curPitch[i] = (float) S.v[cur[i]].target;
-                for (int j = 0; j < m; ++j) tg[j] = want[j].midi;
-                assignVoices (curPitch, c, tg, m, map);
-                bool kept[kMaxVoices] {};
-                for (int j = 0; j < m; ++j)
-                {
-                    if (map[j] >= 0)
-                    {
-                        Voice& v = S.v[cur[map[j]]];
-                        kept[map[j]] = true;
-                        if (v.target != tg[j] || v.susTo >= 0) { v.target = tg[j]; v.susTo = -1; }
-                        v.src = want[j].src; v.srcOrder = held[v.src].order;
-                    }
-                }
-                for (int i = 0; i < c; ++i) if (! kept[i]) releaseVoice (s, cur[i]);
-                for (int j = 0; j < m; ++j) if (map[j] < 0) newVoice (s, want[j], 0.0f, false);
-            }
-            for (auto& v : S.v) if (v.active) v.top = v.src == highestSrc;
+            if (reshuffle || k == 0) sec[s].resting = false;
+            reconcile (s, arr, legato, gap, gesture, delays[s], melodyMidi, highestSrc);
         }
 
         if (gesture && ch (SUSPEND) == 1 && k >= 2)
         {
-            const int bassPc = ((notes[0].midi % 12) + 12) % 12;
-            for (int s = 0; s < 7; ++s)
+            const int bassPc = harmony::pcOf (notes[0].midi);
+            for (int s = 0; s < kNumSections; ++s)
                 for (auto& v : sec[s].v)
                 {
-                    if (! v.active || v.born != sampleCount) continue;
+                    if (! v.active() || v.born != sampleCount) continue;
                     const int iv = (((v.target - bassPc) % 12) + 12) % 12;
                     if (iv == 3 || iv == 4)
                     {
-                        v.susTo = v.target; v.target += 5 - iv;
+                        v.susTo = v.target; v.target += 5 - iv; v.lgKind = LG_SUSPEND;
                         v.susAt = nowMs + v.delayMs + 450.0 + pe[SPREAD] * 500.0;
                     }
                 }
         }
-        for (int s = 0; s < 7; ++s) assignChairs (s);
+        for (int s = 0; s < kNumSections; ++s) assignChairs (s);
         if (anyVoice()) silentSinceMs = 1.0e18; else if (silentSinceMs > nowMs) silentSinceMs = nowMs;
     }
 
-    // Keeps each player on its line when it can; new or freed players join the thinnest line.
+    // One section: keep what still plays, carry lines legato into new notes, end the rest, start new lines.
+    void reconcile (int s, const Arrangement& arr, bool legato, double gap, bool gesture, float delay, int melodyMidi, int highestSrc)
+    {
+        auto& S = sec[s];
+        const auto& si = kSections[s];
+        const bool pluck = isPluck (s);
+        const int m = arr.count[s];
+        ArrNote want[kMaxVoices];
+        for (int i = 0; i < m; ++i) want[i] = arr.n[s][i];
+
+        // a held note keeps its octave in this section when the arrangement around it changes
+        for (int j = 0; j < m; ++j)
+            for (auto& v : S.v)
+            {
+                if (! v.active() || v.src != want[j].src || v.srcOrder != held[want[j].src].order) continue;
+                const int cur = v.resolved();
+                if (cur == want[j].midi || (cur - want[j].midi) % 12 != 0 || cur < si.lo || cur > si.hi) continue;
+                bool taken = false; for (int q = 0; q < m; ++q) if (want[q].midi == cur) taken = true;
+                if (! taken) want[j].midi = cur;
+            }
+
+        bool used[kMaxVoices] {}, kept[kVoiceRec] {};
+        // 1. the same note is still wanted: the line simply continues
+        for (int j = 0; j < m; ++j)
+            for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
+            {
+                Voice& v = S.v[vi];
+                if (! v.active() || kept[vi] || v.resolved() != want[j].midi) continue;
+                if (pluck && held[want[j].src].order != v.srcOrder && nowMs - held[want[j].src].pressMs <= kFreshMs) continue;   // a new pluck
+                used[j] = true; kept[vi] = true;
+                v.src = want[j].src; v.srcOrder = held[want[j].src].order;
+            }
+        // 2. legato: lines playing (or that just ended) the note a new one continues from move to it
+        if (legato && ! pluck)
+        {
+            for (int j = 0; j < m; ++j)
+            {
+                if (used[j]) continue;
+                const Held& B = held[want[j].src];
+                if (! B.chain) continue;
+                // every wanted note continuing from the same note, and every line that played it
+                int wj[kMaxVoices], nw = 0, cv[kMaxVoices], nc = 0;
+                for (int q = j; q < m; ++q) if (! used[q] && held[want[q].src].chain && held[want[q].src].linkOrder == B.linkOrder && nw < kMaxVoices) wj[nw++] = q;
+                for (int vi = 0; vi < kVoiceRec; ++vi)
+                {
+                    const Voice& v = S.v[vi];
+                    if (kept[vi] || v.srcOrder != B.linkOrder) continue;
+                    if ((v.active() || (v.state == V_GONE && nowMs - v.goneAt <= gap + 1.0)) && nc < kMaxVoices) cv[nc++] = vi;
+                }
+                if (nc == 0) continue;
+                float cur[kMaxVoices]; int tg[kMaxVoices], map[kMaxVoices];
+                for (int i = 0; i < nc; ++i) cur[i] = (float) S.v[cv[i]].resolved();
+                for (int i = 0; i < nw; ++i) tg[i] = want[wj[i]].midi;
+                assignVoices (cur, nc, tg, nw, map);
+                for (int i = 0; i < nw; ++i)
+                {
+                    if (map[i] < 0) continue;
+                    const int vi = cv[map[i]];
+                    Voice& v = S.v[vi];
+                    const ArrNote& w = want[wj[i]];
+                    if (v.state == V_GONE)
+                    {   // caught within the gap: its players come back from their release
+                        v.state = V_ACTIVE;
+                        for (int c = 0; c < 10; ++c)
+                        {
+                            const int sl = S.chairSlot[c];
+                            if (sl >= 0 && slots[sl].active && slots[sl].released && slots[sl].voice == vi && slots[sl].voiceId == v.id) catchSlot (sl);
+                        }
+                    }
+                    v.target = w.midi; v.susTo = -1; v.src = w.src; v.srcOrder = held[w.src].order;
+                    v.lgKind = LG_LEGATO; v.vel = held[w.src].vel;
+                    used[wj[i]] = true; kept[vi] = true;
+                }
+            }
+        }
+        // 3. lines this section no longer plays end (and wait out the gap for a legato note)
+        bool ended = false;
+        for (int vi = 0; vi < kVoiceRec; ++vi)
+            if (S.v[vi].active() && ! kept[vi]) { releaseVoice (s, vi); ended = true; }
+        if (ended)
+        {
+            S.resting = true;
+            if (legato && ! pluck && gap > 0.0)
+            {
+                S.parkUntil = std::max (S.parkUntil, nowMs + gap);
+                nextRearrangeMs = std::min (nextRearrangeMs, S.parkUntil + 1.0);
+            }
+        }
+        // 4. new lines: a note you just played articulates. A note that was already sounding joins
+        //    softly, but not in a section that just finished its line: that one rests.
+        for (int j = 0; j < m; ++j)
+        {
+            if (used[j]) continue;
+            const Held& h = held[want[j].src];
+            const bool fresh = nowMs - h.pressMs <= kFreshMs;
+            if (fresh) { newVoice (s, want[j], ENTRY_ATTACK, gesture ? delay : 0.0f, gesture); S.resting = false; continue; }
+            if (pluck) continue;                                 // nothing to re-pluck
+            if (legato && S.parkUntil > nowMs) continue;          // waiting for a legato note
+            if (S.resting && h.rejoinUntil < nowMs) continue;    // resting after its line
+            newVoice (s, want[j], ENTRY_JOIN, 0.0f, false);
+        }
+        for (auto& v : S.v)
+            if (v.active()) v.top = v.src == highestSrc && melodyMidi >= 0 && ((v.target - melodyMidi) % 12) == 0;
+    }
+
+    // Players stay with their line. New lines get free players first, then share with the biggest
+    // line; players whose line ended rejoin the thinnest line softly once the gap has passed.
     void assignChairs (int s)
     {
         auto& S = sec[s];
         const int N = S.seated;
-        const bool poly = ch (LEGATO) == 1 && ! isPizz (s);
-        int count[kMaxVoices] {};
-        int chairVoice[10];
-        bool any = false;
-        for (auto& v : S.v) any = any || v.active;
+        int lineOf[10]; int count[kVoiceRec] {};
         for (int j = 0; j < 10; ++j)
         {
-            chairVoice[j] = -1;
+            lineOf[j] = -1;
             const int sl = S.chairSlot[j];
-            if (j >= N || ! any)
-            {
-                if (sl >= 0) { releaseSlot (sl); S.chairSlot[j] = -1; }
-                continue;
+            if (j >= N) { if (sl >= 0) { releaseSlot (sl); S.chairSlot[j] = -1; } continue; }
+            if (sl < 0) continue;
+            Slot& P = slots[sl];
+            if (! P.active) { S.chairSlot[j] = -1; continue; }
+            const Voice& V = S.v[P.voice];
+            if (V.active() && V.id == P.voiceId && ! P.released) { lineOf[j] = P.voice; ++count[P.voice]; }
+            else if (! P.released) releaseSlot (sl);
+        }
+        int lines = 0;
+        for (int vi = 0; vi < kVoiceRec; ++vi) lines += S.v[vi].active() ? 1 : 0;
+        if (lines == 0 || N == 0) return;
+        const int share = std::max (1, N / lines);
+        auto place = [&] (int j, int vi, int entry)
+        {
+            const int old = S.chairSlot[j];
+            if (old >= 0 && slots[old].active && ! slots[old].released) releaseSlot (old, 70.0f);
+            S.chairSlot[j] = startSlot (s, j, vi, entry);
+            if (lineOf[j] >= 0) --count[lineOf[j]];
+            lineOf[j] = vi; ++count[vi];
+        };
+        auto biggest = [&] (int exclude)
+        {
+            int b = -1;
+            for (int vi = 0; vi < kVoiceRec; ++vi) if (S.v[vi].active() && vi != exclude && (b < 0 || count[vi] > count[b])) b = vi;
+            return b;
+        };
+        // new lines (no players yet)
+        for (int vi = 0; vi < kVoiceRec; ++vi)
+        {
+            const Voice& V = S.v[vi];
+            if (! V.active() || count[vi] > 0) continue;
+            for (int j = 0; j < N && count[vi] < share; ++j) if (lineOf[j] < 0) place (j, vi, V.entry);
+            while (count[vi] < share)
+            {   // share players with the biggest line: they leave it and play the new note
+                const int b = biggest (vi);
+                if (b < 0 || count[b] <= std::max (1, share)) break;
+                int jj = -1; for (int j = N - 1; j >= 0; --j) if (lineOf[j] == b) { jj = j; break; }
+                if (jj < 0) break;
+                place (jj, vi, V.entry);
             }
-            if (sl >= 0)
-            {
-                const Slot& P = slots[sl];
-                const Voice& V = S.v[P.voice];
-                if (V.active && V.id == P.voiceId) { chairVoice[j] = P.voice; ++count[P.voice]; }
+            if (count[vi] == 0)
+            {   // every line has one player: the newest line takes one anyway
+                const int b = biggest (vi);
+                if (b >= 0 && count[b] > 1) { for (int j = N - 1; j >= 0; --j) if (lineOf[j] == b) { place (j, vi, V.entry); break; } }
             }
         }
-        if (! any) return;
-        auto thinnest = [&]()
+        // free players: with a chord that just started they play its notes; later they rejoin softly
+        const bool parked = legatoOn() && S.parkUntil > nowMs;
+        for (int j = 0; j < N; ++j)
         {
-            int best = -1;
-            for (int i = 0; i < kMaxVoices; ++i)
-                if (S.v[i].active && (best < 0 || count[i] < count[best] || (count[i] == count[best] && S.v[i].target > S.v[best].target))) best = i;
-            return best;
-        };
-        auto place = [&] (int j, int vi)
-        {
-            const int sl = S.chairSlot[j];
-            if (sl >= 0 && poly && ! slots[sl].released && slots[sl].started)
-            {   // the player moves to the other line without re-articulating
-                slots[sl].voice = vi; slots[sl].voiceId = S.v[vi].id;
-            }
-            else
-            {
-                if (sl >= 0) releaseSlot (sl);
-                S.chairSlot[j] = startSlot (s, j, vi);
-            }
-            chairVoice[j] = vi; ++count[vi];
-        };
-        for (int j = 0; j < N; ++j) if (chairVoice[j] < 0) place (j, thinnest());
-        for (int guard = 0; guard < 10; ++guard)
-        {
-            int hi = -1, lo = -1;
-            for (int i = 0; i < kMaxVoices; ++i)
-            {
-                if (! S.v[i].active) continue;
-                if (hi < 0 || count[i] > count[hi]) hi = i;
-                if (lo < 0 || count[i] < count[lo]) lo = i;
-            }
-            if (hi < 0 || count[hi] - count[lo] <= 1) break;
-            for (int j = N - 1; j >= 0; --j)
-                if (chairVoice[j] == hi) { --count[hi]; place (j, lo); break; }
+            if (lineOf[j] >= 0) continue;
+            if (parked && S.chairSlot[j] >= 0 && slots[S.chairSlot[j]].active) continue;   // still fading, may be caught
+            int t = -1;
+            for (int vi = 0; vi < kVoiceRec; ++vi)
+                if (S.v[vi].active() && (t < 0 || count[vi] < count[t] || (count[vi] == count[t] && S.v[vi].target > S.v[t].target))) t = vi;
+            if (t < 0) break;
+            const bool newLine = S.v[t].born == sampleCount;
+            place (j, t, newLine ? S.v[t].entry : ENTRY_JOIN);
         }
     }
 
-    // Players switch between plucking and bowing on the notes they are holding.
+    // Players switch between plucking (or striking) and bowing on the notes they are holding.
     void reattack (int s)
     {
         auto& S = sec[s];
@@ -714,14 +996,14 @@ struct Engine::Impl
             const int sl = S.chairSlot[j];
             if (sl < 0 || slots[sl].released || ! slots[sl].started) continue;
             const int vi = slots[sl].voice;
-            if (! S.v[vi].active || S.v[vi].id != slots[sl].voiceId) continue;
+            if (! S.v[vi].active() || S.v[vi].id != slots[sl].voiceId) continue;
             releaseSlot (sl, 110.0f);
-            S.chairSlot[j] = startSlot (s, j, vi);
+            S.chairSlot[j] = startSlot (s, j, vi, ENTRY_ATTACK);
         }
     }
 
     // ------------------------------------------------------------ players
-    int startSlot (int s, int chair, int vi)
+    int startSlot (int s, int chair, int vi, int entry)
     {
         int idx = -1;
         for (int i = 0; i < kSlots; ++i) if (! slots[i].active) { idx = i; break; }
@@ -738,30 +1020,37 @@ struct Engine::Impl
         P.active = true; P.sec = s; P.chair = chair; P.voice = vi; P.voiceId = V.id;
         P.seed = hash32 ((uint32_t) (s * 131 + chair * 7919) ^ (uint32_t) orderCounter * 2654435761u ^ (uint32_t) idx);
         const uint32_t chairSeed = hash32 ((uint32_t) (s * 31 + chair) + 0x9E37u);
-        P.pizz = isPizz (s);
-        P.pitch = P.target = (float) V.sounding();
-        P.glideJ = 0.8f + 0.4f * hashUnit (P.seed + 1);
+        P.pluck = isPluck (s); P.legno = isLegno (s);
+        P.soft = entry == ENTRY_JOIN;
+        P.pitch = P.trTo = P.trFrom = (float) V.sounding();
         P.detune = hashUnit (chairSeed + 2) * 2.0f - 1.0f;
-        P.driftP.seed (P.seed + 3); P.driftA.seed (P.seed + 4); P.vibN.seed (P.seed + 5); P.rnd.seed (P.seed + 6); P.growlN.seed (P.seed + 7);
+        P.driftP.seed (P.seed + 3); P.driftA.seed (P.seed + 4); P.vibN.seed (P.seed + 5); P.rnd.seed (P.seed + 6); P.growlN.seed (P.seed + 7); P.raspN.seed (P.seed + 19);
         P.vibPhase = hashUnit (P.seed + 8); P.tremPhase = hashUnit (P.seed + 9); P.trillPhase = 0.25 + 0.5 * hashUnit (P.seed + 14);
         P.vibRate = 1.0f + 0.07f * (hashUnit (chairSeed + 10) * 2.0f - 1.0f);
         P.rebowJit = (hashUnit (chairSeed + 15) - 0.5f) * 0.04f;
         P.bowNext = 1500.0f + 4500.0f * hashUnit (P.seed + 11);
         for (int l = 0; l < 3; ++l) P.lfoOff[l] = hashUnit (chairSeed + 20 + (uint32_t) l);
         P.velocity = V.vel;
-        // timing: gesture delay for a chord that starts from silence, plus humanise and weight
-        const bool fresh = V.born == sampleCount;
-        const float human = pe[HUMAN];
-        int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
-        const float lowness = 1.0f - kSections[s].rank / 4.0f, chordF = clamp01 ((nHeld - 1) / 5.0f);
-        const float weight = pe[WEIGHT];
-        P.delayMs = (fresh ? V.delayMs : 0.0f) + hashUnit (P.seed + 12) * human * 45.0f * (1.0f - 0.7f * playFast) + weight * (lowness * 35.0f + chordF * 25.0f);
-        // rise gesture: the players glide up into the chord
-        if (fresh && V.gesture && ch (SHAPE) == 6)
+        if (P.soft)
+        {   // joining a chord that is already sounding: no articulation, just a slow fade in
+            P.delayMs = hashUnit (P.seed + 12) * 40.0f;
+        }
+        else
         {
-            const float amt = clamp01 (pe[DEPTH] * (0.4f + pe[MOTION] * 1.2f));
-            P.riseSemis = -(2.0f + 5.0f * amt) * (0.85f + 0.3f * hashUnit (P.seed + 16));
-            P.riseMs = (140.0f + conv::spreadMs (pe[SPREAD]) * 1.2f) * (0.8f + 0.4f * hashUnit (P.seed + 17));
+            // timing: gesture delay for a chord that starts from silence, plus humanise and weight
+            const bool fresh = V.born == sampleCount;
+            const float human = pe[HUMAN];
+            int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
+            const float lowness = 1.0f - kSections[s].rank / 4.0f, chordF = clamp01 ((nHeld - 1) / 5.0f);
+            const float weight = pe[WEIGHT];
+            P.delayMs = (fresh ? V.delayMs : 0.0f) + hashUnit (P.seed + 12) * human * 45.0f * (1.0f - 0.7f * playFast) + weight * (lowness * 35.0f + chordF * 25.0f);
+            // rise gesture: the players glide up into the chord
+            if (fresh && V.gesture && ch (SHAPE) == 6)
+            {
+                const float amt = clamp01 (pe[DEPTH] * (0.4f + pe[MOTION] * 1.2f));
+                P.riseSemis = -(2.0f + 5.0f * amt) * (0.85f + 0.3f * hashUnit (P.seed + 16));
+                P.riseMs = (140.0f + conv::spreadMs (pe[SPREAD]) * 1.2f) * (0.8f + 0.4f * hashUnit (P.seed + 17));
+            }
         }
         // phase: a fresh lane starts at a random phase; a lane still fading out (stolen) keeps going
         if (laneK[idx] == 0)
@@ -770,8 +1059,10 @@ struct Engine::Impl
             oc[idx] = std::cos (ph); os[idx] = std::sin (ph);
         }
         P.lastTarget = V.sounding();
+        SKT ("%8.1f  %-3s chair %d  %s %d\n", nowMs, kSections[s].id, chair, P.soft ? "join  " : "attack", V.sounding());
         return idx;
     }
+
     // Sets this block's partial amplitudes for one player lane: gain * spec[0..K), and ramps
     // whatever it played before down to silence.
     void writeLane (int idx, const float* spec, int K, float gain)
@@ -784,27 +1075,32 @@ struct Engine::Impl
         laneUse[idx] = use; laneK[idx] = K;
     }
     void silenceLane (int idx) { writeLane (idx, nullptr, 0, 0.0f); }
+
     void releaseSlot (int idx, float overrideMs = -1.0f)
     {
         if (idx < 0) return;
         Slot& P = slots[idx];
         if (! P.active || P.released) return;
-        P.released = true; P.releaseMs = nowMs; P.envAtRelease = P.env; P.gainAtRelease = P.lastGain;
+        SKT ("%8.1f  %-3s chair %d  release %.0f\n", nowMs, kSections[P.sec].id, P.chair, P.trTo);
+        P.released = true; P.releaseMs = nowMs; P.envAtRelease = P.env; P.gainAtRelease = P.lastGain; P.catchMs = -1.0;
         if (! P.started) { P.active = false; return; }
         // expression was captured every block while the note was live (P.frozen), so the tail keeps it
         float src[NUM_SRC]; playerSources (P, src);
         float rel = conv::releaseMs (rt.value (RELEASE, p[RELEASE], src));
         const Voice& V = sec[P.sec].v[P.voice];
-        const float lift = V.id == P.voiceId ? (held[V.src].order == V.srcOrder ? held[V.src].lift : V.lift) : 0.0f;
+        const int hi = V.id == P.voiceId ? heldIndexOfOrder (V.srcOrder) : -1;
+        const float lift = hi >= 0 ? held[hi].lift : (V.id == P.voiceId ? V.lift : 0.0f);
         if (mpeOn() && lift > 0.0f) rel *= 1.0f - 0.6f * clamp01 ((lift - 0.5f) * 2.0f);
         // a short note ends as a short stroke: spiccato, staccato
         const float heldMs = (float) (nowMs - P.onsetMs);
         P.shortness = pe[SHORTS] * clamp01 ((320.0f - heldMs) / 220.0f);
         static const float strokeMs[3] = { 95.0f, 60.0f, 75.0f };
         rel = lerpf (rel, strokeMs[kSections[P.sec].family], P.shortness);
-        if (P.pizz) rel = std::min (rel, 160.0f);
+        if (P.pluck) rel = std::min (rel, P.legno ? 60.0f : 160.0f);
         if (overrideMs > 0.0f) rel = std::min (rel, overrideMs);
         P.relMs = std::max (rel, 8.0f);
+        // legato: the sound leans on for a moment, so a note played within the gap connects smoothly
+        P.relHold = overrideMs <= 0.0f && legatoOn() && ! P.pluck ? std::min (gapMs() * 0.6f, 80.0f) * (1.0f - P.shortness) : 0.0f;
         P.me[0].release(); P.me[1].release();
     }
 
@@ -838,7 +1134,7 @@ struct Engine::Impl
         s[SRC_ENV1] = P.me[0].level; s[SRC_ENV2] = P.me[1].level;
         s[SRC_RANDOM] = lerpf (srcG[SRC_RANDOM], P.rndValue, pe[RND_SPREAD]);
         s[SRC_VELOCITY] = P.velocity;
-        s[SRC_KEY] = clampf (((float) P.target - 60.0f) / 36.0f, -1.0f, 1.0f);
+        s[SRC_KEY] = clampf ((P.trTo - 60.0f) / 36.0f, -1.0f, 1.0f);
         if (live)
         {
             s[SRC_LIFT] = V.lift;
@@ -853,12 +1149,94 @@ struct Engine::Impl
         }
     }
 
+    // ------------------------------------------------------------ legato transitions
+    // How a player gets from one note to the next, the way its family does it:
+    //  strings: small steps are a finger (quick, clean); bigger ones are a shift with an audible
+    //           slide that lightens the bow on the way; the section doesn't shift as one.
+    //  winds:   a slur: the fingers move and the pitch jumps, with a short dip in the air.
+    //  brass:   a lip slur: quick, a dip as the lips move between partials, a touch of overshoot
+    //           going up; trombones glide on the slide when Drama is high, horns smear.
+    void startTransition (Slot& P, int s, float to, const Voice& V)
+    {
+        const float from = P.pitch, d = std::fabs (to - from);
+        P.trFrom = from; P.trTo = to; P.trOver = 0.0f; ++P.trCount;
+        if (d < 1.0e-3f) { P.trOn = false; P.pitch = to; return; }
+        P.trOn = true;
+        const int fam = kSections[s].family;
+        const float jit = hashUnit (P.seed * 7u + P.trCount * 131u);
+        const float jit2 = hashUnit (P.seed * 13u + P.trCount * 71u);
+        const float velF = 1.25f - 0.5f * V.vel;
+        float D = pe[DRAMA], T = conv::glideMs (pe[GLIDE]);
+        if (V.lgKind == LG_LINE) { D *= 0.5f; T *= 0.6f; }
+        if (V.lgKind == LG_SUSPEND) { D *= 0.6f; }
+        float delay = 0.0f, dur, dip, dark, dipDur;
+        int curve = C_SMOOTH;
+        if (V.lgKind == LG_FAST)
+        {   // arpeggio and figure steps: just the next note
+            dur = 9.0f; dip = 0.0f; dark = 0.0f; dipDur = 9.0f;
+        }
+        else if (fam == STRINGS)
+        {
+            if (d <= 2.5f && D < 0.75f)
+            {
+                dur = 11.0f + 0.08f * T; dip = 0.05f; dark = 0.05f; dipDur = dur * 2.0f;
+            }
+            else
+            {
+                dur = T * (0.55f + 0.45f * std::sqrt (d / 7.0f)) * (0.45f + 1.1f * D) * velF;
+                dip = 0.12f + 0.25f * D; dark = 0.18f + 0.22f * D; dipDur = dur; curve = C_SMOOTHER;
+            }
+            delay = jit * (4.0f + 22.0f * D);
+            dur *= 0.85f + 0.3f * jit2;
+        }
+        else if (fam == WINDS)
+        {
+            dur = (6.0f + 0.1f * T) * (0.7f + 0.6f * D);
+            if (D > 0.6f && d > 4.0f) dur += (D - 0.6f) * 150.0f;
+            dip = 0.22f + 0.12f * std::min (1.0f, d / 12.0f); dark = 0.12f; dipDur = std::max (dur, 34.0f);
+            delay = jit * 6.0f;
+        }
+        else
+        {
+            const bool slide = s == LB && D > 0.62f && d <= 7.5f;   // trombone glissando
+            if (slide)
+            {
+                dur = T * (0.7f + 1.6f * (D - 0.62f)) * (0.5f + 0.5f * std::sqrt (d / 7.0f)) * velF;
+                dip = 0.1f; dark = 0.1f; dipDur = dur; curve = C_SMOOTHER;
+            }
+            else
+            {
+                dur = (16.0f + 0.22f * T * (0.7f + 0.6f * D) + 3.0f * d) * velF;
+                dip = 0.25f + 0.1f * D; dark = 0.35f; dipDur = std::max (dur * 1.4f, 40.0f);
+                if (to > from) P.trOver = 0.12f * D * std::min (1.0f, d / 5.0f);
+                if (s == HN && to > from && d >= 5.0f && D > 0.55f) dur *= 1.6f;   // horn smear
+            }
+            delay = jit * 8.0f;
+        }
+        SKT ("%8.1f  %-3s chair %d  move   %.0f -> %.0f  (%.0f ms)\n", nowMs, kSections[s].id, P.chair, from, to, dur);
+        P.trStart = nowMs + delay; P.trDur = std::max (dur, 4.0f); P.trDip = dip; P.trDark = dark;
+        P.trDipDur = std::max (dipDur, 4.0f); P.trCurve = curve;
+    }
+
     // ------------------------------------------------------------ control block
     void controlUpdate (int n)
     {
         const float dt = 1000.0f * n / sr;   // ms
         const float dts = dt * 0.001f;
         const float a = 1.0f - std::exp (-dt / 3.0f), a8 = 1.0f - std::exp (-dt / 8.0f), a20 = 1.0f - std::exp (-dt / 20.0f);
+
+        // preset morph: every parameter glides from its own value towards the other A/B slot
+        const float morph = clamp01 (pHost[MORPH]);
+        if (morphT.valid && morph > 0.001f)
+        {
+            const auto& defs = paramDefs();
+            for (int i = 0; i < NUM_PARAMS; ++i)
+            {
+                if (i == MORPH || i == VOLUME) { p[i] = pHost[i]; continue; }
+                p[i] = defs[(size_t) i].isChoice ? (morph < 0.5f ? pHost[i] : morphT.v[i]) : lerpf (pHost[i], morphT.v[i], morph);
+            }
+        }
+        else std::memcpy (p, pHost, sizeof (p));
 
         // controllers
         wheelS += (wheel - wheelS) * a20; exprS += (expr - exprS) * a20; breathS += (breathCC - breathS) * a20;
@@ -872,6 +1250,7 @@ struct Engine::Impl
         if (std::fabs (p[DYN] - lastDynParam) > 1.0e-4f) { lastDynParam = p[DYN]; dynTarget = p[DYN]; }
         dynLive += (dynTarget - dynLive) * (1.0f - std::exp (-dt / 15.0f));
         if (nowMs - lastOnsetMs > 600.0) playFast *= std::exp (-dt / 400.0f);
+        { const float k = std::exp (-dt / 25000.0f); for (float& w : pcW) w *= k; }
 
         // modulators and clocks
         freeBeats += bpm / 60.0 * dts;
@@ -925,27 +1304,34 @@ struct Engine::Impl
                 pe[r.dest] = clamp01 (pe[r.dest] + r.depth * srcG[r.src]);
             }
 
+        // an overlapped note still held after a moment was part of a chord, not legato: it comes back
+        for (auto& h : held)
+            if (h.takenOver && h.live() && nowMs - h.takenAt > kOverlapConfirmMs) { h.takenOver = false; h.rejoinUntil = nowMs + 30.0; needRearrange = true; }
+        if (nowMs >= nextRearrangeMs) { nextRearrangeMs = 1.0e18; needRearrange = true; }
+
         // arrangement: notes changed or an arranging control moved
         const float arrKey = p[MODE] * 1.0f + p[STYLE] * 10.0f + p[VOICING] * 100.0f + p[LEGATO] * 1000.0f + p[OCTAVE] * 10000.0f + p[PEDAL] * 100000.0f
+                           + p[HARM] * 3.0e5f + p[KEY] * 3.7e6f + p[SCALE] * 5.1e7f + p[CTR] * 7.3e8f
                            + pe[DOUBLE] * 3.17f + pe[SIZE] * 7.31f;
-        if (std::fabs (arrKey - lastArrKey) > 1.0e-6f) { lastArrKey = arrKey; needRearrange = true; }
-        bool seatChange = false;
-        for (int s = 0; s < 7; ++s) { const int nS = seatedFor (s); if (nS != sec[s].seated) { sec[s].seated = nS; seatChange = true; } }
-        if (needRearrange || seatChange) rearrange();
+        bool arrChange = false;
+        if (std::fabs (arrKey - lastArrKey) > 1.0e-6f * std::max (1.0f, std::fabs (arrKey))) { lastArrKey = arrKey; arrChange = true; }
+        for (int s = 0; s < kNumSections; ++s) { const int nS = seatedFor (s); if (nS != sec[s].seated) { sec[s].seated = nS; arrChange = true; } }
+        if (needRearrange || arrChange) rearrange (arrChange);
 
         updateSectionState (dt);
         updateFigures();
+        updateCounter();
 
-        // section voices: suspensions, expression, just intonation
+        // section lines: suspensions, expression, just intonation
         int bass = 1000;
         const int oct = (ch (OCTAVE) - 2) * 12;
-        for (auto& h : held) if (h.live()) bass = std::min (bass, h.note + oct);
+        for (auto& h : held) if (h.live() && ! h.takenOver) bass = std::min (bass, h.note + oct);
         const float tuning = pe[TUNING];
         const float aJi = 1.0f - std::exp (-dt / 700.0f);
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
             for (auto& v : sec[s].v)
             {
-                if (! v.active) continue;
+                if (! v.active()) continue;
                 if (v.susTo >= 0 && nowMs >= v.susAt) { v.target = v.susTo; v.susTo = -1; }
                 pullExpression (v, false);
                 v.pressSlow += (v.press - v.pressSlow) * (1.0f - std::exp (-dt / 300.0f));
@@ -961,18 +1347,18 @@ struct Engine::Impl
     // technique, mute and pluck/bow changes, before the players read them
     void updateSectionState (float dt)
     {
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
             const int fam = kSections[s].family;
-            const int t = ch (kTechIndex[s]);
+            const int t = techOf (s);
             if (t != S.techCur) { if (S.techX >= 0.5f) S.techPrev = S.techCur; S.techCur = t; S.techX = 0.0f; }
             S.techX = std::min (1.0f, S.techX + dt / kTechFadeMs);
-            const bool pz = isPizz (s);
-            if (pz != S.pizzMode) { S.pizzMode = pz; reattack (s); }
+            const bool pl = isPluck (s);
+            if (pl != S.pluckMode) { S.pluckMode = pl; reattack (s); }
             const float sordT = fam == STRINGS && ch (kMuteIndex[s]) == 1 ? 1.0f : 0.0f;
             S.sordX = approach (S.sordX, sordT, dt / 100.0f);
-            if (s == BR)
+            if (fam == BRASS)
             {
                 const int m = ch (kMuteIndex[s]);
                 if (m != S.muteCur)
@@ -986,24 +1372,30 @@ struct Engine::Impl
     }
 
     // ------------------------------------------------------------ ostinato figures
+    unsigned figurePattern (int s, int pat) const { return pat == figure::CUSTOM ? figs.steps[s] : figure::kPattern[pat]; }
+
     void updateFigures()
     {
         const double beats = beatsNow();
         const float swing = pe[FSWING], accent = pe[FACCENT];
-        for (int s = 0; s < 7; ++s)
+        const float thr = pe[FDYN];
+        for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
-            const int pat = std::clamp (ch (kFigIndex[s]), 0, 6);
+            const int pat = s == ctrSec ? figure::OFF : std::clamp (ch (kFigIndex[s]), 0, figure::kCount - 1);
             bool any = false;
-            for (auto& v : S.v) any = any || v.active;
+            for (auto& v : S.v) any = any || v.active();
             S.figOn = pat != figure::OFF && any;
+            // figures that follow dynamics: the section holds below the threshold and plays its figure above
+            S.figGate = thr < 0.01f ? 1.0f : smoothstep ((dynLive - thr + 0.06f) / 0.12f);
             if (! S.figOn)
             {
                 for (auto& v : S.v) v.figTarget = -1;
                 S.figStep = -1; S.figLastStep = INT64_MIN;
                 continue;
             }
-            if (pat != figure::ARP_UP && pat != figure::ARP_UPDOWN) for (auto& v : S.v) v.figTarget = -1;
+            const bool arp = pat == figure::ARP_UP || pat == figure::ARP_UPDOWN;
+            if (! arp || S.figGate < 0.5f) for (auto& v : S.v) v.figTarget = -1;
             const int div = std::clamp (ch (kFdivIndex[s]), 0, 4);
             const double stepBeats = figure::kStepBeats[div];
             int64_t step;
@@ -1021,9 +1413,10 @@ struct Engine::Impl
             const int shift = (int) std::lround (pe[kFshiftIndex[s]] * 7.0f);
             const int ps = mod16 (step + shift);
             S.figStep = ps;
-            if (pat == figure::ARP_UP || pat == figure::ARP_UPDOWN) arpeggiate (s, pat, step);
-            if (first || ! ((figure::kPattern[pat] >> ps) & 1u)) continue;
-            const float acc = (ps % 4 == 0 ? accent : 0.0f) + (ps % 8 == 0 ? 0.3f * accent : 0.0f);
+            if (arp && S.figGate >= 0.5f) arpeggiate (s, pat, step);
+            if (first || ! ((figurePattern (s, pat) >> ps) & 1u)) continue;
+            float acc = (ps % 4 == 0 ? accent : 0.0f) + (ps % 8 == 0 ? 0.3f * accent : 0.0f);
+            if (pat == figure::CUSTOM) acc = ((figs.accents[s] >> ps) & 1u) ? accent * 1.3f : acc * 0.5f;
             for (int j = 0; j < 10; ++j)
             {
                 const int sl = S.chairSlot[j];
@@ -1032,7 +1425,7 @@ struct Engine::Impl
                 if (! P.started || P.released) continue;
                 if (nowMs - P.onsetMs < 40.0) continue;    // the note's own start is the first stroke
                 P.strikeAt = nowMs + hashUnit (P.seed + (uint32_t) step) * pe[HUMAN] * 14.0f;
-                P.strikeAcc = acc;
+                P.strikeAcc = acc * S.figGate;
             }
         }
     }
@@ -1041,19 +1434,16 @@ struct Engine::Impl
     void arpeggiate (int s, int pat, int64_t step)
     {
         auto& S = sec[s];
-        const int oct = (ch (OCTAVE) - 2) * 12;
-        int ord[kMaxVoices], nv = 0;
-        for (int i = 0; i < kMaxVoices; ++i) if (S.v[i].active) ord[nv++] = i;
+        int ord[kVoiceRec], nv = 0;
+        for (int i = 0; i < kVoiceRec; ++i) if (S.v[i].active()) ord[nv++] = i;
         if (nv == 0) return;
         smallSort (ord, nv, [&] (int a, int b) { return S.v[a].target < S.v[b].target; });
         const int base = S.v[ord[0]].target;
         int notes[24], n = 0;
-        bool pcs[12] {};
-        for (auto& h : held) if (h.live()) pcs[(((h.note + oct) % 12) + 12) % 12] = true;
         for (int k = 0; k < 12; ++k)
         {
             const int m = base + k;
-            if (pcs[((m % 12) + 12) % 12] && m <= kSections[s].hi) notes[n++] = m;
+            if (((chordMask >> harmony::pcOf (m)) & 1u) && m <= kSections[s].hi) notes[n++] = m;
         }
         if (n == 0) return;
         if (n == 1 && base + 12 <= kSections[s].hi) notes[n++] = base + 12;
@@ -1071,6 +1461,27 @@ struct Engine::Impl
             int m = notes[k % n] + 12 * (k / n);
             while (m > kSections[s].hi) m -= 12;
             S.v[ord[i]].figTarget = m;
+            S.v[ord[i]].lgKind = LG_FAST;
+        }
+    }
+
+    // ------------------------------------------------------------ counter-line
+    int64_t counterStep() const
+    {
+        static const double rate[4] = { 1.0, 0.5, 1.0 / 3.0, 0.25 };
+        return floorDiv (beatsNow() / rate[std::clamp (ch (CTRRATE), 0, 3)]);
+    }
+    void updateCounter()
+    {
+        if (ctrSec < 0) return;
+        auto& S = sec[ctrSec];
+        int vi = -1;
+        for (int i = 0; i < kVoiceRec; ++i) if (S.v[i].active()) { vi = i; break; }
+        if (vi < 0) return;
+        const auto& si = kSections[ctrSec];
+        if (ctrLine.step (counterStep(), chordMask, keyNow(), si.lo, si.hi, pe[CTRMOVE]))
+        {
+            S.v[vi].target = ctrLine.note; S.v[vi].lgKind = LG_LINE;
         }
     }
 
@@ -1087,20 +1498,21 @@ struct Engine::Impl
             const float c = 0.5f + 0.5f * fastSinCycles (ph + 0.25f);
             const float dip = c * c * c * c * c * c;
             m.am = 1.0f - 0.72f * A * dip;
-            m.noise = 1.0f + 3.0f * A * dip;
+            m.noise = 1.0f + 0.9f * A * dip;
+            m.bite = 0.12f * A * (1.0f - dip);   // each stroke speaks a little
         }
         else if ((fam == WINDS && t == tech::W_FLUTTER) || (fam == BRASS && t == tech::B_FLUTTER))
         {
             const float x = 0.5f + 0.5f * fastSinCycles ((float) (P.tremPhase - std::floor (P.tremPhase)));
             m.am = 1.0f - 0.55f * A * x;
-            m.noise = 1.0f + 1.5f * A * x;
+            m.noise = 1.0f + 0.5f * A * x;
             m.cents = 6.0f * A * (x - 0.5f);
         }
         else if ((fam == WINDS && t == tech::W_GROWL) || (fam == BRASS && t == tech::B_GROWL))
         {
-            m.am = 1.0f - 0.45f * A * std::fabs (P.growlV);
-            m.noise = 1.0f + A * std::fabs (P.growlV);
-            m.cents = 10.0f * A * P.growlV;
+            m.am = 1.0f - 0.35f * A * std::fabs (P.growlV);
+            m.noise = 1.0f + 0.3f * A * std::fabs (P.growlV);
+            m.cents = 9.0f * A * P.growlV;
         }
         else if (const int iv = trillInterval (fam, t))
         {   // each player trills at their own speed: the section shimmers instead of ticking
@@ -1108,8 +1520,8 @@ struct Engine::Impl
             const float sq = std::tanh (5.0f * sn);
             const float in = smoothstep ((tOn - 60.0f) / 120.0f);
             m.semis = (float) iv * A * (0.5f + 0.5f * sq) * in;
-            m.am = 1.0f - 0.14f * A * (1.0f - std::fabs (sq)) * in;
-            m.noise = 1.0f + 0.4f * A * (1.0f - std::fabs (sq)) * in;
+            m.am = 1.0f - 0.12f * A * (1.0f - std::fabs (sq)) * in;
+            m.noise = 1.0f + 0.15f * A * (1.0f - std::fabs (sq)) * in;
         }
         else if (fam == STRINGS && t == tech::S_REBOW)
         {   // measured re-bowing on the tempo grid
@@ -1119,7 +1531,7 @@ struct Engine::Impl
             const float edge = std::min (f, 1.0f - f) / 0.05f;
             const float dip = std::exp (-edge * edge);
             m.am = (1.0f - 0.6f * A * dip) * (1.0f + 0.22f * A * std::exp (-f / 0.1f));
-            m.noise = 1.0f + 2.2f * A * dip;
+            m.noise = 1.0f + 0.6f * A * dip;
             m.bite = 0.35f * A * std::exp (-f / 0.08f);
         }
         else if (fam == BRASS && t == tech::B_RIP)
@@ -1130,7 +1542,7 @@ struct Engine::Impl
             m.semis = -(3.0f + 9.0f * A) * r;
             m.am = 0.45f + 0.55f * (1.0f - r);
             m.bite = 0.5f * A * (1.0f - r) * (x < 1.0f ? 1.0f : 0.0f);
-            m.noise = 1.0f + 1.5f * A * r;
+            m.noise = 1.0f + 0.4f * A * r;
         }
         return m;
     }
@@ -1141,14 +1553,13 @@ struct Engine::Impl
         const int cap = kCap();
         const bool mpe = mpeOn();
         float src[NUM_SRC];
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             sec[s].nGainLT = 0.0f; sec[s].nGainRT = 0.0f; sec[s].breathPhase += dt * 0.001 * (0.085 + 0.011 * s);
             sec[s].activeSlots = 0;
             sec[s].seatGain = kPlayerGain * kSecGain[s] * std::pow ((float) std::max (1, sec[s].seated), -0.35f);
         }
         const float swellT = conv::swellTimeS (pe[SWELLTIME]) * 1000.0f;
-        const float glideBase = conv::glideMs (pe[GLIDE]);
         const float vibDelay = conv::vibDelayMs (pe[VIBDELAY]);
         const float rangeDb = conv::rangeDb (pe[RANGE]);
         const float scoop = pe[SCOOP];
@@ -1166,7 +1577,7 @@ struct Engine::Impl
             const int s = P.sec;
             const int fam = kSections[s].family;
             Voice& V = S.v[P.voice];
-            const bool live = ! P.released && V.active && V.id == P.voiceId;
+            const bool live = ! P.released && V.active() && V.id == P.voiceId;
 
             // waiting for its entry
             if (! P.started)
@@ -1176,26 +1587,35 @@ struct Engine::Impl
                 P.started = true; P.onsetMs = nowMs; P.strikeMs = nowMs; P.pizzStart = nowMs;
                 for (int q = 0; q < 3; ++q) P.lfoRetrig[q] = lfoPhase[q] + pe[LFO0_SHAPE + q * 6 + 3] * P.lfoOff[q];
                 P.me[0].trigger(); P.me[1].trigger(); envG[0].trigger(); envG[1].trigger();
-                P.clickT = 0.0f;
+                P.clickT = P.soft ? 1.0e9f : 0.0f;
                 playerSources (P, src);
-                const float lowness = 1.0f - kSections[s].rank / 4.0f;
-                int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
-                float atk = conv::attackMs (rt.value (ATTACK, p[ATTACK], src));
-                if (ch (SHAPE) == 5 && V.id == P.voiceId && V.gesture) atk += conv::spreadMs (pe[SPREAD]);
-                atk += pe[WEIGHT] * (lowness * 180.0f + clamp01 ((nHeld - 1) / 5.0f) * 120.0f);
-                const float velAcc = pe[VEL] * (P.velocity - 0.6f) * 2.0f;
-                atk *= clampf (1.0f - 0.45f * velAcc, 0.4f, 1.6f);
-                atk *= 1.0f - pe[SHORTS] * playFast * 0.85f;   // fast playing: detached strokes
-                P.attackMs = P.pizz ? 1.5f : std::max (2.0f, atk);
-                P.accentDb = pe[VEL] * (P.velocity - 0.6f) * 12.0f + pe[SHORTS] * clamp01 ((P.velocity - 0.75f) / 0.25f) * 4.0f;
                 const float f0 = midiToHz ((float) V.sounding(), settings.a4);
-                P.pizzTau = clampf (900.0f * std::pow (220.0f / f0, 0.45f), 200.0f, 2600.0f) * (0.6f + 0.4f * P.velocity);
-                // how the note speaks: brass and winds lip or tongue up into pitch, strings scrape
-                static const float scoopBase[3] = { 3.0f, 8.0f, 20.0f }, scoopVel[3] = { 7.0f, 22.0f, 55.0f }, scoopTau[3] = { 22.0f, 30.0f, 45.0f };
-                P.scoop0 = -(scoopBase[fam] + scoopVel[fam] * P.velocity) * scoop * 2.0f;
-                P.scoopTau = scoopTau[fam];
-                P.blat = fam == BRASS ? clamp01 ((P.velocity - 0.55f) / 0.45f) * std::min (1.5f, scoop * 2.0f) : 0.0f;
-                P.scrape = fam == STRINGS && ! P.pizz ? clamp01 ((P.velocity - 0.45f) / 0.55f) : 0.0f;
+                if (P.soft)
+                {
+                    P.attackMs = kJoinMs * (0.8f + 0.4f * hashUnit (P.seed + 18));
+                }
+                else
+                {
+                    const float lowness = 1.0f - kSections[s].rank / 4.0f;
+                    int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
+                    float atk = conv::attackMs (rt.value (ATTACK, p[ATTACK], src));
+                    if (ch (SHAPE) == 5 && V.id == P.voiceId && V.gesture) atk += conv::spreadMs (pe[SPREAD]);
+                    atk += pe[WEIGHT] * (lowness * 180.0f + clamp01 ((nHeld - 1) / 5.0f) * 120.0f);
+                    const float velAcc = pe[VEL] * (P.velocity - 0.6f) * 2.0f;
+                    atk *= clampf (1.0f - 0.45f * velAcc, 0.4f, 1.6f);
+                    atk *= 1.0f - pe[SHORTS] * playFast * 0.85f;   // fast playing: detached strokes
+                    P.attackMs = P.pluck ? (P.legno ? 0.8f : 1.5f) : std::max (2.0f, atk);
+                    P.accentDb = pe[VEL] * (P.velocity - 0.6f) * 12.0f + pe[SHORTS] * clamp01 ((P.velocity - 0.75f) / 0.25f) * 4.0f;
+                    // how the note speaks: brass and winds lip or tongue up into pitch, strings catch the string
+                    static const float scoopBase[3] = { 3.0f, 8.0f, 12.0f }, scoopVel[3] = { 7.0f, 18.0f, 30.0f }, scoopTau[3] = { 22.0f, 28.0f, 32.0f };
+                    P.scoop0 = -(scoopBase[fam] + scoopVel[fam] * P.velocity) * scoop * 2.0f;
+                    P.scoopTau = scoopTau[fam];
+                    P.blat = fam == BRASS ? clamp01 ((P.velocity - 0.55f) / 0.45f) * std::min (1.5f, scoop * 2.0f) : 0.0f;
+                    P.scrape = fam == STRINGS && ! P.pluck ? clamp01 ((P.velocity - 0.45f) / 0.55f) : 0.0f;
+                    P.tongue = fam != STRINGS ? (0.3f + 0.5f * P.velocity) * (fam == BRASS ? 1.0f : 0.7f) : 0.0f;
+                }
+                P.pizzTau = P.legno ? clampf (70.0f * std::pow (220.0f / f0, 0.3f), 35.0f, 150.0f)
+                                    : clampf (900.0f * std::pow (220.0f / f0, 0.45f), 200.0f, 2600.0f) * (0.6f + 0.4f * P.velocity);
             }
             ++sounding;
             if (P.onsetMs > newestOnset) { newestOnset = P.onsetMs; newestStarted = idx; }
@@ -1215,13 +1635,13 @@ struct Engine::Impl
             if (P.strikeAt >= 0.0 && nowMs >= P.strikeAt)
             {
                 P.strikeMs = P.strikeAt; P.strikeAt = -1.0; P.curAcc = P.strikeAcc;
-                if (P.pizz) P.pizzStart = P.strikeMs;
+                if (P.pluck && S.figGate >= 0.5f) P.pizzStart = P.strikeMs;
             }
             const float tStroke = fig ? (float) (nowMs - P.strikeMs) : tOn;
 
             // modulated per-player values
             const int tIdx = S.techCur;
-            const float tAmt = rt.value (kTamtIndex[s], p[kTamtIndex[s]], src);
+            float tAmt = rt.value (kTamtIndex[s], p[kTamtIndex[s]], src);
             float tPos = rt.value (kTposIndex[s], p[kTposIndex[s]], src);
             const float rateN = rt.value (kTrateIndex[s], p[kTrateIndex[s]], src);
             const float tRate = conv::trateHz (rateN);
@@ -1256,48 +1676,64 @@ struct Engine::Impl
                     case 0: tPos = clamp01 (tPos + sl); break;
                     case 1: colour = clampf (colour + sl * 1.6f, -1.0f, 1.0f); break;
                     case 2: vibAmt = clamp01 (vibAmt * 2.0f * V.slide); break;
+                    case 4: tAmt *= clamp01 (V.slide * 1.15f - 0.05f); break;   // slide blends normale into the technique
                     default: break;
                 }
             }
+
+            // figures that follow dynamics: each player plays the figure only when pushed past the threshold
+            const float figGate = fig ? (pe[FDYN] < 0.01f ? 1.0f : smoothstep ((dyn - pe[FDYN] + 0.06f) / 0.12f)) : 0.0f;
 
             // envelope
             float env = P.env;
             float swellDyn = 0.0f;
             if (! P.released)
             {
-                if (P.pizz)
+                if (P.pluck)
                 {
                     const float tp = (float) (nowMs - P.pizzStart);
                     env = tp < P.attackMs ? tp / P.attackMs : fastExp (-(tp - P.attackMs) / P.pizzTau);
                 }
-                else if (fig)
-                {   // each stroke of the figure: a quick attack, held for its length, then lifted
-                    const float stepMs = (float) figure::kStepBeats[std::clamp (ch (kFdivIndex[s]), 0, 4)] * bm;
-                    const float len = pe[kFlenIndex[s]];
-                    const float gate = (0.12f + 0.88f * len) * stepMs;
-                    const float atk = std::min (P.attackMs, fam == STRINGS ? 7.0f : 10.0f) * (0.6f + 0.6f * len);
-                    env = tStroke < atk ? tStroke / atk : (tStroke < gate ? 1.0f : fastExp (-(tStroke - gate) / (18.0f + 70.0f * len)));
-                }
-                else if (tOn < P.attackMs)
+                else
                 {
-                    const float x = tOn / P.attackMs;
-                    env = 1.0f - (1.0f - x) * (1.0f - x);
-                }
-                else env = 1.0f;
-                if (! P.pizz && ! fig)
-                {
-                    const float sw = smoothstep ((tOn - P.attackMs * 0.5f) / std::max (swellT, 1.0f));
-                    swellDyn = -swell * 0.32f * (1.0f - sw);
+                    float held1 = 1.0f;
+                    if (tOn < P.attackMs)
+                    {
+                        const float x = tOn / P.attackMs;
+                        held1 = P.soft ? smoothstep (x) : 1.0f - (1.0f - x) * (1.0f - x);
+                    }
+                    env = held1;
+                    if (fig && figGate > 0.0f)
+                    {   // each stroke of the figure: a quick attack, held for its length, then lifted
+                        const float stepMs = (float) figure::kStepBeats[std::clamp (ch (kFdivIndex[s]), 0, 4)] * bm;
+                        const float len = pe[kFlenIndex[s]];
+                        const float gate = (0.12f + 0.88f * len) * stepMs;
+                        const float atk = std::min (P.attackMs, fam == STRINGS ? 7.0f : 10.0f) * (0.6f + 0.6f * len);
+                        const float stroke = tStroke < atk ? tStroke / atk : (tStroke < gate ? 1.0f : fastExp (-(tStroke - gate) / (18.0f + 70.0f * len)));
+                        env = lerpf (held1, std::min (held1, stroke), figGate);
+                    }
+                    if (! fig)
+                    {
+                        const float sw = smoothstep ((tOn - P.attackMs * 0.5f) / std::max (swellT, 1.0f));
+                        swellDyn = -swell * 0.32f * (1.0f - sw);
+                    }
+                    if (P.catchMs >= 0.0)
+                    {   // a legato note caught this player in its release: back up from where it was
+                        const float x = (float) ((nowMs - P.catchMs) / P.catchDur);
+                        if (x >= 1.0f) P.catchMs = -1.0;
+                        else env = lerpf (P.catchLevel, env, smoothstep (x));
+                    }
                 }
             }
             else
             {
                 const float tr = (float) (nowMs - P.releaseMs);
-                env = P.envAtRelease * fastExp (-tr / (P.relMs / 6.9f));
+                if (P.relHold > 0.0f) env = P.envAtRelease * (1.0f - 0.2f * std::min (1.0f, tr / P.relHold)) * fastExp (-std::max (0.0f, tr - P.relHold) / (P.relMs / 6.9f));
+                else env = P.envAtRelease * fastExp (-tr / (P.relMs / 6.9f));
                 if (env < 1.0e-4f) { P.active = false; P.gainLT = P.gainRT = 0.0f; silenceLane (idx); continue; }
             }
             P.env = env;
-            if (P.pizz && ! P.released && env < 1.0e-4f && ! fig)
+            if (P.pluck && ! P.released && env < 1.0e-4f)
             {   // a finished pluck keeps its chair but costs nothing
                 silenceLane (idx);
                 P.loud = 0.0f; P.lastGain = 0.0f; --sounding;
@@ -1314,7 +1750,7 @@ struct Engine::Impl
             const float driftCents = P.driftP.tick (dt * 0.001f * 0.22f) * drift * 7.0f;
             const float driftDb = P.driftA.tick (dt * 0.001f * 0.17f) * drift * 1.3f;
             float bowDip = 1.0f, bowNoise = 1.0f;
-            const bool bowChanges = ! P.pizz && ! P.released && ! fig && tOn > P.attackMs && bowing > 0.001f
+            const bool bowChanges = ! P.pluck && ! P.released && ! fig && tOn > P.attackMs && bowing > 0.001f
                                     && ! (fam == STRINGS && (tIdx == tech::S_TREMOLO || tIdx == tech::S_REBOW));
             if (bowChanges)
             {
@@ -1342,7 +1778,7 @@ struct Engine::Impl
                         const float sh = fastSinCycles (0.5f * x); const float d = sh * sh;
                         const float depth = bowing * (fam == STRINGS ? 0.38f : 0.6f);
                         bowDip = 1.0f - depth * d;
-                        bowNoise = 1.0f + (fam == STRINGS ? 2.5f : 0.5f) * depth * d;
+                        bowNoise = 1.0f + (fam == STRINGS ? 1.6f : 0.4f) * depth * d;
                     }
                 }
             }
@@ -1370,7 +1806,8 @@ struct Engine::Impl
                 if (fig && P.strikeMs > P.onsetMs && tStroke < dt * 1.5f) P.clickT = 0.0f;
                 P.clickT += dt;
             }
-            if (live) P.lastTarget = V.sounding();
+            if (P.legno && fig && P.strikeMs > P.onsetMs && tStroke < dt * 1.5f) P.clickT = 0.0f;
+            if (P.legno) P.clickT += dt;
             // brass fall: the pitch drops away as the note is released
             if (fam == BRASS && tIdx == tech::B_FALL && P.released)
             {
@@ -1378,21 +1815,45 @@ struct Engine::Impl
                 P.fall = -(1.5f + 5.5f * tAmt) * std::pow (x, 1.6f);
             }
 
-            // pitch
-            if (live) P.target = (float) V.sounding();
-            const bool arp = fig && V.figTarget >= 0;
-            const float glideMs = arp ? 12.0f : glideBase * P.glideJ;
-            if (P.pitch != P.target)
+            // pitch: legato transitions, arpeggio steps
+            if (live)
             {
-                P.pitch += (P.target - P.pitch) * (1.0f - fastExp (-dt / std::max (arp ? 3.0f : 8.0f, glideMs / 3.0f)));
-                if (std::fabs (P.target - P.pitch) < 1.0e-4f) P.pitch = P.target;
+                const int want = V.sounding();
+                if (want != P.lastTarget || (float) want != P.trTo)
+                {
+                    if (fig && V.figTarget >= 0) V.lgKind = LG_FAST;
+                    startTransition (P, s, (float) want, V);
+                    P.lastTarget = want;
+                }
+            }
+            float trAmp = 1.0f, trDark = 0.0f, trVib = 1.0f;
+            if (P.trOn)
+            {
+                const float t = (float) (nowMs - P.trStart);
+                if (t <= 0.0f) P.pitch = P.trFrom;
+                else
+                {
+                    const float u = t / P.trDur;
+                    const float c = u >= 1.0f ? 1.0f : (P.trCurve == C_SMOOTHER ? smootherstep (u) : smoothstep (u));
+                    const float bump = u < 1.0f ? fastSinCycles (0.5f * u) * u : 0.0f;
+                    P.pitch = P.trFrom + (P.trTo - P.trFrom) * c + P.trOver * bump * 1.6f;
+                    const float ud = t / P.trDipDur;
+                    if (ud < 1.0f)
+                    {
+                        const float sh = fastSinCycles (0.5f * ud); const float bell = sh * sh;
+                        trAmp = 1.0f - P.trDip * bell; trDark = P.trDark * bell; trVib = 1.0f - 0.7f * bell;
+                    }
+                    if (u >= 1.0f && ud >= 1.0f) { P.trOn = false; P.pitch = P.trTo; }
+                }
             }
             const float bend = (live ? V.bend : P.frozen[0]) + chBendS;
             const float ji = live ? V.ji : P.frozen[4];
             static const float vibCents[3] = { 24.0f, 14.0f, 9.0f }, vibHz[3] = { 5.5f, 5.0f, 4.7f };
             const float vibFade = smoothstep ((tOn - vibDelay) / 350.0f);
-            const bool top = live && V.top;
-            float vibDepth = vibCents[fam] * vibAmt * (0.3f + 0.7f * dyn) * vibFade * (top ? 1.0f + 0.6f * lift : 1.0f);
+            const float topT = live && V.top ? 1.0f : 0.0f;
+            if (P.topS < 0.0f) P.topS = topT;   // a new player starts where its line is
+            P.topS += (topT - P.topS) * (1.0f - std::exp (-dt / 450.0f));
+            float vibDepth = vibCents[fam] * vibAmt * (0.3f + 0.7f * dyn) * vibFade * (1.0f + 0.6f * lift * P.topS) * trVib;
             vibDepth *= 1.0f + 0.25f * P.vibN.tick (dt * 0.001f * 0.5f);
             const float vRate = (vibHz[fam] + 0.6f * dyn) * P.vibRate;
             P.vibPhase += vRate * dt * 0.001f;
@@ -1401,9 +1862,9 @@ struct Engine::Impl
 
             // articulation: scoop into pitch, blat and scrape on hard attacks, rise gesture
             float artCents = 0.0f, artBite = mo.bite, riseSemis = 0.0f;
-            if (tStroke < 6.0f * P.scoopTau) artCents += P.scoop0 * fastExp (-tStroke / P.scoopTau);
+            if (! P.soft && tStroke < 6.0f * P.scoopTau) artCents += P.scoop0 * fastExp (-tStroke / P.scoopTau);
             float blatEnv = 0.0f, scrapeEnv = 0.0f;
-            if (! P.released)
+            if (! P.released && ! P.soft)
             {
                 if (P.blat > 0.0f && tStroke < 300.0f) { blatEnv = P.blat * fastExp (-tStroke / 55.0f); artBite += 0.6f * blatEnv; }
                 if (P.scrape > 0.0f && tStroke < 200.0f)
@@ -1423,22 +1884,22 @@ struct Engine::Impl
             const float cents = P.detune * ens * 9.0f + driftCents + vib * vibDepth * vibScale + ji + mo.cents + artCents;
             const float semis = P.pitch + bend + P.fall + mo.semis + riseSemis + cents * 0.01f;
             const float f0 = fastMidiToHz (semis, settings.a4);
-            const float biteEnv = tStroke < 600.0f && ! P.released ? biteP * (0.6f + 0.8f * P.velocity) * fastExp (-tStroke / 70.0f) : 0.0f;
+            const float biteEnv = tStroke < 600.0f && ! P.released && ! P.soft ? biteP * (0.6f + 0.8f * P.velocity) * fastExp (-tStroke / 70.0f) : 0.0f;
 
             // the spectrum moves slowly, so it is refreshed every few blocks unless something fast is happening
-            const bool fast = tStroke < 200.0f || techW < 1.0f || (S.sordX > 0.0f && S.sordX < 1.0f) || P.pizz || riseSemis != 0.0f
-                              || mo.semis != 0.0f || std::fabs (f0 - P.specF0) > 0.02f * P.specF0;
+            const bool fast = tStroke < 200.0f || techW < 1.0f || (S.sordX > 0.0f && S.sordX < 1.0f) || P.pluck || riseSemis != 0.0f
+                              || mo.semis != 0.0f || P.trOn || std::fabs (f0 - P.specF0) > 0.02f * P.specF0;
             const int interval = (P.released || env < 0.2f) ? 4 : 2;
             if (fast || ++P.specAge >= interval || P.specK == 0)
             {
                 SpecIn in;
-                in.family = fam; in.tech = tIdx; in.techAmt = tAmt; in.pos = tPos;
+                in.family = fam; in.section = s; in.tech = tIdx; in.techAmt = tAmt; in.pos = tPos;
                 in.sordino = S.sordX;
                 // fading tails lose their quiet top partials first: cheaper, and real tails darken too
                 in.sr = sr; in.kCap = P.released ? std::min (cap, 6 + (int) (env * 2.0f * (float) cap)) : cap; in.dyn = dyn;
-                in.colour = clampf (colour + 0.08f * (hashUnit (P.seed + 40) * 2.0f - 1.0f) + 0.15f * driftDb / 1.3f * drift, -1.0f, 1.0f);
+                in.colour = clampf (colour - trDark * 1.4f + 0.08f * (hashUnit (P.seed + 40) * 2.0f - 1.0f) + 0.15f * driftDb / 1.3f * drift, -1.0f, 1.0f);
                 in.bite = clamp01 (biteEnv + artBite);
-                in.pizzT = P.pizz ? (float) (nowMs - P.pizzStart) * 0.001f : 0.0f;
+                in.pizzT = P.pluck && ! P.legno ? (float) (nowMs - P.pizzStart) * 0.001f : 0.0f;
                 in.f0 = f0;
                 computeSpectrum (in, specTmp);
                 if (techW < 1.0f && S.techPrev != tIdx)
@@ -1459,18 +1920,41 @@ struct Engine::Impl
             }
 
             // loudness
-            float db = -rangeDb * fastPow (1.0f - dyn, 1.25f) + P.specLevelDb + breathDb + driftDb;
-            if (tOn < 1500.0f) db += P.accentDb * fastExp (-tOn / 250.0f);
-            if (fig && tStroke < 400.0f) db += P.curAcc * 6.0f * fastExp (-tStroke / 80.0f);
-            if (top) db += conv::liftDb (lift);
-            float gain = S.seatGain * fastDbToGain (db) * env * mo.am * bowDip * level;
+            float db = -rangeDb * fastPow (1.0f - dyn, 1.25f) + P.specLevelDb + breathDb + driftDb + kDynBoostDb[fam] * (dyn - 0.5f);
+            if (tOn < 1500.0f && ! P.soft) db += P.accentDb * fastExp (-tOn / 250.0f);
+            if (fig && tStroke < 400.0f) db += P.curAcc * 6.0f * fastExp (-tStroke / 80.0f) * figGate;
+            db += conv::liftDb (lift) * P.topS;
+            float gain = S.seatGain * fastDbToGain (db) * env * mo.am * bowDip * level * trAmp;
             gain *= 1.0f + 0.035f * vib * vibDepth / 24.0f;
             gain *= exprS;
             if (! std::isfinite (gain)) gain = 0.0f;
             if (! P.released) P.lastGain = gain / std::max (env, 0.05f);
 
-            // partial amplitudes
-            writeLane (idx, P.spec, P.specK, gain);
+            // partial amplitudes, with brass rasp and the order partials arrive in at the start of a note
+            const int K = P.specK;
+            const float* specOut = P.spec;
+            float rasp = 0.0f;
+            if (fam == BRASS)
+            {
+                const float brassy = smoothstep ((std::max (dyn, tIdx == tech::B_CUIVRE ? 0.8f * tAmt : 0.0f) - 0.55f) / 0.4f);
+                rasp = brassy * 0.45f + (tIdx == tech::B_GROWL ? 0.5f * tAmt : 0.0f) + (tIdx == tech::B_FLUTTER ? 0.3f * tAmt : 0.0f);
+            }
+            else if (fam == WINDS && (tIdx == tech::W_GROWL || tIdx == tech::W_FLUTTER)) rasp = 0.35f * tAmt;
+            const bool shapeAttack = fam != STRINGS && ! P.soft && tStroke < 260.0f && ! P.released;
+            if (rasp > 0.001f || shapeAttack)
+            {
+                const float rn = rasp > 0.001f ? P.raspN.tick (85.0f * dt * 0.001f) : 0.0f;
+                const float dk = fam == BRASS ? lerpf (5.5f, 1.2f, smoothstep ((dyn - 0.3f) / 0.65f)) : 1.5f;
+                for (int k = 0; k < K; ++k)
+                {
+                    float w = 1.0f;
+                    if (rasp > 0.001f) w += rasp * rn * clamp01 ((k - 1.5f) / 5.0f);
+                    if (shapeAttack) w *= smoothstep ((tStroke - k * dk) / 22.0f);
+                    shaped[k] = P.spec[k] * w;
+                }
+                specOut = shaped;
+            }
+            writeLane (idx, specOut, K, gain);
             const float w = kTwoPi * std::min (f0, 0.45f * sr) / sr;
             rc[idx] = std::cos (w); rs[idx] = std::sin (w);
 
@@ -1480,12 +1964,14 @@ struct Engine::Impl
             const float ang = (pan + 1.0f) * 0.25f * kPi;
             P.gainLT = std::cos (ang); P.gainRT = std::sin (ang);
 
-            // noise: bow, breath, key clicks, scrapes, blats and lift-offs, gathered per section
+            // noise: bow, breath, tonguing, key clicks, the wood of col legno, scrapes, blats and lift-offs
             static const float famNoise[3] = { 0.09f, 0.12f, 0.045f };
             float na = gain * air * famNoise[fam] * P.specNoise * mo.noise * bowNoise * 4.0f;
-            if (fam == WINDS && tIdx == tech::W_CLICKS && P.clickT < 40.0f) na += gain * tAmt * 2.5f * std::exp (-P.clickT / 5.0f);
-            if (fam == STRINGS && ! P.pizz) na += gain * (0.25f * biteEnv + 0.5f * scrapeEnv * (0.5f + biteP));
-            if (blatEnv > 0.0f) na += gain * 1.2f * blatEnv * fastExp (-tStroke / 40.0f);
+            if (fam == WINDS && tIdx == tech::W_CLICKS && P.clickT < 40.0f) na += gain * tAmt * 1.0f * std::exp (-P.clickT / 5.0f);
+            if (P.legno && P.clickT < 30.0f) na += gain * tAmt * 1.1f * std::exp (-P.clickT / 3.0f);
+            if (P.tongue > 0.0f && tStroke < 40.0f) na += gain * P.tongue * 0.6f * fastExp (-tStroke / 5.0f);
+            if (fam == STRINGS && ! P.pluck) na += gain * (0.2f * biteEnv + 0.45f * scrapeEnv * (0.5f + biteP));
+            if (blatEnv > 0.0f) na += gain * 0.9f * blatEnv * fastExp (-tStroke / 40.0f);
             if (P.released)
             {   // the bow leaving the string, the breath stopping
                 static const float liftAmt[3] = { 0.6f, 0.9f, 0.3f };
@@ -1497,7 +1983,7 @@ struct Engine::Impl
             S.nGainRT += na * na * P.gainRT * P.gainRT;
             P.loud = env * fastDbToGain (db * 0.5f) * mo.am;
         }
-        for (int s = 0; s < 7; ++s) { sec[s].nGainLT = std::sqrt (sec[s].nGainLT); sec[s].nGainRT = std::sqrt (sec[s].nGainRT); }
+        for (int s = 0; s < kNumSections; ++s) { sec[s].nGainLT = std::sqrt (sec[s].nGainLT); sec[s].nGainRT = std::sqrt (sec[s].nGainRT); }
         for (int g = 0; g < kGroups; ++g)
         {
             int K = 0;
@@ -1524,7 +2010,7 @@ struct Engine::Impl
             // fast fade: 12 ms from where it is now
             Slot& P = slots[victim];
             const float tr = (float) (nowMs - P.releaseMs);
-            P.envAtRelease = P.envAtRelease * std::exp (-tr / (P.relMs / 6.9f)); P.releaseMs = nowMs; P.relMs = 12.0f;
+            P.envAtRelease = P.env > 0.0f ? P.env : P.envAtRelease * std::exp (-tr / (P.relMs / 6.9f)); P.releaseMs = nowMs; P.relMs = 12.0f; P.relHold = 0.0f;
             --active;
         }
     }
@@ -1532,8 +2018,8 @@ struct Engine::Impl
     void updateSectionFilters()
     {
         bool anySolo = false;
-        for (int s = 0; s < 7; ++s) anySolo = anySolo || layout.solo[s];
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s) anySolo = anySolo || layout.solo[s];
+        for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
             const bool audible = ! layout.mute[s] && (! anySolo || layout.solo[s]);
@@ -1543,7 +2029,7 @@ struct Engine::Impl
             S.nhL.set (kSections[s].family == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
             S.nhR.set (kSections[s].family == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
             if (S.body.configure (s, pe[BODY], S.sordX, sr)) bodies.load (s, S.body);
-            if (s == BR)
+            if (kSections[s].family == BRASS)
             {
                 const float cuivre = S.techCur == tech::B_CUIVRE ? pe[kTamtIndex[s]] : 0.0f;
                 S.mute.configure (S.muteCur, pe[kTposIndex[s]], cuivre, sr);
@@ -1554,7 +2040,7 @@ struct Engine::Impl
     // ------------------------------------------------------------ render
     void renderBlock (float* const* outs, int pos, int n)
     {
-        for (int s = 0; s < 7; ++s) { std::memset (secL[s], 0, sizeof (float) * (size_t) n); std::memset (secR[s], 0, sizeof (float) * (size_t) n); }
+        for (int s = 0; s < kNumSections; ++s) { std::memset (secL[s], 0, sizeof (float) * (size_t) n); std::memset (secR[s], 0, sizeof (float) * (size_t) n); }
         for (int g = 0; g < kGroups; ++g)
         {
             const int K = groupK[g];
@@ -1582,8 +2068,8 @@ struct Engine::Impl
             }
             P.gainL = P.gainLT; P.gainR = P.gainRT;
         }
-        bool active[7], skip[7], anyLive = false;
-        for (int s = 0; s < 7; ++s)
+        bool active[kNumSections], skip[kNumSections], anyLive = false;
+        for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
             float* L = secL[s]; float* R = secR[s];
@@ -1609,11 +2095,11 @@ struct Engine::Impl
                     R[i] += S.nfR.bandNorm() * (nr0 + dnr * (float) (i + 1));
                 }
             S.nGainL = S.nGainLT; S.nGainR = S.nGainRT;
-            // brass: mutes (crossfaded when changed), then a little saturation that grows with dynamics and cuivre
-            if (s == BR)
+            // brass: mutes (crossfaded when changed), and a little saturation for cuivre and growl
+            if (kSections[s].family == BRASS)
             {
                 const int tIdx = S.techCur;
-                const float drv = 1.0f + (tIdx == tech::B_CUIVRE ? 3.0f * pe[kTamtIndex[s]] : 0.0f) + (tIdx == tech::B_GROWL ? 1.2f * pe[kTamtIndex[s]] : 0.0f) + 0.6f * dynLive;
+                const float drv = 1.0f + (tIdx == tech::B_CUIVRE ? 2.5f * pe[kTamtIndex[s]] : 0.0f) + (tIdx == tech::B_GROWL ? 0.8f * pe[kTamtIndex[s]] : 0.0f) + 0.15f * dynLive;
                 const float makeup = 1.0f / std::pow (drv, 0.75f);
                 const float x0 = S.muteX;
                 for (int i = 0; i < n; ++i)
@@ -1639,12 +2125,12 @@ struct Engine::Impl
             alignas (16) float x[BodySimd::kChains] {};
             for (int i = 0; i < n; ++i)
             {
-                for (int s = 0; s < 7; ++s) { x[2 * s] = secL[s][i]; x[2 * s + 1] = secR[s][i]; }
+                for (int s = 0; s < kNumSections; ++s) { x[2 * s] = secL[s][i]; x[2 * s + 1] = secR[s][i]; }
                 bodies.process (x);
-                for (int s = 0; s < 7; ++s) if (! skip[s]) { secL[s][i] = x[2 * s]; secR[s][i] = x[2 * s + 1]; }
+                for (int s = 0; s < kNumSections; ++s) if (! skip[s]) { secL[s][i] = x[2 * s]; secR[s][i] = x[2 * s + 1]; }
             }
         }
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             if (skip[s]) continue;
             auto& S = sec[s];
@@ -1663,56 +2149,51 @@ struct Engine::Impl
             const float rms = std::sqrt (e / (2.0f * n));
             S.quietSamples = (S.activeSlots == 0 && rms < 1.0e-6f) ? S.quietSamples + n : 0;
             S.energy += (std::min (1.0f, rms * 6.0f) - S.energy) * 0.05f;
-            bool anyV = false; for (auto& v : S.v) anyV = anyV || v.active;
+            bool anyV = false; for (auto& v : S.v) anyV = anyV || v.active();
             active[s] = anyV || rms > 1.0e-6f;
         }
 
-        // routing: which families have their own output, and whether those are dry
+        // routing: which sections have their own output, and whether those are dry
         const int mode = settings.outputs;
-        bool routed[kFamilies], dryStem[kFamilies];
+        bool routed[kNumSections], dryStem[kNumSections];
         routedMask = 0;
-        for (int f = 0; f < kFamilies; ++f)
+        for (int s = 0; s < kNumSections; ++s)
         {
-            routed[f] = mode > 0 && outs[2 + 2 * f] != nullptr && outs[3 + 2 * f] != nullptr;
-            dryStem[f] = routed[f] && mode == 2;
-            if (routed[f]) routedMask = (uint8_t) (routedMask | (1u << f));
+            routed[s] = mode > 0 && outs[2 + 2 * s] != nullptr && outs[3 + 2 * s] != nullptr;
+            dryStem[s] = routed[s] && mode == 2;
+            if (routed[s]) routedMask = (uint16_t) (routedMask | (1u << s));
         }
 
-        // stage: direct sound and reflections per family, bleed between sections
-        float* bl[7]; float* br[7];
-        for (int s = 0; s < 7; ++s) { bl[s] = secL[s]; br[s] = secR[s]; }
-        float* fl[kFamilies]; float* fr[kFamilies];
-        for (int f = 0; f < kFamilies; ++f) { fl[f] = famL[f]; fr[f] = famR[f]; }
+        // stage: direct sound and reflections per section, bleed between sections.
+        // Dry stems carry only their direct sound; their reflections go to the main output.
+        float* bl[kNumSections]; float* br[kNumSections];
+        for (int s = 0; s < kNumSections; ++s) { bl[s] = secL[s]; br[s] = secR[s]; }
         const float space = pe[SPACE];
         const float mix = clamp01 (pe[MIX] * (0.6f + space * 0.8f));
         const float erBase = 0.55f * (0.5f + 0.8f * space);
-        // dry stems: the family output carries only the direct sound; its reflections, bleed
-        // and hall all go to the main output, which becomes a wet return for everything
-        float erLevel[kFamilies]; bool bleedFrom[kFamilies];
-        for (int f = 0; f < kFamilies; ++f) { erLevel[f] = erBase; bleedFrom[f] = true; }
-        stage.process (bl, br, active, fl, fr, bleedL, bleedR, n, erLevel, bleedFrom, pe[BLEED], dryStem, erOutL, erOutR);
+        stage.process (bl, br, active, bleedL, bleedR, n, erBase, pe[BLEED], dryStem, erOutL, erOutR);
 
-        // width on every family bus
+        // width on every section bus
         const float w = pe[WIDTH];
         const float sideT = w <= 0.75f ? w / 0.75f : 1.0f + (w - 0.75f) * 2.0f;
         const float s0 = widthS; widthS += (sideT - widthS) * (1.0f - std::exp (-(float) n / (0.03f * sr)));
-        for (int f = 0; f < kFamilies; ++f)
+        for (int s = 0; s < kNumSections; ++s)
             for (int i = 0; i < n; ++i)
             {
                 const float side = s0 + (widthS - s0) * (float) (i + 1) * invN;
-                const float m = 0.5f * (famL[f][i] + famR[f][i]), d = 0.5f * (famL[f][i] - famR[f][i]) * side;
-                famL[f][i] = m + d; famR[f][i] = m - d;
+                const float m = 0.5f * (secL[s][i] + secR[s][i]), d = 0.5f * (secL[s][i] - secR[s][i]) * side;
+                secL[s][i] = m + d; secR[s][i] = m - d;
             }
 
-        // the main output gets the families that aren't routed, and the hall
+        // the main output gets the sections that aren't routed, the bleed, the reflections of dry stems, and the hall
         const float dryGain = 1.0f - 0.35f * mix;
         for (int i = 0; i < n; ++i)
         {
-            float ml = bleedL[i] + erOutL[i], mr = bleedR[i] + erOutR[i], vl = bleedL[i] + erOutL[i], vr = bleedR[i] + erOutR[i];
-            for (int f = 0; f < kFamilies; ++f)
+            float ml = bleedL[i] + erOutL[i], mr = bleedR[i] + erOutR[i], vl = ml, vr = mr;
+            for (int s = 0; s < kNumSections; ++s)
             {
-                if (! routed[f]) { ml += famL[f][i]; mr += famR[f][i]; }
-                vl += famL[f][i]; vr += famR[f][i];
+                if (! routed[s]) { ml += secL[s][i]; mr += secR[s][i]; }
+                vl += secL[s][i]; vr += secR[s][i];
             }
             mixL[i] = ml * dryGain; mixR[i] = mr * dryGain; verbL[i] = vl; verbR[i] = vr;
         }
@@ -1726,8 +2207,8 @@ struct Engine::Impl
         {
             float* OL = outs[2 * o]; float* OR = outs[2 * o + 1];
             if (OL == nullptr || OR == nullptr) continue;
-            const float* srcL = o == 0 ? mixL : famL[o - 1];
-            const float* srcR = o == 0 ? mixR : famR[o - 1];
+            const float* srcL = o == 0 ? mixL : secL[o - 1];
+            const float* srcR = o == 0 ? mixR : secR[o - 1];
             const bool on = o == 0 || routed[o - 1];
             const float stemGain = o == 0 ? 1.0f : (dryStem[o - 1] ? 1.0f : dryGain);
             float& lg = limGain[o];
@@ -1745,7 +2226,7 @@ struct Engine::Impl
                 }
                 if (! std::isfinite (l) || ! std::isfinite (r)) { l = r = 0.0f; panicFlag = true; }
                 OL[pos + i] = l; OR[pos + i] = r;
-                outPeak[0] = std::max (outPeak[0], std::fabs (l)); outPeak[1] = std::max (outPeak[1], std::fabs (r));
+                if (o == 0) { outPeak[0] = std::max (outPeak[0], std::fabs (l)); outPeak[1] = std::max (outPeak[1], std::fabs (r)); }
             }
         }
     }
@@ -1753,7 +2234,7 @@ struct Engine::Impl
     void panicNow()
     {
         resetVoices();
-        for (int s = 0; s < 7; ++s) sec[s].level = 0.0f;
+        for (int s = 0; s < kNumSections; ++s) sec[s].level = 0.0f;
     }
 
     // ------------------------------------------------------------ snapshot for the UI
@@ -1764,21 +2245,38 @@ struct Engine::Impl
         snapTimer = 0.0;
         Snapshot& o = snapWork;
         ++o.frame;
-        for (int s = 0; s < 7; ++s)
+        for (auto& cl : o.chairLine) cl = -1;
+        for (int s = 0; s < kNumSections; ++s)
         {
-            o.secLevel[s] = sec[s].energy;
-            int nv = 0;
-            for (auto& v : sec[s].v)
-                if (v.active && nv < 4) o.secPitch[s][nv++] = (float) v.sounding() + (v.bend + chBendS) + v.ji * 0.01f;
-            o.secVoices[s] = (uint8_t) nv;
-            o.figStep[s] = (int8_t) (sec[s].figOn ? sec[s].figStep : -1);
+            const auto& S = sec[s];
+            o.secLevel[s] = S.energy;
+            // lines from the top down: line 0 is the highest note
+            int ord[kVoiceRec], nv = 0;
+            for (int i = 0; i < kVoiceRec; ++i) if (S.v[i].active()) ord[nv++] = i;
+            smallSort (ord, nv, [&] (int a, int b) { return S.v[a].sounding() > S.v[b].sounding(); });
+            int rank[kVoiceRec]; for (int& r : rank) r = -1;
+            for (int i = 0; i < nv && i < 4; ++i)
+            {
+                const auto& v = S.v[ord[i]];
+                o.secPitch[s][i] = (float) v.sounding() + (v.bend + chBendS) + v.ji * 0.01f;
+                rank[ord[i]] = i;
+            }
+            o.secVoices[s] = (uint8_t) std::min (nv, 4);
+            o.figStep[s] = (int8_t) (S.figOn && S.figGate >= 0.5f ? S.figStep : -1);
+            for (int j = 0; j < 10; ++j)
+            {
+                const int sl = S.chairSlot[j], c = kPlayerBase[s] + j;
+                if (sl < 0 || c >= 64) continue;
+                const Slot& P = slots[sl];
+                if (P.active && ! P.released && S.v[P.voice].active() && S.v[P.voice].id == P.voiceId) o.chairLine[c] = (int8_t) rank[P.voice];
+            }
         }
         for (float& c : o.chair) c *= 0.85f;
         for (auto& P : slots)
             if (P.active && P.started)
             {
                 const int c = kPlayerBase[P.sec] + P.chair;
-                if (c >= 0 && c < 48) o.chair[c] = std::max (o.chair[c], clamp01 (P.loud));
+                if (c >= 0 && c < 64) o.chair[c] = std::max (o.chair[c], clamp01 (P.loud));
             }
         o.outPeak[0] = outPeak[0]; o.outPeak[1] = outPeak[1]; outPeak[0] = outPeak[1] = 0.0f;
         o.dynLive = dynLive;
@@ -1788,7 +2286,9 @@ struct Engine::Impl
         o.mpeActive = mpeOn() ? 1 : 0;
         o.playersSounding = (uint8_t) std::min (255, playersSounding);
         o.keyswitch = (int8_t) lastKeyswitch;
-        o.routedFamilies = routedMask;
+        o.routedSections = routedMask;
+        const auto key = keyNow();
+        o.keyTonic = (int8_t) key.tonic; o.keyScale = (int8_t) key.scale;
         o.cpu = cpuAvg;
         snap.write (o);
     }
@@ -1802,6 +2302,8 @@ struct Engine::Impl
         Settings ns; if (settingsIn.read (ns)) { const int oldBend = settings.mpeBend; settings = ns; if (ns.mpeBend != oldBend) mpeBendLive = ns.mpeBend; }
         StageLayout nl; if (stageIn.read (nl)) layout = nl;
         Routes nr; if (routesIn.read (nr)) { routes = nr; rt.build (routes); }
+        FigurePatterns nf; if (figsIn.read (nf)) figs = nf;
+        MorphTarget nm; if (morphIn.read (nm)) morphT = nm;
         if (panicFlag.exchange (false)) panicNow();
         MidiEvent ue; while (uiQueue.pop (ue)) handleMidi (ue);
 
@@ -1810,7 +2312,7 @@ struct Engine::Impl
         geo.distance = conv::distanceM (pe[DISTANCE]);
         geo.layout = layout;
         stage.setGeometry (geo);
-        reverb.setParams (geo.room, conv::decayS (pe[DECAY]), conv::predelayMs (pe[PREDELAY]));
+        reverb.setParams (geo.room, conv::decayS (pe[DECAY]), conv::predelayMs (pe[PREDELAY]), offline ? 2 : settings.quality);
 
         int e = 0, pos = 0;
         while (pos < numSamples)
@@ -1845,12 +2347,14 @@ Engine::Engine() : impl (std::make_unique<Impl>()) {}
 Engine::~Engine() = default;
 void Engine::prepare (double sr, int maxBlock) { impl->prepare (sr, maxBlock); }
 void Engine::reset() { impl->resetVoices(); }
-void Engine::setParam (int i, float v) { if (i >= 0 && i < NUM_PARAMS && std::isfinite (v)) impl->p[i] = v; }
+void Engine::setParam (int i, float v) { if (i >= 0 && i < NUM_PARAMS && std::isfinite (v)) impl->pHost[i] = v; }
 void Engine::setTransport (double bpm, double ppq, bool playing) { impl->bpm = bpm > 0.0 ? bpm : 120.0; impl->ppq = ppq; impl->playing = playing; }
+void Engine::setOffline (bool offline) { impl->setOffline (offline); }
 void Engine::process (float* const* outs, int n, const MidiEvent* ev, int nev) { impl->process (outs, n, ev, nev); }
 void Engine::process (float* l, float* r, int n, const MidiEvent* ev, int nev)
 {
-    float* outs[2 * kMaxOutputPairs] = { l, r, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
+    float* outs[2 * kMaxOutputPairs] {};
+    outs[0] = l; outs[1] = r;
     impl->process (outs, n, ev, nev);
 }
 int Engine::takeParamRequests (ParamRequest* out, int max)
@@ -1863,6 +2367,8 @@ int Engine::takeParamRequests (ParamRequest* out, int max)
 void Engine::pushStage (const StageLayout& s) { impl->stageIn.write (s); }
 void Engine::pushSettings (const Settings& s) { impl->uiChannel = s.midiChannel; impl->settingsIn.write (s); }
 void Engine::pushRoutes (const Routes& r) { impl->routesIn.write (r); }
+void Engine::pushFigures (const FigurePatterns& f) { impl->figsIn.write (f); }
+void Engine::pushMorph (const MorphTarget& m) { impl->morphIn.write (m); }
 void Engine::uiNote (int note, int vel)
 {
     MidiEvent e; e.status = (uint8_t) (vel > 0 ? 0x90 : 0x80); e.d1 = (uint8_t) std::clamp (note, 0, 127); e.d2 = (uint8_t) std::clamp (vel, 0, 127);

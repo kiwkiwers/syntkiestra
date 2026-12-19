@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "engine/Arranger.h"
 
 namespace
 {
@@ -15,13 +16,20 @@ sk::StageLayout toStage (const juce::var& v)
 {
     sk::StageLayout s;
     if (! v.isObject()) return s;
+    // 1.1 sessions have seven sections: the old brass entry goes to all three brass sections
     auto arr = [&] (const char* key, auto fn)
     {
         if (auto* a = v[key].getArray())
-            for (int i = 0; i < juce::jmin (7, a->size()); ++i) fn (i, (*a)[i]);
+        {
+            for (int i = 0; i < juce::jmin (sk::kNumSections, a->size()); ++i) fn (i, (*a)[i]);
+            if (a->size() == 7) { fn (sk::TP, (*a)[6]); fn (sk::LB, (*a)[6]); }
+        }
     };
+    const sk::StageLayout def;
+    const bool old = v["pan"].isArray() && v["pan"].getArray()->size() == 7;
     arr ("pan", [&] (int i, const juce::var& x) { s.pan[i] = juce::jlimit (-1.0f, 1.0f, num (x, s.pan[i])); });
     arr ("depth", [&] (int i, const juce::var& x) { s.depth[i] = juce::jlimit (0.0f, 1.0f, num (x, s.depth[i])); });
+    if (old) for (int i : { (int) sk::TP, (int) sk::LB }) { s.pan[i] = def.pan[i]; s.depth[i] = def.depth[i]; }   // seats for the new sections
     arr ("mute", [&] (int i, const juce::var& x) { s.mute[i] = (bool) x ? 1 : 0; });
     arr ("solo", [&] (int i, const juce::var& x) { s.solo[i] = (bool) x ? 1 : 0; });
     s.listenerX = juce::jlimit (-1.0f, 1.0f, num (v["lx"], 0.0f));
@@ -40,10 +48,10 @@ sk::Settings toSettings (const juce::var& v)
     s.velCurve = i ("velc", 1, 0, 2);
     s.mpe = i ("mpe", 0, 0, 2);
     s.mpeBend = i ("mpebend", 48, 1, 96);
-    s.slideTarget = i ("slide", 0, 0, 3);
+    s.slideTarget = i ("slide", 0, 0, 4);
     s.pressTarget = i ("press", 0, 0, 3);
     s.quality = i ("quality", 1, 0, 2);
-    s.playerLimit = i ("limit", 48, 16, 64);
+    s.playerLimit = i ("limit", 64, 16, 64);
     s.a4 = juce::jlimit (415.0f, 466.0f, num (v["tune"], 440.0f));
     s.safeLimiter = v.hasProperty ("safe") ? (bool) v["safe"] : true;
     s.keyswitchStart = v.hasProperty ("ks") ? juce::jlimit (-1, 127 - sk::tech::kKeyswitches, (int) num (v["ks"], 12.0f)) : 12;
@@ -67,16 +75,77 @@ sk::Routes toRoutes (const juce::var& v)
         }
     return r;
 }
+// drawn figures: {"steps": [16-bit masks per section], "accents": [...]}
+sk::FigurePatterns toFigures (const juce::var& v)
+{
+    sk::FigurePatterns f {};
+    for (int s = 0; s < sk::kNumSections; ++s) { f.steps[s] = 0b0101010101010101; f.accents[s] = 0b0000000100000001; }
+    auto read = [&] (const char* key, uint16_t* dst)
+    {
+        if (auto* a = v[key].getArray())
+            for (int s = 0; s < juce::jmin (sk::kNumSections, a->size()); ++s) dst[s] = (uint16_t) ((int) num ((*a)[s], (float) dst[s]) & 0xffff);
+    };
+    if (v.isObject()) { read ("steps", f.steps); read ("accents", f.accents); }
+    return f;
+}
+
+// the other preset of the A/B morph: {"<param id>": value, ...}
+sk::MorphTarget toMorph (const juce::var& v)
+{
+    sk::MorphTarget m {};
+    const auto& defs = sk::paramDefs();
+    for (int i = 0; i < sk::NUM_PARAMS; ++i) m.v[i] = defs[(size_t) i].def;
+    if (auto* o = v.getDynamicObject())
+        for (const auto& p : o->getProperties())
+        {
+            const int idx = sk::paramIndex (p.name.toString().toStdString());
+            if (idx < 0) continue;
+            const auto& d = defs[(size_t) idx];
+            const float hi = d.isChoice ? (float) d.choices.size() - 1.0f : 1.0f;
+            m.v[idx] = juce::jlimit (0.0f, hi, num (p.value, d.def));
+            m.valid = true;
+        }
+    return m;
+}
+
+// 1.1 had one brass section: its settings go to horns, trumpets and low brass alike
+void migrateBrass (juce::ValueTree& tree)
+{
+    auto find = [&] (const juce::String& id)
+    {
+        for (int c = 0; c < tree.getNumChildren(); ++c)
+            if (tree.getChild (c).getProperty ("id").toString() == id) return tree.getChild (c);
+        return juce::ValueTree();
+    };
+    for (auto prefix : { "t_", "ta_", "tp_", "tr_", "tm_", "fig_", "fdiv_", "flen_", "fshift_", "lv_" })
+    {
+        const auto src = find (juce::String (prefix) + "br");
+        if (! src.isValid()) continue;
+        for (auto dst : { "tp", "lb" })
+            if (! find (juce::String (prefix) + dst).isValid())
+            {
+                auto copy = src.createCopy();
+                copy.setProperty ("id", juce::String (prefix) + dst, nullptr);
+                tree.appendChild (copy, nullptr);
+            }
+    }
+}
 } // namespace
 
 SyntkiestraProcessor::SyntkiestraProcessor()
     : AudioProcessor (BusesProperties()
                           .withOutput ("output", juce::AudioChannelSet::stereo(), true)
-                          // family outputs are active from the start: some hosts only offer buses that are.
+                          // section outputs are active from the start: some hosts only offer buses that are.
                           // They stay silent until outputs are switched on in settings.
-                          .withOutput ("strings", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("winds", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("brass", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("violins i", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("violins ii", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("violas", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("celli", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("basses", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("woodwinds", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("horns", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("trumpets", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("low brass", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, &undoManager, "syntkiestra", createLayout()),
       extra (new juce::DynamicObject())
 {
@@ -116,6 +185,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SyntkiestraProcessor::create
 
 void SyntkiestraProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    engine.setOffline (isNonRealtime());
     engine.prepare (sampleRate, samplesPerBlock);
     monoScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
     pushExtraToEngine();
@@ -140,6 +210,7 @@ void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
+    engine.setOffline (isNonRealtime());   // exports and freezes: best quality, and the same every time
     for (size_t i = 0; i < raw.size(); ++i) engine.setParam ((int) i, raw[i]->load (std::memory_order_relaxed));
 
     if (auto* ph = getPlayHead())
@@ -179,7 +250,7 @@ void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     midi.clear();
 
-    // outputs: main, then strings, winds and brass when the host has those buses switched on
+    // outputs: main, then one per section when the host has those buses switched on
     for (int c = 0; c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, n);
     float* outs[2 * sk::kMaxOutputPairs] {};
     auto main = getBusBuffer (buffer, false, 0);
@@ -229,6 +300,8 @@ void SyntkiestraProcessor::setExtra (const juce::String& key, const juce::var& v
     if (key == "stage") engine.pushStage (toStage (value));
     else if (key == "settings") engine.pushSettings (toSettings (value));
     else if (key == "routes") engine.pushRoutes (toRoutes (value));
+    else if (key == "figures") engine.pushFigures (toFigures (value));
+    else if (key == "morphB") engine.pushMorph (toMorph (value));
     else if (key == "midimap")
     {
         clearMidiMap();
@@ -258,7 +331,7 @@ void SyntkiestraProcessor::clearMidiMap() { for (auto& m : ccMap) m.store (-1); 
 
 void SyntkiestraProcessor::pushExtraToEngine()
 {
-    for (auto key : { "stage", "settings", "routes", "midimap" })
+    for (auto key : { "stage", "settings", "routes", "midimap", "figures", "morphB" })
         setExtra (key, getExtra (key));
 }
 
@@ -279,8 +352,16 @@ void SyntkiestraProcessor::setStateInformation (const void* data, int sizeInByte
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
     auto tree = juce::ValueTree::fromXml (*xml);
     const auto extraText = tree.getProperty ("extra").toString();
+    const auto version = tree.getProperty ("version").toString();
     tree.removeProperty ("extra", nullptr);
     tree.removeProperty ("version", nullptr);
+    const auto older = [] (const juce::String& v, int major, int minor)
+    {
+        const auto parts = juce::StringArray::fromTokens (v, ".", "");
+        const int a = parts[0].getIntValue(), b = parts[1].getIntValue();
+        return a < major || (a == major && b < minor);
+    };
+    if (version.isEmpty() || older (version, 1, 2)) migrateBrass (tree);
     apvts.replaceState (tree);
     auto parsed = juce::JSON::parse (extraText);
     {

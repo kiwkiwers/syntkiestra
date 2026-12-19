@@ -103,6 +103,7 @@ struct ModEnv
     int stage = IDLE; float level = 0.0f;
     void trigger() { stage = ATTACK; }
     void release() { if (stage != IDLE) stage = RELEASE; }
+    void resume() { if (stage == RELEASE) stage = DECAY; }   // a legato note caught during its release
     void reset() { stage = IDLE; level = 0.0f; }
     // a, d, r in ms; s 0..1; dt in ms
     float tick (float a, float d, float s, float r, float dt)

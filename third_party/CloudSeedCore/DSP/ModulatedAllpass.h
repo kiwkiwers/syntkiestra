@@ -54,6 +54,7 @@ inline double ModSin(double phase)
 		uint64_t samplesProcessed;
 
 		float modPhase;
+		float initPhase;   // syntkiestra patch 8: ClearBuffers restarts the modulation, so a cleared reverb always sounds the same
 		int delayA;
 		int delayB;
 		float gainA;
@@ -74,7 +75,7 @@ inline double ModSin(double phase)
 			index = DelayBufferSize - 1;
 			samplesProcessed = 0;
 
-			modPhase = 0.01 + 0.98 * Cloudseed::DeterministicUnitRandom();
+			modPhase = initPhase = 0.01 + 0.98 * Cloudseed::DeterministicUnitRandom();
 			delayA = 0;
 			delayB = 0;
 			gainA = 0;
@@ -93,6 +94,8 @@ inline double ModSin(double phase)
 		void ClearBuffers()
 		{
 			Utils::ZeroBuffer(delayBuffer.data(), DelayBufferSize);
+			modPhase = initPhase; samplesProcessed = 0;
+			Update();
 		}
 
 		// Not real-time safe: call from prepare

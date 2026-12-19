@@ -21,10 +21,10 @@ constexpr RoomGeo kRooms[3] = {
 
 struct StageLayout
 {
-    float pan[7] { -0.92f, -0.37f, 0.34f, 0.92f, 0.95f, -0.03f, 0.017f };
-    float depth[7] { 0.37f, 0.37f, 0.37f, 0.37f, 0.74f, 0.68f, 0.885f };
-    uint8_t mute[7] {};
-    uint8_t solo[7] {};
+    float pan[kNumSections] { -0.92f, -0.37f, 0.34f, 0.92f, 0.95f, -0.03f, -0.5f, 0.12f, 0.62f };
+    float depth[kNumSections] { 0.37f, 0.37f, 0.37f, 0.37f, 0.74f, 0.68f, 0.86f, 0.93f, 0.9f };
+    uint8_t mute[kNumSections] {};
+    uint8_t solo[kNumSections] {};
     float listenerX = 0.0f, listenerY = 1.0f;   // direction from the podium, normalised
 };
 
@@ -41,7 +41,7 @@ public:
     void prepare (float sampleRate)
     {
         sr = sampleRate;
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             er[s].prepare (kErLen);
             dirL[s].prepare (kDirLen);
@@ -54,13 +54,15 @@ public:
     }
     void reset()
     {
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             er[s].clear(); dirL[s].clear(); dirR[s].clear();
             airL[s].reset(); airR[s].reset();
         }
-        bleedBufL.clear(); bleedBufR.clear();
-        for (int f = 0; f < 3; ++f) { erAirL[f].reset(); erAirR[f].reset(); }
+        bleedBufL.clear(); bleedBufR.clear(); bleedLp[0].reset(); bleedLp[1].reset();
+        for (int s = 0; s < kNumSections; ++s) { erAirL[s].reset(); erAirR[s].reset(); quietCount[s] = 0; dDel[s] = dDelT[s]; dGain[s] = dGainT[s]; }
+        if (havePending) { compute (pendingGeo, sets[cur]); applyDirect (pendingGeo, true); currentGeo = pendingGeo; havePending = false; }
+        fadePos = kFade;
     }
 
     // Call once per block (cheap when nothing changed).
@@ -73,14 +75,14 @@ public:
     float directGain (int s) const { return dGainT[s]; }
     float azimuthPan (int s) const { return panT[s]; }
 
-    // sec*: per-section stereo buses (n samples). Writes the direct sound plus early reflections
-    // of each family (strings, winds, brass) into famL/famR[family], and the bleed between
-    // sections into bleedL/bleedR. erLevel[family] scales the reflections (0 = dry), bleedFrom
-    // says which families leak into the bleed bus.
+    // sec*: per-section stereo buses (n samples), processed in place: each becomes that section's
+    // direct sound plus its early reflections, as heard from where you sit. The bleed between
+    // sections goes to bleedL/bleedR. erLevel scales the reflections (0 = dry); a section with
+    // erApart set keeps only its direct sound and its reflections go to erOutL/erOutR instead
+    // (dry stems with the room on the main output).
     void process (float* const* secL, float* const* secR, const bool* secActive,
-                  float* const* famL, float* const* famR, float* bleedL, float* bleedR,
-                  int n, const float* erLevel, const bool* bleedFrom, float bleed,
-                  const bool* erApart = nullptr, float* erOutL = nullptr, float* erOutR = nullptr)
+                  float* bleedL, float* bleedR, int n, float erLevel, float bleed,
+                  const bool* erApart, float* erOutL, float* erOutR)
     {
         if (havePending && fadePos >= kFade)
         {
@@ -92,7 +94,7 @@ public:
         const TapSet& A = sets[cur];
         const TapSet& B = sets[1 - cur];
         const float airA = kRooms[currentGeo.room].airHz;
-        for (int f = 0; f < 3; ++f) { erAirL[f].setCutoff (airA, sr); erAirR[f].setCutoff (airA, sr); }
+        for (int s = 0; s < kNumSections; ++s) { erAirL[s].setCutoff (airA, sr); erAirR[s].setCutoff (airA, sr); }
         const float bleedGain = bleed * 0.22f;
         const int bd1 = (int) (0.0090f * sr), bd2 = (int) (0.0135f * sr);
 
@@ -101,11 +103,9 @@ public:
             const bool fading = fadePos < kFade;
             const float fade = fading ? (float) fadePos / (float) kFade : 1.0f;
             const float wA = fading ? std::sin (0.5f * kPi * fade) : 1.0f, wB = fading ? std::cos (0.5f * kPi * fade) : 0.0f;
-            float l[3] {}, r[3] {}, el[3] {}, erR[3] {};
-            float bl = 0;
-            for (int s = 0; s < 7; ++s)
+            float bl = 0, oL = 0.0f, oR = 0.0f;
+            for (int s = 0; s < kNumSections; ++s)
             {
-                const int f = kSections[s].family;
                 // smoothed direct delay, gain and air absorption per section
                 dDel[s] += (dDelT[s] - dDel[s]) * smoothK;
                 dGain[s] += (dGainT[s] - dGain[s]) * smoothK;
@@ -113,65 +113,67 @@ public:
                 dirL[s].push (xl); dirR[s].push (xr);
                 const float m = 0.5f * (xl + xr);
                 er[s].push (m);
-                if (! secActive[s] && quietCount[s] > kErLen) continue;
-                float yl = hermite (dirL[s], dDel[s]) * dGain[s];
-                float yr = hermite (dirR[s], dDel[s]) * dGain[s];
+                if (! secActive[s] && quietCount[s] > kErLen) { secL[s][i] = secR[s][i] = 0.0f; continue; }
+                const float dg = dGain[s] * kDirect[s];
+                float yl = hermite (dirL[s], dDel[s]) * dg;
+                float yr = hermite (dirR[s], dDel[s]) * dg;
                 yl = airL[s].process (yl); yr = airR[s].process (yr);
-                l[f] += yl; r[f] += yr;
-                if (bleedFrom[f]) bl += m * dGain[s];
-                if (erLevel[f] <= 0.0f) continue;
-                const auto& ta = A.t[s];
-                for (int k = 0; k < kTaps; ++k)
+                bl += m * dGain[s];
+                float el = 0.0f, erR = 0.0f;
+                if (erLevel > 0.0f)
                 {
-                    const float x = er[s].read (ta.d[k]);
-                    el[f] += x * ta.gl[k] * wA; erR[f] += x * ta.gr[k] * wA;
-                }
-                if (fading)
-                {
-                    const auto& tb = B.t[s];
+                    const auto& ta = A.t[s];
                     for (int k = 0; k < kTaps; ++k)
                     {
-                        const float x = er[s].read (tb.d[k]);
-                        el[f] += x * tb.gl[k] * wB; erR[f] += x * tb.gr[k] * wB;
+                        const float x = er[s].read (ta.d[k]);
+                        el += x * ta.gl[k] * wA; erR += x * ta.gr[k] * wA;
                     }
+                    if (fading)
+                    {
+                        const auto& tb = B.t[s];
+                        for (int k = 0; k < kTaps; ++k)
+                        {
+                            const float x = er[s].read (tb.d[k]);
+                            el += x * tb.gl[k] * wB; erR += x * tb.gr[k] * wB;
+                        }
+                    }
+                    const float eg = erLevel * kEr[s];
+                    el = erAirL[s].process (el) * eg; erR = erAirR[s].process (erR) * eg;
                 }
+                // reflections ride with the section, or go to the room bus (dry stems, wet return)
+                if (erApart != nullptr && erApart[s]) { secL[s][i] = yl; secR[s][i] = yr; oL += el; oR += erR; }
+                else { secL[s][i] = yl + el; secR[s][i] = yr + erR; }
             }
             bleedBufL.push (bl); bleedBufR.push (bl);
             bleedL[i] = bleedLp[0].process (bleedBufL.read (bd1)) * bleedGain;
             bleedR[i] = bleedLp[1].process (bleedBufR.read (bd2)) * bleedGain;
-            float oL = 0.0f, oR = 0.0f;
-            for (int f = 0; f < 3; ++f)
-            {
-                // reflections either ride with the family or go to a separate bus (dry stems, wet return)
-                const float eL = erLevel[f] > 0.0f ? erAirL[f].process (el[f]) * erLevel[f] : 0.0f;
-                const float eR = erLevel[f] > 0.0f ? erAirR[f].process (erR[f]) * erLevel[f] : 0.0f;
-                if (erApart != nullptr && erApart[f]) { famL[f][i] = l[f]; famR[f][i] = r[f]; oL += eL; oR += eR; }
-                else { famL[f][i] = l[f] + eL; famR[f][i] = r[f] + eR; }
-            }
-            if (erOutL != nullptr) { erOutL[i] = oL; erOutR[i] = oR; }
+            erOutL[i] = oL; erOutR[i] = oR;
             if (fadePos < kFade) ++fadePos;
         }
-        for (int s = 0; s < 7; ++s) quietCount[s] = secActive[s] ? 0 : quietCount[s] + n;
+        for (int s = 0; s < kNumSections; ++s) quietCount[s] = secActive[s] ? 0 : quietCount[s] + n;
     }
 
 private:
     struct SecTaps { int d[kTaps]; float gl[kTaps], gr[kTaps]; };
-    struct TapSet { SecTaps t[7]; };
+    struct TapSet { SecTaps t[kNumSections]; };
+    // horns face their bells away from the audience: less direct sound, more room. Trumpets point at you.
+    static constexpr float kDirect[kNumSections] = { 1, 1, 1, 1, 1, 1, 0.62f, 1.08f, 0.95f };
+    static constexpr float kEr[kNumSections]     = { 1, 1, 1, 1, 1, 1, 1.45f, 0.95f, 1.05f };
     TapSet sets[2];
     int cur = 0, fadePos = kFade;
     bool haveGeo = false, havePending = false;
     Geometry pendingGeo, currentGeo;
     float sr = 48000.0f;
-    DelayBuf er[7], dirL[7], dirR[7], bleedBufL, bleedBufR;
-    OnePoleLP airL[7], airR[7], erAirL[3], erAirR[3], bleedLp[2];
-    float dDel[7] {}, dDelT[7] {}, dGain[7] { 1, 1, 1, 1, 1, 1, 1 }, dGainT[7] { 1, 1, 1, 1, 1, 1, 1 }, panT[7] {};
-    int quietCount[7] {};
+    DelayBuf er[kNumSections], dirL[kNumSections], dirR[kNumSections], bleedBufL, bleedBufR;
+    OnePoleLP airL[kNumSections], airR[kNumSections], erAirL[kNumSections], erAirR[kNumSections], bleedLp[2];
+    float dDel[kNumSections] {}, dDelT[kNumSections] {}, dGain[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1 }, dGainT[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1 }, panT[kNumSections] {};
+    int quietCount[kNumSections] {};
     float smoothK = 0.001f;
 
     static bool sameGeo (const Geometry& a, const Geometry& b)
     {
         if (a.room != b.room || std::fabs (a.distance - b.distance) > 0.02f) return false;
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
             if (std::fabs (a.layout.pan[s] - b.layout.pan[s]) > 0.003f || std::fabs (a.layout.depth[s] - b.layout.depth[s]) > 0.003f) return false;
         return std::fabs (a.layout.listenerX - b.layout.listenerX) < 0.003f && std::fabs (a.layout.listenerY - b.layout.listenerY) < 0.003f;
     }
@@ -188,7 +190,7 @@ private:
     static void positions (const Geometry& g, V3* src, V3& lis)
     {
         const RoomGeo& R = kRooms[g.room];
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             const float p = clampf (g.layout.pan[s], -1.0f, 1.0f), d = clampf (g.layout.depth[s], 0.05f, 1.0f);
             const float h = kSections[s].family == BRASS ? 2.0f : (kSections[s].family == WINDS ? 1.6f : 1.2f);
@@ -211,9 +213,9 @@ private:
 
     void applyDirect (const Geometry& g, bool snap)
     {
-        V3 src[7], lis; positions (g, src, lis);
-        float rmin = 1e9f, rr[7];
-        for (int s = 0; s < 7; ++s)
+        V3 src[kNumSections], lis; positions (g, src, lis);
+        float rmin = 1e9f, rr[kNumSections];
+        for (int s = 0; s < kNumSections; ++s)
         {
             const V3 v { src[s].x - lis.x, src[s].y - lis.y, src[s].z - lis.z };
             rr[s] = std::sqrt (v.x * v.x + v.y * v.y + v.z * v.z);
@@ -221,7 +223,7 @@ private:
             float gl, gr; cardioids (v, rr[s], gl, gr);
             panT[s] = clampf ((gr - gl) / std::max (gr + gl, 1e-3f) * 1.25f, -1.0f, 1.0f);
         }
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             dDelT[s] = (rr[s] - rmin) / 343.0f * sr;
             dGainT[s] = std::pow (rmin / rr[s], 0.85f);
@@ -238,15 +240,15 @@ private:
     {
         const RoomGeo& R = kRooms[g.room];
         const float beta = std::sqrt (1.0f - R.absorb);
-        V3 src[7], lis; positions (g, src, lis);
-        float rmin = 1e9f, rdir[7];
-        for (int s = 0; s < 7; ++s)
+        V3 src[kNumSections], lis; positions (g, src, lis);
+        float rmin = 1e9f, rdir[kNumSections];
+        for (int s = 0; s < kNumSections; ++s)
         {
             const float dx = src[s].x - lis.x, dy = src[s].y - lis.y, dz = src[s].z - lis.z;
             rdir[s] = std::sqrt (dx * dx + dy * dy + dz * dz); rmin = std::min (rmin, rdir[s]);
         }
         auto img = [] (float p, int n, float len) { return n == 0 ? p : (n < 0 ? -p : 2.0f * len - p); };
-        for (int s = 0; s < 7; ++s)
+        for (int s = 0; s < kNumSections; ++s)
         {
             int k = 0;
             const float dg = std::pow (rmin / rdir[s], 0.85f);

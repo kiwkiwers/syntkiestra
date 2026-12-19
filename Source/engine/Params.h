@@ -1,37 +1,60 @@
 // syntkiestra: parameter table shared by the engine, the plugin wrapper and the web UI.
 // Every id here matches the id used by ui/index.html. Values are stored normalised (0..1)
 // for continuous parameters and as an index for choice parameters.
+//
+// Hosts find parameters by id (VST3 ids are hashes of these strings), so the order below only
+// decides how they are listed in the host. It's grouped the way the pages are, section by section.
 #pragma once
 #include <string>
 #include <vector>
 
 namespace sk
 {
+constexpr int kNumSections = 9;
+
 enum P : int
 {
+    // macros
+    SIZE, DYN, MOTION, SPACE, VOLUME, MORPH,
     // arrange
-    MODE, STYLE, VOICING, DOUBLE, LEGATO, GLIDE, LIFT,
+    MODE, STYLE, VOICING, DOUBLE, LIFT, OCTAVE,
+    // legato
+    LEGATO, GLIDE, DRAMA, LGAP,
+    // harmony: harmonize and counter-lines
+    HARM, KEY, SCALE, CTR, CTRRATE, CTRMOVE,
     // gesture
     SHAPE, SPREAD, SYNC, DEPTH, PEDAL, SUSPEND, HUMAN,
     // life
     BREATH, DRIFT, VIB, VIBDELAY, BOWING, TUNING, WEIGHT,
     // tone
-    COLOR, BODY, AIR, BITE, ENS, OCTAVE,
+    COLOR, BODY, AIR, BITE, ENS,
     // shape
-    ATTACK, SWELL, SWELLTIME, RELEASE, RANGE, VEL,
+    ATTACK, SWELL, SWELLTIME, RELEASE, RANGE, VEL, SHORTS, SCOOP,
+    // technique, section by section: technique, amount, bow position or embouchure, rate, mute
+    TECH0, TAMT0, TPOS0, TRATE0, MUTE0,
+    TECH1, TAMT1, TPOS1, TRATE1, MUTE1,
+    TECH2, TAMT2, TPOS2, TRATE2, MUTE2,
+    TECH3, TAMT3, TPOS3, TRATE3, MUTE3,
+    TECH4, TAMT4, TPOS4, TRATE4, MUTE4,
+    TECH5, TAMT5, TPOS5, TRATE5,
+    TECH6, TAMT6, TPOS6, TRATE6, MUTE6,
+    TECH7, TAMT7, TPOS7, TRATE7, MUTE7,
+    TECH8, TAMT8, TPOS8, TRATE8, MUTE8,
+    // figures, section by section: pattern, step length, stroke length, shift
+    FIG0, FDIV0, FLEN0, FSHIFT0,
+    FIG1, FDIV1, FLEN1, FSHIFT1,
+    FIG2, FDIV2, FLEN2, FSHIFT2,
+    FIG3, FDIV3, FLEN3, FSHIFT3,
+    FIG4, FDIV4, FLEN4, FSHIFT4,
+    FIG5, FDIV5, FLEN5, FSHIFT5,
+    FIG6, FDIV6, FLEN6, FSHIFT6,
+    FIG7, FDIV7, FLEN7, FSHIFT7,
+    FIG8, FDIV8, FLEN8, FSHIFT8,
+    FSWING, FACCENT, FDYN,
     // hall
     ROOM, DECAY, PREDELAY, DISTANCE, WIDTH, BLEED, MIX,
     // mix: section levels
-    LV0, LV1, LV2, LV3, LV4, LV5, LV6,
-    // macros and output
-    SIZE, DYN, MOTION, SPACE, VOLUME,
-    // technique: per section technique, amount, position, rate
-    TECH0, TECH1, TECH2, TECH3, TECH4, TECH5, TECH6,
-    TAMT0, TAMT1, TAMT2, TAMT3, TAMT4, TAMT5, TAMT6,
-    TPOS0, TPOS1, TPOS2, TPOS3, TPOS4, TPOS5, TPOS6,
-    TRATE0, TRATE1, TRATE2, TRATE3, TRATE4, TRATE5, TRATE6,
-    // mutes (strings and brass; woodwinds have none)
-    MUTE0, MUTE1, MUTE2, MUTE3, MUTE4, MUTE6,
+    LV0, LV1, LV2, LV3, LV4, LV5, LV6, LV7, LV8,
     // modulators
     LFO0_SHAPE, LFO0_RATE, LFO0_SYNC, LFO0_SPREAD, LFO0_FADE, LFO0_RETRIG,
     LFO1_SHAPE, LFO1_RATE, LFO1_SYNC, LFO1_SPREAD, LFO1_FADE, LFO1_RETRIG,
@@ -42,13 +65,6 @@ enum P : int
     STEP_RATE, STEP_GLIDE,
     STEP0, STEP1, STEP2, STEP3, STEP4, STEP5, STEP6, STEP7,
     STEP8, STEP9, STEP10, STEP11, STEP12, STEP13, STEP14, STEP15,
-    // added in 1.1 (appended, so sessions saved with 1.0 keep their values)
-    SHORTS, SCOOP,
-    FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6,           // ostinato pattern per section
-    FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6,    // step length
-    FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6,    // stroke length
-    FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6,
-    FSWING, FACCENT,
     NUM_PARAMS
 };
 
@@ -68,7 +84,8 @@ std::string formatParam (int index, float value);    // human readable, used for
 // Unit conversions, identical to the UI's display formulas.
 namespace conv
 {
-    float glideMs (float v);
+    float glideMs (float v);         // legato transition time (for a fifth)
+    float gapMs (float v);           // longest silence that still counts as legato
     float liftDb (float v);
     float spreadMs (float v);
     float vibDelayMs (float v);
@@ -87,17 +104,19 @@ namespace conv
     float trateHz (float v);
 }
 
-constexpr int kNumSections = 7;
-constexpr int kTechIndex[kNumSections]  = { TECH0, TECH1, TECH2, TECH3, TECH4, TECH5, TECH6 };
-constexpr int kTamtIndex[kNumSections]  = { TAMT0, TAMT1, TAMT2, TAMT3, TAMT4, TAMT5, TAMT6 };
-constexpr int kTposIndex[kNumSections]  = { TPOS0, TPOS1, TPOS2, TPOS3, TPOS4, TPOS5, TPOS6 };
-constexpr int kTrateIndex[kNumSections] = { TRATE0, TRATE1, TRATE2, TRATE3, TRATE4, TRATE5, TRATE6 };
-constexpr int kMuteIndex[kNumSections]  = { MUTE0, MUTE1, MUTE2, MUTE3, MUTE4, -1, MUTE6 };
-constexpr int kLevelIndex[kNumSections] = { LV0, LV1, LV2, LV3, LV4, LV5, LV6 };
-constexpr int kFigIndex[kNumSections]   = { FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6 };
-constexpr int kFdivIndex[kNumSections]  = { FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6 };
-constexpr int kFlenIndex[kNumSections]  = { FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6 };
-constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6 };
+constexpr int kTechIndex[kNumSections]  = { TECH0, TECH1, TECH2, TECH3, TECH4, TECH5, TECH6, TECH7, TECH8 };
+constexpr int kTamtIndex[kNumSections]  = { TAMT0, TAMT1, TAMT2, TAMT3, TAMT4, TAMT5, TAMT6, TAMT7, TAMT8 };
+constexpr int kTposIndex[kNumSections]  = { TPOS0, TPOS1, TPOS2, TPOS3, TPOS4, TPOS5, TPOS6, TPOS7, TPOS8 };
+constexpr int kTrateIndex[kNumSections] = { TRATE0, TRATE1, TRATE2, TRATE3, TRATE4, TRATE5, TRATE6, TRATE7, TRATE8 };
+constexpr int kMuteIndex[kNumSections]  = { MUTE0, MUTE1, MUTE2, MUTE3, MUTE4, -1, MUTE6, MUTE7, MUTE8 };
+constexpr int kLevelIndex[kNumSections] = { LV0, LV1, LV2, LV3, LV4, LV5, LV6, LV7, LV8 };
+constexpr int kFigIndex[kNumSections]   = { FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6, FIG7, FIG8 };
+constexpr int kFdivIndex[kNumSections]  = { FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6, FDIV7, FDIV8 };
+constexpr int kFlenIndex[kNumSections]  = { FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6, FLEN7, FLEN8 };
+constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6, FSHIFT7, FSHIFT8 };
+
+template <size_t N>
+constexpr bool inList (int i, const int (&list)[N]) { for (size_t k = 0; k < N; ++k) if (list[k] == i) return true; return false; }
 
 // Technique choice indices per family
 namespace tech
@@ -122,11 +141,31 @@ namespace tech
     };
 }
 
-// Ostinato figures: 16-step patterns (bit i = step i)
+// Ostinato figures: 16-step patterns (bit i = step i). CUSTOM uses the pattern drawn for the section.
 namespace figure
 {
-    enum { OFF, PULSE, OFFBEAT, GALLOP, SYNCOPATED, ARP_UP, ARP_UPDOWN };
-    constexpr unsigned kPattern[7] = { 0x0000u, 0xFFFFu, 0xAAAAu, 0xDDDDu, 0x4949u, 0xFFFFu, 0xFFFFu };
+    enum { OFF, PULSE, OFFBEAT, GALLOP, SYNCOPATED, ARP_UP, ARP_UPDOWN, CUSTOM };
+    constexpr int kCount = 8;
+    constexpr unsigned kPattern[kCount] = { 0x0000u, 0xFFFFu, 0xAAAAu, 0xDDDDu, 0x4949u, 0xFFFFu, 0xFFFFu, 0x0000u };
     constexpr double kStepBeats[5] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0 };   // 1/4, 1/8, 1/8T, 1/16, 1/16T
+}
+
+// Harmony: scales as semitone sets from the tonic
+namespace harmony
+{
+    enum Harm { H_OFF, H_THIRDS, H_TRIADS, H_FULL };
+    enum Scale { MAJOR, MINOR, DORIAN, MIXOLYDIAN, HARMONIC_MINOR, LYDIAN };
+    constexpr int kScales = 6;
+    constexpr int kScale[kScales][7] = {
+        { 0, 2, 4, 5, 7, 9, 11 },   // major
+        { 0, 2, 3, 5, 7, 8, 10 },   // natural minor
+        { 0, 2, 3, 5, 7, 9, 10 },   // dorian
+        { 0, 2, 4, 5, 7, 9, 10 },   // mixolydian
+        { 0, 2, 3, 5, 7, 8, 11 },   // harmonic minor
+        { 0, 2, 4, 6, 7, 9, 11 },   // lydian
+    };
+    // counter-line section choices (index into the parameter's list) -> section index
+    constexpr int kCounterSections = 7;
+    constexpr int kCounterSection[kCounterSections] = { -1, 1, 2, 3, 5, 6, 8 };   // off, violins ii, violas, celli, woodwinds, horns, low brass
 }
 } // namespace sk

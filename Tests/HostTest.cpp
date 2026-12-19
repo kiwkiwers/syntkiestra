@@ -58,10 +58,10 @@ int main (int argc, char** argv)
         std::printf (" %s(%d%s)", plugin->getBus (false, b)->getName().toRawUTF8(), plugin->getBus (false, b)->getNumberOfChannels(),
                      plugin->getBus (false, b)->isEnabled() ? "" : ", off");
     std::printf ("\nparameters: %d, latency: %d, tail: %.1f s\n", plugin->getParameters().size(), plugin->getLatencySamples(), plugin->getTailLengthSeconds());
-    check (plugin->getBusCount (false) == 4, "four output buses: main, strings, winds, brass");
+    check (plugin->getBusCount (false) == 10, "ten output buses: main and one per section");
     plugin->enableAllBuses();
     const int outCh = plugin->getTotalNumOutputChannels();
-    check (outCh == 8, "all buses on gives eight channels");
+    check (outCh == 20, "all buses on gives twenty channels");
     plugin->prepareToPlay (48000.0, 512);
 
     auto findParam = [&] (const juce::String& name) -> juce::AudioProcessorParameter*
@@ -83,7 +83,7 @@ int main (int argc, char** argv)
     auto play = [&] (double seconds, std::function<void (int, juce::MidiBuffer&)> midiAt, double* rmsOut)
     {
         int bad = 0;
-        for (int c = 0; c < 4; ++c) rmsOut[c] = 0.0;
+        for (int c = 0; c < 10; ++c) rmsOut[c] = 0.0;
         const int blocks = (int) (48000.0 * seconds / 512);
         for (int b = 0; b < blocks; ++b)
         {
@@ -99,7 +99,7 @@ int main (int argc, char** argv)
                     rmsOut[c / 2] += x * x;
                 }
         }
-        for (int c = 0; c < 4; ++c) rmsOut[c] /= blocks * 512.0 * 2.0;
+        for (int c = 0; c < 10; ++c) rmsOut[c] /= blocks * 512.0 * 2.0;
         return bad;
     };
     auto chord = [] (int b, juce::MidiBuffer& m)
@@ -110,12 +110,19 @@ int main (int argc, char** argv)
     };
 
     std::printf ("main output only:\n");
-    double rms[4];
+    double rms[10];
+    auto printRms = [&]
+    {
+        std::printf ("  rms main %.1f | sections", db (rms[0]));
+        for (int c = 1; c < 10; ++c) std::printf (" %.0f", db (rms[c]));
+        std::printf (" dBFS\n");
+    };
     int bad = play (5.0, chord, rms);
-    std::printf ("  rms main %.1f, strings %.1f, winds %.1f, brass %.1f dBFS\n", db (rms[0]), db (rms[1]), db (rms[2]), db (rms[3]));
+    printRms();
     check (bad == 0, "no bad samples");
     check (db (rms[0]) > -45.0, "main output plays");
-    check (rms[1] + rms[2] + rms[3] == 0.0, "family outputs silent until switched on");
+    double sections = 0.0; for (int c = 1; c < 10; ++c) sections += rms[c];
+    check (sections == 0.0, "section outputs silent until switched on");
 
     // keyswitch: the slot at C-1 + 3 is pizzicato; the host parameter must follow
     std::printf ("keyswitch:\n");
@@ -124,8 +131,8 @@ int main (int argc, char** argv)
     std::printf ("  violins i technique is now %s\n", tech.toRawUTF8());
     check (tech == "pizzicato", "keyswitch changes the host parameter");
 
-    // family outputs, switched on through the saved state like the settings page does
-    std::printf ("family outputs:\n");
+    // section outputs, switched on through the saved state like the settings page does
+    std::printf ("section outputs:\n");
     juce::MemoryBlock state;
     plugin->getStateInformation (state);
     auto xml = pluginState (state);
@@ -143,10 +150,37 @@ int main (int argc, char** argv)
     }
     if (auto* p = findParam ("violins i technique")) p->setValueNotifyingHost (p->getValueForText ("normale"));
     bad = play (5.0, chord, rms);
-    std::printf ("  rms main %.1f, strings %.1f, winds %.1f, brass %.1f dBFS\n", db (rms[0]), db (rms[1]), db (rms[2]), db (rms[3]));
+    printRms();
     check (bad == 0, "no bad samples");
-    check (db (rms[1]) > -50.0 && db (rms[2]) > -60.0 && db (rms[3]) > -70.0, "each family plays on its own output");
+    bool all = true; for (int c = 1; c < 10; ++c) all = all && db (rms[c]) > -75.0;
+    check (all, "each section plays on its own output");
     check (db (rms[0]) > -60.0, "main still carries the hall");
+
+    // exports: the same part renders the same every time, whatever was played live before
+    std::printf ("export:\n");
+    {
+        auto render = [&] (std::vector<float>& out)
+        {
+            plugin->setNonRealtime (true);
+            plugin->prepareToPlay (48000.0, 512);
+            out.clear();
+            for (int b = 0; b < 200; ++b)
+            {
+                juce::MidiBuffer midi; chord (b, midi);
+                buf.clear(); plugin->processBlock (buf, midi);
+                for (int i = 0; i < 512; ++i) out.push_back (buf.getSample (0, i));
+            }
+            plugin->setNonRealtime (false);
+            plugin->prepareToPlay (48000.0, 512);
+        };
+        std::vector<float> a, b;
+        render (a);
+        play (1.5, [] (int k, juce::MidiBuffer& m) { if (k == 1) for (int note : { 50, 62, 69 }) m.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 90), 0); }, rms);
+        render (b);
+        double diff = 0.0; for (size_t i = 0; i < a.size(); ++i) diff = std::max (diff, (double) std::abs (a[i] - b[i]));
+        std::printf ("  largest difference between two exports: %g\n", diff);
+        check (diff == 0.0, "exports are repeatable");
+    }
 
     // state round trip
     std::printf ("state:\n");
@@ -179,6 +213,29 @@ int main (int argc, char** argv)
         std::printf ("  violins i figure %s, shorts %s, size %.2f\n", fig.toRawUTF8(), shorts.toRawUTF8(), findParam ("size")->getValue());
         check (fig == "off", "new parameters take their defaults");
         check (std::abs (findParam ("size")->getValue() - 0.9f) < 0.01f, "old values load");
+        bad = play (2.0, chord, rms);
+        check (bad == 0 && db (rms[0]) > -50.0, "plays after loading");
+    }
+    // a session from 1.1: one brass section. Horns, trumpets and low brass all take its settings.
+    std::printf ("session from 1.1:\n");
+    {
+        auto old = pluginState (state);
+        for (auto* c = old->getFirstChildElement(); c != nullptr;)
+        {
+            auto* next = c->getNextElement();
+            const auto id = c->getStringAttribute ("id");
+            if (id.endsWith ("_tp") || id.endsWith ("_lb") || id == "harm" || id == "morph") old->removeChildElement (c, true);
+            if (id == "t_br") c->setAttribute ("value", 4.0);   // cuivre
+            c = next;
+        }
+        old->setAttribute ("version", "1.1.0");
+        const auto oldState = withPluginState (state, *old);
+        plugin->setStateInformation (oldState.getData(), (int) oldState.getSize());
+        const auto hn = findParam ("horns technique")->getCurrentValueAsText();
+        const auto tp = findParam ("trumpets technique")->getCurrentValueAsText();
+        const auto lb = findParam ("low brass technique")->getCurrentValueAsText();
+        std::printf ("  horns %s, trumpets %s, low brass %s\n", hn.toRawUTF8(), tp.toRawUTF8(), lb.toRawUTF8());
+        check (hn == tp && tp == lb && hn != "normale", "brass settings carry over to all three sections");
         bad = play (2.0, chord, rms);
         check (bad == 0 && db (rms[0]) > -50.0, "plays after loading");
     }

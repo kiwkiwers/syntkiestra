@@ -1,8 +1,8 @@
 # syntkiestra
 
 A synth instrument with the vibe of an orchestra. You play chords; an arranger hands the notes to
-seven sections seated on a stage (violins I and II, violas, celli, basses, woodwinds, brass), and
-up to 48 individual players perform them, each with their own timing, tuning, vibrato, bow changes
+nine sections seated on a stage (violins I and II, violas, celli, basses, woodwinds, horns,
+trumpets, and trombones with tuba), and up to 53 individual players perform them, each with their own timing, tuning, vibrato, bow changes
 and breathing. It isn't a sample library and doesn't try to sound like one: every player is a
 synth voice, shaped by the habits of real players.
 
@@ -42,14 +42,14 @@ What the five dimensions do:
 | Strike | velocity | the start of each note (bite, accent, attack) |
 | Press | pressure | dynamics of that note (or swell, or vibrato: Settings → Press) |
 | Glide | pitch bend | bends that note only; held notes around it stay in tune |
-| Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, or vibrato: Settings → Slide) |
+| Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, vibrato, or blends into each section's technique: Settings → Slide) |
 | Lift | release velocity | a fast lift shortens the release |
 
 Every MPE source can also be routed anywhere on the **mod** page.
 
 ## Keyswitches
 
-Nine keys starting at **C0** (MIDI note 12, shown as **C-1** in Ableton) set the technique of every
+Nine keys starting at **C-1** (MIDI note 12; C0 in standard naming) set the technique of every
 section at once:
 
 | Key (Ableton) | Strings | Woodwinds | Brass |
@@ -71,30 +71,56 @@ on-screen keyboard does the same with a click.
 
 ## Separate outputs
 
-syntkiestra has four stereo outputs: main, strings, winds and brass. **Settings → Engine → Outputs**:
+syntkiestra has ten stereo outputs: main, then one per section (violins i, violins ii, violas, celli,
+basses, woodwinds, horns, trumpets, low brass). **Settings → Engine → Outputs**:
 
 - **main**: everything on the main output (the default).
-- **families**: strings, winds and brass each on their own output, with their reflections; the hall
-  tail and the bleed between sections stay on the main output.
-- **families dry**: the family outputs carry only the direct sound, and the main output carries the
+- **sections**: every section on its own output, with its reflections; the hall tail and the bleed
+  between sections stay on the main output.
+- **sections dry**: the section outputs carry only the direct sound, and the main output carries the
   whole room. Use the main output as a reverb return.
 
-In Ableton, add an audio track per family, set **Audio From** to the syntkiestra track and pick
-**strings**, **winds** or **brass** below it, and set **Monitor** to **In**. This setting is saved
-with each project, so other projects keep everything on the main output.
+In Ableton, add an audio track per section, set **Audio From** to the syntkiestra track and pick the
+section below it, and set **Monitor** to **In**. This setting is saved with each project, so other
+projects keep everything on the main output.
+
+## Legato
+
+With legato on (the **lines** page), a line moves legato when you join its notes: overlap them, or
+leave a gap shorter than **legato gap** (100 ms by default). Leave a longer gap and the next note
+starts fresh. Each line moves on its own, so a note you hold stays exactly where it is while you play
+a melody against it, and sections whose line ends rest rather than jumping onto the held note.
+
+**Transition** sets how long a move takes and **drama** how much of it you hear: low drama is a clean
+change of finger, high drama an expressive shift with the bow lightening, a dip in the breath, a horn
+smear or a trombone glissando. Strings, winds and brass each move their own way.
+
+## Exporting
+
+Exports and freezes render at the best quality, and the same part comes out the same every time,
+however you played before. Eco quality (for big sessions) also lightens the hall while you play.
 
 ## Presets
 
 Your presets are files in **Documents\syntkiestra\presets** (`.skpreset`, plain JSON), so you can
 back them up, share them and keep them in sync between computers. The preset browser imports and
 exports them and opens the folder. Presets saved with 1.0 move there by themselves the first time
-1.1 opens.
+1.1 opens. Presets and projects from 1.1 and earlier load their brass settings into horns, trumpets
+and low brass alike.
+
+**Morph** in the header blends what you hear towards the other A/B slot. Automate it in Ableton to
+move between two sounds during a piece.
 
 ## The pages
 
-- **arrange**: who plays which note. Mode, style, voicing, doubling, legato (poly legato glides each
-  player to the nearest new note), glide, lift for the melody. Sections divide into up to four parts
-  (violins), three (violas, celli, winds, brass) or two (basses), as long as enough players are seated.
+- **arrange**: who plays which note. Mode, style, voicing, doubling, lift for the melody. Sections
+  divide into up to four parts (violins, horns, low brass), three (violas, celli, winds, trumpets) or
+  two (basses), as long as enough players are seated; on the stage each part has its own shade.
+  **Harmonize** turns single notes into thirds, triads or full chords in the **key** and **scale**
+  (Auto listens to what you play).
+- **lines**: legato, transition, drama and legato gap (see Legato above), and the **counter-line**:
+  one section of your choice walks through the scale on its own, at a rate locked to your tempo, and
+  lands on a chord note when the harmony changes.
 - **gesture**: how a chord enters: bloom from the basses up, cascade down, ripple across the stage,
   shimmer, swell, or rise (every player glides up into the chord). Spread, tempo sync, pedal point, 4–3 suspensions, humanise.
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
@@ -102,13 +128,16 @@ exports them and opens the folder. Presets saved with 1.0 move there by themselv
 - **tone**: colour, body resonance, air, bite, detune, octave.
 - **technique**: per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
   half- and whole-step trills, measured rebowing, bow position (sul tasto ↔ sul ponticello), con
-  sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, embouchure. Brass: flutter
-  tongue, growl, fall, cuivré, trills, rip, and straight, cup and harmon mutes. Rate sets tremolo,
+  sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, embouchure. Horns, trumpets
+  and low brass (each on their own): flutter tongue, growl, fall, cuivré, trills, rip, and straight,
+  cup and harmon mutes. Rate sets tremolo,
   flutter, growl and trill speed. Changing technique while you play crossfades smoothly.
 - **figures**: rhythms each section repeats on the notes it plays, locked to your project tempo:
-  pulse, offbeat, gallop, syncopated (3+3+2), and arpeggios that walk through the chord you hold.
-  Rate (quarters down to sixteenth triplets), stroke length, and shift (to make sections answer each
-  other) per section; swing and accents for all of them.
+  pulse, offbeat, gallop, syncopated (3+3+2), arpeggios that walk through the chord you hold, or a
+  custom rhythm you draw in the graph (click a step for a note, again for an accent). Rate (quarters
+  down to sixteenth triplets), stroke length, and shift (to make sections answer each other) per
+  section; swing, accents and **follow dyn** (sections hold below a dynamic and play their figures
+  above it) for all of them.
 - **shape**: attack, swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
   brass notes blat, strings catch with a short scrape).
@@ -119,8 +148,8 @@ exports them and opens the folder. Presets saved with 1.0 move there by themselv
   any modulator or MIDI/MPE source to any continuous control. Right-click any control → Modulate.
   Modulated controls show a white line that moves with the modulation as you play.
 
-Macros: **size** (soloists to full tutti; winds and brass join as it grows), **dynamics** (follows the
-mod wheel by default), **motion**, **space**.
+Macros: **size** (soloists to full tutti; winds, then horns, low brass and trumpets join as it
+grows), **dynamics** (follows the mod wheel by default), **motion**, **space**.
 
 Drag sections on the stage to reseat them; drag **you** to move where you listen from.
 Right-click any control for MIDI learn, typing a value, copy and paste. Presets, A/B, undo and
@@ -136,7 +165,14 @@ explained in the line at the bottom as you hover it.
   aliases.
 - **Techniques** reshape that series the way the physical gesture does: bow position moves a
   low-pass (tasto) or a high boost with a bow-point comb (pont); the sordino lowers and damps the
-  bridge resonances; tremolo, flutter and growl modulate each player at its own speed.
+  bridge resonances; tremolo, flutter and growl modulate each player at its own speed. Extended
+  techniques change how the tone moves more than how much noise there is.
+- **Brass** uses a bell-and-bore model: a horn bell passes high partials above its cutoff and the bore
+  rolls them off steeply when soft and gently when loud, so the sound opens up and gets brassy as you
+  play harder (the way air pressure makes real brass brighter). Loud notes rasp, partials arrive in
+  order at the start of a note, and every note is tongued.
+- **Legato** transitions are shaped per family: the pitch curve, its timing spread across a section,
+  a dip in level and brightness while the note changes, and overshoot for brass going up.
 - **Bodies** are banks of resonant filters per section (violin, viola, cello, bass, wind and brass
   formants). Brass gets an anti-aliased saturator for cuivré and loud playing.
 - **The room**: direct sound and early reflections come from an image-source model of a shoebox
@@ -149,7 +185,7 @@ explained in the line at the bottom as you hover it.
 - A no-lookahead safety limiter keeps playing immediate (no added latency).
 - **CPU**: the spectrum of each player is recomputed every few milliseconds rather than every block
   unless something fast is happening, quiet release tails lose their top partials first, and the
-  seven body resonators run side by side. 1.1 uses about half the CPU of 1.0, and the reverb about
+  nine body resonators run side by side. 1.1 uses about half the CPU of 1.0, and the reverb about
   9 MB of memory at 48 kHz instead of 67 MB.
 
 ## Building from source

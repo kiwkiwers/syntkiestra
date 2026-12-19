@@ -33,10 +33,11 @@ public:
     }
 
     // Called once per engine block. Room changes fade the tail out, rebuild, and fade back in.
-    void setParams (int newRoom, float newDecayS, float newPredelayMs)
+    // quality: 0 eco runs a lighter network (half the delay lines, fewer diffusers)
+    void setParams (int newRoom, float newDecayS, float newPredelayMs, int newQuality = 1)
     {
-        room = newRoom;
-        if (appliedRoom != room && fadeDir == 0) fadeDir = -1;
+        room = newRoom; quality = newQuality;
+        if ((appliedRoom != room || appliedEco != (quality == 0)) && fadeDir == 0) fadeDir = -1;
         if (std::fabs (newDecayS - decayS) > 1.0e-3f) { decayS = newDecayS; if (fadeDir == 0) setDecay (decayS); }
         if (std::fabs (newPredelayMs - predelayMs) > 0.05f) { predelayMs = newPredelayMs; if (fadeDir == 0) setPredelay (predelayMs); }
     }
@@ -70,12 +71,19 @@ public:
         }
     }
 
-    void clear() { if (ctl) ctl->ClearBuffers(); }
+    void clear()
+    {
+        if (ctl) ctl->ClearBuffers();
+        pos = 0; silent = 0;
+        std::fill (std::begin (inL), std::end (inL), 0.0f); std::fill (std::begin (inR), std::end (inR), 0.0f);
+        std::fill (std::begin (outL), std::end (outL), 0.0f); std::fill (std::begin (outR), std::end (outR), 0.0f);
+    }
 
 private:
     std::unique_ptr<Cloudseed::ReverbController> ctl;
     float sr = 48000.0f;
-    int room = 1, appliedRoom = -1;
+    int room = 1, appliedRoom = -1, quality = 1;
+    bool appliedEco = false;
     float decayS = 3.0f, predelayMs = 20.0f;
     float inL[kBlock] {}, inR[kBlock] {}, outL[kBlock] {}, outR[kBlock] {};
     int pos = 0, silent = 0;
@@ -106,7 +114,9 @@ private:
             { 135.0, 45.0, 38.0, -3.0, -6.0, 3000.0, 9000.0, 0.16, 0.37, 8, 4 },   // hall
             { 260.0, 70.0, 60.0, -1.5, -9.0, 2600.0, 7000.0, 0.22, 0.73, 12, 6 },  // cathedral
         };
-        const Prog& p = progs[std::clamp (r, 0, 2)];
+        Prog p = progs[std::clamp (r, 0, 2)];
+        appliedEco = quality == 0;
+        if (appliedEco) { p.lines = std::max (3, p.lines / 2); p.diffStages = std::max (2, p.diffStages - 1); }
         set (Interpolation, 1.0);
         set (LowCutEnabled, 1.0);  set (LowCut, inv4oct ((70.0 - 20.0) / 980.0));
         set (HighCutEnabled, 1.0); set (HighCut, cutNorm (13000.0));

@@ -1,5 +1,65 @@
 # Changelog
 
+## 1.2.0
+
+Brass
+- Brass is three sections: horns, trumpets, and trombones with tuba. Each has its own range, seats,
+  colour, technique, mute, figure, level and output. Horns join first as the orchestra grows, then
+  low brass, then trumpets.
+- A new brass voice: a bell-and-bore model that is round and dark when soft and opens up into a
+  bright, brassy blare when loud. Loud notes rasp, partials arrive in order at the start of each note
+  (the low ones first), notes are tongued, and the brass gets much louder at ff than at mf.
+- Horns sit with their bells facing the back wall, so more of their sound reaches you from the room.
+
+Legato
+- Poly legato is rebuilt. Every line moves on its own, and only when the note it plays is joined to
+  a new one: overlap the notes, or leave a gap shorter than Legato gap.
+- Transitions follow each family: strings change finger for small steps and shift with an audible
+  slide for bigger ones (each player at a slightly different moment), winds slur with a dip in the
+  breath, brass lip slur with a touch of overshoot, horns smear, and trombones glide when Drama is
+  high.
+- New controls on the Lines page: Transition (how long a move takes), Drama (how much it shows) and
+  Legato gap (the longest silence that still counts as legato).
+- A held note never moves or restarts because you play a line against it. Sections whose line ends
+  rest instead of jumping onto the held note.
+
+Harmony
+- Harmonize: play single notes and the orchestra harmonizes them in thirds, triads or full chords in
+  the key.
+- Key and Scale, with Auto listening to what you play.
+- Counter-line: one section of your choice leaves the chord and walks through the scale on its own,
+  landing on a chord note when the harmony changes.
+
+Figures
+- Custom figures: draw sixteen steps and accents per section in the graph.
+- Follow dyn: sections hold their notes when you play softly and break into their figures above a
+  dynamic you choose.
+
+Techniques
+- Extended techniques are cleaner: far less noise in flautando, tremolo, breathy, flutter tongue and
+  growl, and each technique moves in its own way instead. Col legno is now battuto, a woody tick
+  struck on every note; harmonics are glassier.
+
+Playing and mixing
+- Morph: blends what you hear towards the other A/B slot, and can be automated.
+- MPE slide can blend from normal playing into each section's technique.
+- One output per section (nine plus the main one), with or without the room.
+- Note names follow Ableton (middle C is C3) unless you choose standard naming in Settings.
+- Divisi is shown on the stage: each line of a split section has its own shade of the section's
+  colour.
+
+Engine
+- Exports and freezes always render at the best quality and come out the same every time, whatever
+  you played before.
+- Eco quality uses a lighter hall.
+- Up to 64 players are seated by default.
+- Parameters are listed in your host in a tidier order: macros first, then arranging, legato,
+  harmony, gestures, tone and the sections.
+
+Compatibility
+- Projects and presets from 1.1 and earlier open with their brass settings on all three brass
+  sections, and the new controls at their defaults.
+
 ## 1.1.0
 
 Playing
