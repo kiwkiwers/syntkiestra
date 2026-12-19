@@ -219,6 +219,37 @@ int main (int argc, char** argv)
         chord (4.6, 6.4, { 62 });
         len = 7.0;
     }
+    else if (scen == "rolled")
+    {
+        // chords as hands play them: notes a few milliseconds apart, released unevenly, a note added
+        // on top while the rest is held, then one taken away
+        setP ("size", 0.75f);
+        const int c1[] = { 48, 55, 64, 67 };
+        for (int i = 0; i < 4; ++i) { ev.push_back ({ 0.2 + i * 0.018, 0x90, (uint8_t) c1[i], 90 }); ev.push_back ({ 2.6 + i * 0.025, 0x80, (uint8_t) c1[i], 64 }); }
+        ev.push_back ({ 1.2, 0x90, 72, 90 }); ev.push_back ({ 2.0, 0x80, 72, 64 });
+        const int c2[] = { 45, 52, 60, 64 };
+        for (int i = 0; i < 4; ++i) { ev.push_back ({ 2.62 + i * 0.022, 0x90, (uint8_t) c2[i], 90 }); ev.push_back ({ 4.6 + i * 0.02, 0x80, (uint8_t) c2[i], 64 }); }
+        len = 5.6;
+    }
+    else if (scen == "direct")
+    {
+        // arranger off: a scale up the keyboard hands over from section to section, then a chord
+        // under a dynamics swell brings in the winds and brass
+        setP ("arranger", 1); setP ("zones", 0); setP ("orch", 0); setP ("layers", 0.8f); setP ("size", 0.8f);
+        ev.push_back ({ 0.05, 0xB0, 1, 50 });
+        double t = 0.2;
+        for (int n = 31; n <= 96; n += 2) { ev.push_back ({ t, 0x90, (uint8_t) n, 90 }); ev.push_back ({ t + 0.17, 0x80, (uint8_t) n, 64 }); t += 0.15; }
+        chord (t + 0.4, t + 5.4, { 43, 55, 62, 67, 71, 74 });
+        for (int i = 0; i <= 40; ++i) ev.push_back ({ t + 0.5 + i * 0.1, 0xB0, 1, (uint8_t) (20 + i * 2.6) });
+        len = t + 6.5;
+    }
+    else if (scen == "direct-split")
+    {
+        setP ("arranger", 1); setP ("zones", 1); setP ("orch", 5); setP ("split", 0.5f); setP ("layers", 0.0f);
+        chord (0.2, 3.0, { 41, 48, 65, 69, 72 });
+        chord (3.0, 5.0, { 43, 50, 67, 71, 74 });
+        len = 6.0;
+    }
     else if (scen == "custom")
     {
         // drawn figures: violins I play a custom rhythm with accents; celli follow dynamics

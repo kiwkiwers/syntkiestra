@@ -53,7 +53,7 @@ inline int playersFor (int s, float size)
 constexpr int kMaxVoices = 4;
 constexpr int kDivisiCap[kNumSections] = { 4, 4, 3, 3, 2, 3, 4, 3, 4 };
 
-struct ArrNote { int midi = 0; int src = 0; };
+struct ArrNote { int midi = 0; int src = 0; float g = 1.0f; };   // g: level in this section (zone crossfades)
 struct Arrangement
 {
     ArrNote n[kNumSections][kMaxVoices];
@@ -165,6 +165,91 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     add (LB, b0, b0s);
     if (k >= 2) add (LB, notes[1].midi, notes[1].src);
     if (k >= 3 && a.size > 0.85f) add (LB, notes[std::min (2, k - 1)].midi, notes[std::min (2, k - 1)].src);
+}
+
+// ---------------------------------------------------------------- playing directly (arranger off)
+// Like a tutti patch: each note is played by the sections whose zone covers it. Zones overlap, and
+// a section fades out over a few semitones past the edge of its zone, so a scale up the keyboard
+// passes from basses to celli to violas to violins without a jump.
+constexpr int kZone[kNumSections][2] = { { 67, 100 }, { 60, 93 }, { 48, 66 }, { 36, 59 }, { 28, 47 }, { 57, 96 }, { 43, 70 }, { 60, 84 }, { 28, 55 } };
+constexpr float kZoneFade = 4.0f;
+constexpr bool kSplitLow[kNumSections] = { false, false, false, true, true, false, true, false, true };   // left hand in Split
+
+inline bool inOrchestra (int s, int orch)
+{
+    const int f = kSections[s].family;
+    switch (orch)
+    {
+        case direct::STRINGS_ONLY: return f == STRINGS;
+        case direct::WINDS_ONLY: return f == WINDS;
+        case direct::BRASS_ONLY: return f == BRASS;
+        case direct::STRINGS_WINDS: return f != BRASS;
+        case direct::STRINGS_HORNS: return f == STRINGS || s == HN;
+        case direct::STRINGS_BRASS: return f != WINDS;
+        default: return true;
+    }
+}
+
+inline float zoneWeight (int s, int n)
+{
+    if (n < kSections[s].lo || n > kSections[s].hi) return 0.0f;
+    const float lo = (float) kZone[s][0], hi = (float) kZone[s][1], x = (float) n;
+    auto ss = [] (float t) { t = std::min (1.0f, std::max (0.0f, t)); return t * t * (3.0f - 2.0f * t); };
+    if (x < lo) return ss ((x - (lo - kZoneFade)) / kZoneFade);
+    if (x > hi) return 1.0f - ss ((x - hi) / kZoneFade);
+    return 1.0f;
+}
+
+struct DirectSettings { int zones = 0, orch = 0, split = 60; int seated[kNumSections] {}; };
+
+inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d, Arrangement& out)
+{
+    out.clear();
+    ArrNote cand[kNumSections][32]; int nc[kNumSections] {};
+    for (int i = 0; i < k; ++i)
+    {
+        const int n = notes[i].midi;
+        float w[kNumSections] {}; float best = 0.0f;
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            if (! inOrchestra (s, d.orch) || d.seated[s] <= 0 || n < kSections[s].lo || n > kSections[s].hi) continue;
+            if (d.zones == direct::UNISON) w[s] = 1.0f;
+            else
+            {
+                if (d.zones == direct::SPLIT && kSplitLow[s] != (n < d.split)) continue;
+                w[s] = zoneWeight (s, n);
+            }
+            best = std::max (best, w[s]);
+        }
+        if (best < 0.3f)
+        {   // outside every zone (or every section on the other side of the split): the nearest section that can play it does
+            int bs = -1; float bd = 1.0e9f;
+            for (int s = 0; s < kNumSections; ++s)
+            {
+                if (! inOrchestra (s, d.orch) || d.seated[s] <= 0 || n < kSections[s].lo || n > kSections[s].hi) continue;
+                const float dist = n < kZone[s][0] ? (float) (kZone[s][0] - n) : n > kZone[s][1] ? (float) (n - kZone[s][1]) : 0.0f;
+                if (dist < bd) { bd = dist; bs = s; }
+            }
+            if (bs >= 0) w[bs] = 1.0f;
+        }
+        for (int s = 0; s < kNumSections; ++s)
+            if (w[s] > 0.02f && nc[s] < 32) cand[s][nc[s]++] = { n, notes[i].src, w[s] };
+    }
+    // a section plays at most as many notes as it can divide into: the ones most inside its zone
+    for (int s = 0; s < kNumSections; ++s)
+    {
+        const int cap = std::max (1, std::min (kDivisiCap[s], d.seated[s]));
+        const float mid = 0.5f * (kZone[s][0] + kZone[s][1]);
+        ArrNote* c = cand[s];
+        for (int a = 1; a < nc[s]; ++a)
+        {   // insertion sort: strongest first, then closest to the middle of the zone
+            ArrNote x = c[a]; int b = a - 1;
+            auto before = [&] (const ArrNote& p, const ArrNote& q) { return p.g != q.g ? p.g > q.g : std::abs (p.midi - mid) < std::abs (q.midi - mid); };
+            while (b >= 0 && before (x, c[b])) { c[b + 1] = c[b]; --b; }
+            c[b + 1] = x;
+        }
+        for (int i = 0; i < nc[s] && out.count[s] < cap; ++i) out.n[s][out.count[s]++] = c[i];
+    }
 }
 
 // Exact minimum-movement assignment of new section notes to existing voices.

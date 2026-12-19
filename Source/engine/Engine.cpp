@@ -185,10 +185,13 @@ struct Engine::Impl
         int target = 60, src = -1; uint32_t srcOrder = 0, id = 0;
         int figTarget = -1;   // arpeggio note while a figure is running
         int entry = ENTRY_ATTACK, lgKind = LG_LEGATO;
+        float zoneG = 1.0f;     // level of this note in this section (zone crossfades, arranger off)
+        bool handover = false;  // a legato note passing into this section's zone: it fades in, no new attack
         float ji = 0.0f;
         float bend = 0.0f, press = 0.0f, slide = 0.5f, lift = 0.0f, vel = 0.8f; bool hasPress = false, hasSlide = false;
         bool top = false, gesture = false; int susTo = -1; double susAt = 0.0;
         uint64_t born = 0; float delayMs = 0.0f;
+        double bornMs = 0.0, snapUntil = -1.0;   // a line that only just started takes a new note without a glide
         double onsetMs = 0.0, goneAt = 0.0;
         float pressSlow = 0.0f;
         bool active() const { return state == V_ACTIVE; }
@@ -218,6 +221,7 @@ struct Engine::Impl
         int muteCur = 0; float muteX = 1.0f;
         // ostinato figure
         int64_t figLastStep = INT64_MIN; int figStep = -1; bool figOn = false; float figGate = 1.0f;
+        double gestAt = -1.0e9; float gestDelay = 0.0f;   // the entry gesture this section is part of
     };
     Section sec[kNumSections];
     uint32_t voiceIdCounter = 1;
@@ -243,6 +247,8 @@ struct Engine::Impl
         float frozen[6] {};   // expression captured while live: bend, press, slide, lift, ji, hasPress
         float loud = 0.0f, rndValue = 0.0f;
         float topS = -1.0f;   // how much of the melody lift this player has (eases in and out)
+        float zoneS = -1.0f;  // zone level, smoothed
+        bool handover = false, snapNext = false;
         // chord motion: an excursion from the line's note to another note of the chord and back
         bool cmOn = false; double cmNext = -1.0, cmStart = 0.0, cmPhase = 0.0;
         float cmIv = 0.0f, cmMove = 40.0f, cmHold = 500.0f, cmDur = 300.0f, cmRate = 9.0f, cmGate = 0.0f;
@@ -296,6 +302,9 @@ struct Engine::Impl
     bool isPluck (int s) const { return isPizz (s) || isLegno (s); }   // struck or plucked: every note sounds anew
     bool mpeOn() const { return settings.mpe == 1 || (settings.mpe == 0 && (mcmSeen || rotationSeen)); }
     bool legatoOn() const { return ch (LEGATO) == 1; }
+    bool directOn() const { return ch (ARRANGER) == direct::OFF; }
+    // which sections play: chosen by Size and Style with the arranger, by Orchestra without it
+    bool secActive (int s) const { return directOn() ? inOrchestra (s, ch (ORCH)) : sectionOn (s, pe[SIZE], ch (STYLE)); }
     float gapMs() const { return conv::gapMs (pe[LGAP]); }
     float velCurve (float v) const { return settings.velCurve == 0 ? std::pow (v, 0.6f) : (settings.velCurve == 2 ? std::pow (v, 1.6f) : v); }
     int kCap() const { return offline ? 64 : settings.quality == 0 ? 24 : (settings.quality == 2 ? 64 : 40); }
@@ -434,7 +443,7 @@ struct Engine::Impl
         }
         for (int i = 0; i < kSlots; ++i) { oc[i] = 1.0f; os[i] = 0.0f; rc[i] = 1.0f; rs[i] = 0.0f; }
         for (auto& o : dc) { o[0] = DCBlock(); o[1] = DCBlock(); o[0].setup (sr); o[1].setup (sr); }
-        widthS = 1.0f; volS = 1.0f; lastArrKey = -1.0f; playersSounding = 0;
+        widthS = 1.0f; volS = 1.0f; for (float& a : lastArr) a = -1.0f; playersSounding = 0;
     }
 
     void request (int index, float value)
@@ -502,6 +511,9 @@ struct Engine::Impl
         const Held& A = held[a];
         const double age = nowMs - A.pressMs;
         if (age < 45.0 || std::abs (A.note - note) > 12 || (age > 2500.0 && ! A.chain)) return 0;
+        if (! A.chain)
+            for (int i = 0; i < kHeldMax; ++i)   // a note played together with others is part of a chord: adding a note isn't legato
+                if (i != a && held[i].on && std::fabs (held[i].pressMs - A.pressMs) < 70.0) return 0;
         overlap = true;
         held[a].takenOver = true; held[a].takenAt = nowMs;
         return A.order;
@@ -673,11 +685,11 @@ struct Engine::Impl
     int seatedFor (int s) const
     {
         const float size = pe[SIZE];
-        if (! sectionOn (s, size, ch (STYLE))) return 0;
+        if (! secActive (s)) return 0;
         int n = playersFor (s, size);
         // player limit: scale the seated count when the limit is under the full orchestra
         int total = 0;
-        for (int k = 0; k < kNumSections; ++k) if (sectionOn (k, size, ch (STYLE))) total += playersFor (k, size);
+        for (int k = 0; k < kNumSections; ++k) if (secActive (k)) total += playersFor (k, size);
         const int lim = std::min (settings.playerLimit, kMaxChairs);
         if (total > lim) n = std::max (1, (int) std::floor (n * (float) lim / (float) total));
         return n;
@@ -726,7 +738,7 @@ struct Engine::Impl
         Voice& v = S.v[vi];
         v = Voice();
         v.state = V_ACTIVE; v.target = n.midi; v.src = n.src; v.srcOrder = held[n.src].order; v.id = voiceIdCounter++;
-        v.entry = entry; v.born = sampleCount; v.delayMs = delayMs; v.onsetMs = nowMs + delayMs; v.gesture = gesture;
+        v.entry = entry; v.born = sampleCount; v.bornMs = nowMs; v.delayMs = delayMs; v.onsetMs = nowMs + delayMs; v.gesture = gesture;
         v.vel = held[n.src].vel;
         pullExpression (v, true);
         return vi;
@@ -768,8 +780,9 @@ struct Engine::Impl
         sortNotes();
         const int melodyMidi = k > 0 ? notes[k - 1].midi : -1;
         const int highestSrc = k > 0 ? notes[k - 1].src : -1;
+        const bool dir = directOn();
         // harmonize: one finger becomes a chord in the key
-        if (ch (HARM) != harmony::H_OFF && k == 1)
+        if (! dir && ch (HARM) != harmony::H_OFF && k == 1)
         {
             int gen[5];
             const int n = harmony::harmonize (notes[0].midi, ch (HARM), keyNow(), harmPrevDeg, gen);
@@ -783,8 +796,19 @@ struct Engine::Impl
         ArrangeSettings as;
         as.mode = ch (MODE); as.style = ch (STYLE); as.voicing = ch (VOICING); as.dbl = pe[DOUBLE]; as.size = pe[SIZE];
         for (int s = 0; s < kNumSections; ++s) as.seated[s] = sec[s].seated;
-        arrange (notes, k, as, arr);
-        if (k > 0 && ch (PEDAL) == 1)
+        if (dir)
+        {   // arranger off: what you play is what sounds, each note by the sections whose zone covers it
+            DirectSettings ds;
+            ds.zones = ch (ZONES); ds.orch = ch (ORCH); ds.split = direct::splitNote (p[SPLIT]);
+            for (int s = 0; s < kNumSections; ++s) ds.seated[s] = sec[s].seated;
+            directArrange (notes, k, ds, arr);
+        }
+        else
+        {
+            arrange (notes, k, as, arr);
+            if (! reshuffle) keepParts (arr);
+        }
+        if (! dir && k > 0 && ch (PEDAL) == 1)
         {
             if (pedalNote < 0) pedalNote = fitRange (CB, notes[0].midi);
             if (pedalNote >= 0 && sectionOn (CB, as.size, as.style)) { arr.count[CB] = 1; arr.n[CB][0] = { pedalNote, notes[0].src }; }
@@ -792,7 +816,7 @@ struct Engine::Impl
         if (k == 0) pedalNote = -1;
 
         // counter-line: its section plays one moving line instead of its share of the chord
-        ctrSec = harmony::kCounterSection[std::clamp (ch (CTR), 0, harmony::kCounterSections - 1)];
+        ctrSec = dir ? -1 : harmony::kCounterSection[std::clamp (ch (CTR), 0, harmony::kCounterSections - 1)];
         if (ctrSec >= 0 && ! sectionOn (ctrSec, as.size, as.style)) ctrSec = -1;
         if (ctrSec >= 0 && k > 0)
         {
@@ -805,11 +829,12 @@ struct Engine::Impl
 
         // a chord starting after a real silence is a new phrase: it gets the entry gesture
         const bool silent = ! anyVoice();
-        const bool gesture = silent && k > 0 && nowMs - silentSinceMs >= kGestureSilenceMs;
+        const bool gesture = ! dir && silent && k > 0 && nowMs - silentSinceMs >= kGestureSilenceMs;
         float delays[kNumSections] {};
         if (gesture)
         {
             computeDelays (delays);
+            for (int s = 0; s < kNumSections; ++s) { sec[s].gestAt = nowMs; sec[s].gestDelay = delays[s]; }
             if (! playing) freeBeats = 0.0;   // figures start with the phrase
             for (auto& S : sec) S.figLastStep = INT64_MIN;
         }
@@ -839,6 +864,35 @@ struct Engine::Impl
         if (anyVoice()) silentSinceMs = 1.0e18; else if (silentSinceMs > nowMs) silentSinceMs = nowMs;
     }
 
+    // A section changes its part only when it gets a note you just played (or one that legato
+    // continues). Otherwise it keeps playing what it plays, minus notes that ended: taking a note away
+    // or adding one elsewhere never shuffles the other sections around.
+    bool freshFor (const ArrNote& n) const
+    {
+        const Held& h = held[n.src];
+        return nowMs - h.pressMs <= kFreshMs || h.rejoinUntil >= nowMs;
+    }
+    void keepParts (Arrangement& arr)
+    {
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            bool fresh = false;
+            for (int i = 0; i < arr.count[s]; ++i) fresh = fresh || freshFor (arr.n[s][i]);
+            if (fresh) continue;
+            const auto& S = sec[s];
+            ArrNote keep[kMaxVoices]; int n = 0;
+            for (const auto& v : S.v)
+            {
+                if (! v.active() || n >= kMaxVoices || v.src < 0 || v.src >= kHeldMax) continue;
+                const Held& h = held[v.src];
+                if (! h.live() || h.order != v.srcOrder || h.takenOver) continue;
+                keep[n++] = { v.resolved(), v.src, v.zoneG };
+            }
+            arr.count[s] = n;
+            for (int i = 0; i < n; ++i) arr.n[s][i] = keep[i];
+        }
+    }
+
     // One section: keep what still plays, carry lines legato into new notes, end the rest, start new lines.
     void reconcile (int s, const Arrangement& arr, bool legato, double gap, bool gesture, float delay, int melodyMidi, int highestSrc)
     {
@@ -849,8 +903,9 @@ struct Engine::Impl
         ArrNote want[kMaxVoices];
         for (int i = 0; i < m; ++i) want[i] = arr.n[s][i];
 
+        const bool dir = directOn();
         // a held note keeps its octave in this section when the arrangement around it changes
-        for (int j = 0; j < m; ++j)
+        for (int j = 0; j < m && ! dir; ++j)
             for (auto& v : S.v)
             {
                 if (! v.active() || v.src != want[j].src || v.srcOrder != held[want[j].src].order) continue;
@@ -869,9 +924,48 @@ struct Engine::Impl
                 if (! v.active() || kept[vi] || v.resolved() != want[j].midi) continue;
                 if (pluck && held[want[j].src].order != v.srcOrder && nowMs - held[want[j].src].pressMs <= kFreshMs) continue;   // a new pluck
                 used[j] = true; kept[vi] = true;
-                v.src = want[j].src; v.srcOrder = held[want[j].src].order;
+                v.src = want[j].src; v.srcOrder = held[want[j].src].order; v.zoneG = want[j].g;
             }
-        // 2. legato: lines playing (or that just ended) the note a new one continues from move to it
+        // 2. a line that only just started takes a note you just played instead, with no second
+        //     attack: chords played by hands arrive a few milliseconds apart
+        {
+            int wj[kMaxVoices], nw = 0, cv[kMaxVoices], nc = 0;
+            auto activeLink = [&] (const Held& h)
+            {   // a legato note whose previous note this section is still playing moves legato instead (below)
+                if (! legato || ! h.chain) return false;
+                for (const auto& v : S.v) if (v.active() && v.srcOrder == h.linkOrder) return true;
+                return false;
+            };
+            for (int j = 0; j < m; ++j)
+            {
+                const Held& h = held[want[j].src];
+                if (! used[j] && nowMs - h.pressMs <= kFreshMs && ! activeLink (h) && nw < kMaxVoices) wj[nw++] = j;
+            }
+            for (int vi = 0; vi < kVoiceRec && nw > 0; ++vi)
+            {
+                const Voice& v = S.v[vi];
+                if (v.active() && ! kept[vi] && v.entry == ENTRY_ATTACK && nowMs - v.bornMs < 120.0 && nc < kMaxVoices) cv[nc++] = vi;
+            }
+            if (nc > 0 && nw > 0)
+            {
+                float cur[kMaxVoices]; int tg[kMaxVoices], map[kMaxVoices];
+                for (int i = 0; i < nc; ++i) cur[i] = (float) S.v[cv[i]].resolved();
+                for (int i = 0; i < nw; ++i) tg[i] = want[wj[i]].midi;
+                assignVoices (cur, nc, tg, nw, map);
+                for (int i = 0; i < nw; ++i)
+                {
+                    if (map[i] < 0) continue;
+                    const int vi = cv[map[i]];
+                    Voice& v = S.v[vi];
+                    const ArrNote& w = want[wj[i]];
+                    v.target = w.midi; v.susTo = -1; v.src = w.src; v.srcOrder = held[w.src].order; v.vel = held[w.src].vel; v.zoneG = w.g;
+                    v.snapUntil = nowMs + 40.0;
+                    SKT ("%8.1f  %-3s line %d  retarget -> %d\n", nowMs, kSections[s].id, vi, w.midi);
+                    used[wj[i]] = true; kept[vi] = true;
+                }
+            }
+        }
+        // 3. legato: lines playing (or that just ended) the note a new one continues from move to it
         if (legato && ! pluck)
         {
             for (int j = 0; j < m; ++j)
@@ -886,7 +980,14 @@ struct Engine::Impl
                 {
                     const Voice& v = S.v[vi];
                     if (kept[vi] || v.srcOrder != B.linkOrder) continue;
-                    if ((v.active() || (v.state == V_GONE && nowMs - v.goneAt <= gap + 1.0)) && nc < kMaxVoices) cv[nc++] = vi;
+                    bool catchable = false;
+                    if (v.state == V_GONE && nowMs - v.goneAt <= gap + 1.0)
+                        for (int c = 0; c < 10; ++c)
+                        {
+                            const int sl = S.chairSlot[c];
+                            catchable = catchable || (sl >= 0 && slots[sl].active && slots[sl].released && slots[sl].voice == vi && slots[sl].voiceId == v.id);
+                        }
+                    if ((v.active() || catchable) && nc < kMaxVoices) cv[nc++] = vi;
                 }
                 if (nc == 0) continue;
                 float cur[kMaxVoices]; int tg[kMaxVoices], map[kMaxVoices];
@@ -909,15 +1010,15 @@ struct Engine::Impl
                         }
                     }
                     v.target = w.midi; v.susTo = -1; v.src = w.src; v.srcOrder = held[w.src].order;
-                    v.lgKind = LG_LEGATO; v.vel = held[w.src].vel;
+                    v.lgKind = LG_LEGATO; v.vel = held[w.src].vel; v.zoneG = w.g;
                     used[wj[i]] = true; kept[vi] = true;
                 }
             }
         }
-        // 3. lines this section no longer plays end (and wait out the gap for a legato note)
+        // 4. lines this section no longer plays end (and wait out the gap for a legato note)
         bool ended = false;
         for (int vi = 0; vi < kVoiceRec; ++vi)
-            if (S.v[vi].active() && ! kept[vi]) { releaseVoice (s, vi); ended = true; }
+            if (S.v[vi].active() && ! kept[vi]) { SKT ("%8.1f  %-3s line %d  ends %d (wants %d notes)\n", nowMs, kSections[s].id, vi, S.v[vi].target, m); releaseVoice (s, vi); ended = true; }
         if (ended)
         {
             S.resting = true;
@@ -927,18 +1028,32 @@ struct Engine::Impl
                 nextRearrangeMs = std::min (nextRearrangeMs, S.parkUntil + 1.0);
             }
         }
-        // 4. new lines: a note you just played articulates. A note that was already sounding joins
+        // 5. new lines: a note you just played articulates. A note that was already sounding joins
         //    softly, but not in a section that just finished its line: that one rests.
         for (int j = 0; j < m; ++j)
         {
             if (used[j]) continue;
             const Held& h = held[want[j].src];
             const bool fresh = nowMs - h.pressMs <= kFreshMs;
-            if (fresh) { newVoice (s, want[j], ENTRY_ATTACK, gesture ? delay : 0.0f, gesture); S.resting = false; continue; }
+            if (fresh && dir && legato && h.chain && ! pluck)
+            {   // arranger off: a legato line passing into this section's zone fades in instead of attacking
+                const int vi = newVoice (s, want[j], ENTRY_JOIN, 0.0f, false);
+                if (vi >= 0) { S.v[vi].handover = true; S.v[vi].zoneG = want[j].g; }
+                continue;
+            }
+            if (fresh)
+            {   // notes arriving just after a phrase's first chord join its entry gesture
+                const bool inGest = gesture || (! dir && nowMs - S.gestAt < 90.0);
+                const float d = gesture ? delay : inGest ? std::max (0.0f, S.gestDelay - (float) (nowMs - S.gestAt)) : 0.0f;
+                const int vi = newVoice (s, want[j], ENTRY_ATTACK, d, inGest);
+                if (vi >= 0) S.v[vi].zoneG = want[j].g;
+                S.resting = false; continue;
+            }
             if (pluck) continue;                                 // nothing to re-pluck
             if (legato && S.parkUntil > nowMs) continue;          // waiting for a legato note
-            if (S.resting && h.rejoinUntil < nowMs) continue;    // resting after its line
-            newVoice (s, want[j], ENTRY_JOIN, 0.0f, false);
+            if (! dir && S.resting && h.rejoinUntil < nowMs) continue;   // resting after its line (with the arranger off, every held note in a zone sounds)
+            const int vi = newVoice (s, want[j], ENTRY_JOIN, 0.0f, false);
+            if (vi >= 0) S.v[vi].zoneG = want[j].g;
         }
         for (auto& v : S.v)
             if (v.active()) v.top = v.src == highestSrc && melodyMidi >= 0 && ((v.target - melodyMidi) % 12) == 0;
@@ -970,8 +1085,19 @@ struct Engine::Impl
         auto place = [&] (int j, int vi, int entry)
         {
             const int old = S.chairSlot[j];
-            if (old >= 0 && slots[old].active && ! slots[old].released) releaseSlot (old, 70.0f);
-            S.chairSlot[j] = startSlot (s, j, vi, entry);
+            const bool young = old >= 0 && slots[old].active && ! slots[old].released && entry == ENTRY_ATTACK && ! slots[old].soft
+                               && (! slots[old].started || nowMs - slots[old].onsetMs < 120.0);
+            if (young)
+            {   // a player who has only just started moves to the new line's note without starting again
+                Slot& P = slots[old];
+                SKT ("%8.1f  %-3s chair %d  switch to line %d\n", nowMs, kSections[s].id, j, vi);
+                P.voice = vi; P.voiceId = S.v[vi].id; P.snapNext = true;
+            }
+            else
+            {
+                if (old >= 0 && slots[old].active && ! slots[old].released) releaseSlot (old, 70.0f);
+                S.chairSlot[j] = startSlot (s, j, vi, entry);
+            }
             if (lineOf[j] >= 0) --count[lineOf[j]];
             lineOf[j] = vi; ++count[vi];
         };
@@ -1051,6 +1177,7 @@ struct Engine::Impl
         const uint32_t chairSeed = hash32 ((uint32_t) (s * 31 + chair) + 0x9E37u);
         P.pluck = isPluck (s); P.legno = isLegno (s);
         P.soft = entry == ENTRY_JOIN;
+        P.handover = V.handover;
         P.pitch = P.trTo = P.trFrom = (float) V.sounding();
         P.detune = hashUnit (chairSeed + 2) * 2.0f - 1.0f;
         P.driftP.seed (P.seed + 3); P.driftA.seed (P.seed + 4); P.vibN.seed (P.seed + 5); P.rnd.seed (P.seed + 6); P.growlN.seed (P.seed + 7); P.raspN.seed (P.seed + 19); P.wanderN.seed (P.seed + 23);
@@ -1062,7 +1189,7 @@ struct Engine::Impl
         P.velocity = V.vel;
         if (P.soft)
         {   // joining a chord that is already sounding: no articulation, just a slow fade in
-            P.delayMs = hashUnit (P.seed + 12) * 40.0f;
+            P.delayMs = V.handover ? 0.0f : hashUnit (P.seed + 12) * 40.0f;
         }
         else
         {
@@ -1339,11 +1466,12 @@ struct Engine::Impl
         if (nowMs >= nextRearrangeMs) { nextRearrangeMs = 1.0e18; needRearrange = true; }
 
         // arrangement: notes changed or an arranging control moved
-        const float arrKey = p[MODE] * 1.0f + p[STYLE] * 10.0f + p[VOICING] * 100.0f + p[LEGATO] * 1000.0f + p[OCTAVE] * 10000.0f + p[PEDAL] * 100000.0f
-                           + p[HARM] * 3.0e5f + p[KEY] * 3.7e6f + p[SCALE] * 5.1e7f + p[CTR] * 7.3e8f
-                           + pe[DOUBLE] * 3.17f + pe[SIZE] * 7.31f;
+        // arrangement controls: any change rearranges (each compared on its own, so none can hide another)
+        const float arrNow[kArrKeys] = { p[MODE], p[STYLE], p[VOICING], p[LEGATO], p[OCTAVE], p[PEDAL], p[HARM], p[KEY], p[SCALE], p[CTR],
+                                         p[ARRANGER], p[ZONES], p[ORCH], p[SPLIT], pe[DOUBLE], pe[SIZE] };
         bool arrChange = false;
-        if (std::fabs (arrKey - lastArrKey) > 1.0e-6f * std::max (1.0f, std::fabs (arrKey))) { lastArrKey = arrKey; arrChange = true; }
+        for (int i = 0; i < kArrKeys; ++i)
+            if (std::fabs (arrNow[i] - lastArr[i]) > 1.0e-5f) { lastArr[i] = arrNow[i]; arrChange = true; }
         for (int s = 0; s < kNumSections; ++s) { const int nS = seatedFor (s); if (nS != sec[s].seated) { sec[s].seated = nS; arrChange = true; } }
         if (needRearrange || arrChange) rearrange (arrChange);
 
@@ -1371,7 +1499,8 @@ struct Engine::Impl
         updatePlayers (dt);
         updateSectionFilters();
     }
-    float lastArrKey = -1.0f;
+    static constexpr int kArrKeys = 16;
+    float lastArr[kArrKeys] = { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
 
     // technique, mute and pluck/bow changes, before the players read them
     void updateSectionState (float dt)
@@ -1577,6 +1706,22 @@ struct Engine::Impl
         return m;
     }
 
+    // ------------------------------------------------------------ layers by dynamics (arranger off)
+    // Strings play from pp, woodwinds join around mp, horns at mf, low brass and trumpets at f,
+    // fading in as you play harder. The softest section in the chosen orchestra always plays.
+    float layerGain (int s, float dyn) const
+    {
+        static constexpr float kEnter[kNumSections] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.34f, 0.48f, 0.68f, 0.6f };
+        const float amt = pe[LAYERS];
+        if (amt < 0.001f) return 1.0f;
+        float lowest = 1.0f;
+        const int orch = ch (ORCH);
+        for (int k = 0; k < kNumSections; ++k) if (inOrchestra (k, orch)) lowest = std::min (lowest, kEnter[k]);
+        const float thr = (kEnter[s] - lowest) * (0.6f + 0.4f * amt);
+        const float g = thr <= 0.0f ? 1.0f : smoothstep ((dyn - thr + 0.12f) / 0.24f);
+        return lerpf (1.0f, g, amt);
+    }
+
     // ------------------------------------------------------------ chord motion
     // Players leave their note now and then for another note of the chord you hold, each at their
     // own moment: trills, flutters (short bursts of quick, uneven trills), alternations (a slur over
@@ -1767,7 +1912,7 @@ struct Engine::Impl
                 const float f0 = midiToHz ((float) V.sounding(), settings.a4);
                 if (P.soft)
                 {
-                    P.attackMs = kJoinMs * (0.8f + 0.4f * hashUnit (P.seed + 18));
+                    P.attackMs = P.handover ? 70.0f + 50.0f * hashUnit (P.seed + 18) : kJoinMs * (0.8f + 0.4f * hashUnit (P.seed + 18));
                 }
                 else
                 {
@@ -2004,8 +2149,15 @@ struct Engine::Impl
                 const int want = V.sounding();
                 if (want != P.lastTarget || (float) want != P.trTo)
                 {
-                    if (fig && V.figTarget >= 0) V.lgKind = LG_FAST;
-                    startTransition (P, s, (float) want, V);
+                    if (V.snapUntil > nowMs || tOn < 20.0f || P.snapNext)
+                    {   // the note has barely started: it simply becomes the new note
+                        P.pitch = P.trFrom = P.trTo = (float) want; P.trOn = false; P.snapNext = false;
+                    }
+                    else
+                    {
+                        if (fig && V.figTarget >= 0) V.lgKind = LG_FAST;
+                        startTransition (P, s, (float) want, V);
+                    }
                     P.lastTarget = want;
                 }
             }
@@ -2113,7 +2265,16 @@ struct Engine::Impl
             if (tOn < 1500.0f && ! P.soft) db += P.accentDb * fastExp (-tOn / 250.0f);
             if (fig && tStroke < 400.0f) db += P.curAcc * 6.0f * fastExp (-tStroke / 80.0f) * figGate;
             db += conv::liftDb (lift) * P.topS;
-            float gain = S.seatGain * fastDbToGain (db) * env * mo.am * cm.am * bowDip * level * trAmp;
+            // arranger off: zone crossfades, and sections layering in as you play louder
+            float zoneLayer = 1.0f;
+            if (directOn())
+            {
+                const float zT = live ? V.zoneG : (P.zoneS < 0.0f ? 1.0f : P.zoneS);
+                if (P.zoneS < 0.0f) P.zoneS = zT;
+                P.zoneS += (zT - P.zoneS) * (1.0f - std::exp (-dt / 30.0f));
+                zoneLayer = P.zoneS * layerGain (s, dyn);
+            }
+            float gain = S.seatGain * fastDbToGain (db) * env * mo.am * cm.am * bowDip * level * trAmp * zoneLayer;
             gain *= 1.0f + 0.035f * vib * vibDepth / 24.0f;
             gain *= exprS;
             if (! std::isfinite (gain)) gain = 0.0f;

@@ -17,7 +17,9 @@ enum P : int
     // macros
     SIZE, DYN, MOTION, SPACE, VOLUME, MORPH,
     // arrange
-    MODE, STYLE, VOICING, DOUBLE, LIFT, OCTAVE,
+    ARRANGER, MODE, STYLE, VOICING, DOUBLE, LIFT, OCTAVE,
+    // playing directly, like a tutti patch: zones, which sections, split point, layers by dynamics
+    ZONES, ORCH, SPLIT, LAYERS,
     // legato
     LEGATO, GLIDE, DRAMA, LGAP,
     // harmony: harmonize and counter-lines
@@ -156,6 +158,15 @@ namespace tech
 }
 
 // Ostinato figures: 16-step patterns (bit i = step i). CUSTOM uses the pattern drawn for the section.
+// Playing with the arranger off: every note goes to the sections whose zone covers it
+namespace direct
+{
+    enum Arranger { ON, OFF };
+    enum Zones { RANGES, SPLIT, UNISON };
+    enum Orch { FULL, STRINGS_ONLY, WINDS_ONLY, BRASS_ONLY, STRINGS_WINDS, STRINGS_HORNS, STRINGS_BRASS, kOrchCount };
+    inline int splitNote (float v) { return 36 + (int) (v * 48.0f + 0.5f); }   // C1..C5 in Ableton naming (MIDI 36..84)
+}
+
 // Chord motion: players move between the notes of the chord you hold
 namespace texture
 {

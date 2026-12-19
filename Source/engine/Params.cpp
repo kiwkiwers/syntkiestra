@@ -48,7 +48,12 @@ static std::vector<ParamDef> build()
     C (VOLUME, "volume", "Output", 0.75f);
     C (MORPH, "morph", "Morph", 0.0f);
 
+    H (ARRANGER, "arranger", "Arranger", 0, { "On", "Off" });
     H (MODE, "mode", "Mode", 0, { "Auto", "Tutti", "Melody", "Split" });
+    H (ZONES, "zones", "Zones", 0, { "Ranges", "Split", "Unison" });
+    H (ORCH, "orch", "Orchestra", 0, { "Full", "Strings", "Woodwinds", "Brass", "Strings + winds", "Strings + horns", "Strings + brass" });
+    C (SPLIT, "split", "Split point", 0.5f);
+    C (LAYERS, "layers", "Layers", 0.6f);
     H (STYLE, "style", "Style", 0, { "Romantic", "Cinematic", "Chamber", "Minimal" });
     H (VOICING, "voicing", "Voicing", 1, { "Close", "Open", "Wide" });
     C (DOUBLE, "double", "Doubling", 0.4f);
@@ -208,6 +213,12 @@ std::string formatParam (int i, float v)
     {
         case GLIDE: return ms (conv::glideMs (v));
         case LGAP: return v < 0.004f ? std::string ("Touching only") : ms (conv::gapMs (v));
+        case SPLIT:
+        {   // Ableton names: middle C is C3
+            static const char* nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            const int n = direct::splitNote (v);
+            return std::string (nn[n % 12]) + std::to_string (n / 12 - 2);
+        }
         case FDYN: if (v < 0.01f) return "Off"; std::snprintf (b, sizeof b, "Above %d%%", (int) std::lround (v * 100.0f)); return b;
         case LIFT: std::snprintf (b, sizeof b, "%.1f dB", conv::liftDb (v)); return b;
         case SPREAD: return ms (conv::spreadMs (v));

@@ -84,6 +84,21 @@ In Ableton, add an audio track per section, set **Audio From** to the syntkiestr
 section below it, and set **Monitor** to **In**. This setting is saved with each project, so other
 projects keep everything on the main output.
 
+## Arranger off
+
+The **arranger** switch (on the arrange page, and next to the keyboard) turns syntkiestra into a
+playable tutti patch: what you play is what sounds, with no added octaves or harmony.
+
+- **Zones**: **ranges** gives each section its own part of the keyboard with soft handovers between
+  them; **split** puts basses, celli, horns and low brass in the left hand and violins, violas,
+  woodwinds and trumpets in the right (click **split point**, then play a key to move it);
+  **unison** lets every section that can reach a note play it.
+- **Orchestra** chooses which sections are in the patch.
+- **Layers** brings sections in as you play louder: strings from pp, woodwinds around mp, horns at
+  mf, low brass and trumpets at f. At zero every section plays at every dynamic.
+
+Techniques, keyswitches, figures, chord motion, legato and MPE all work the same either way.
+
 ## Legato
 
 With legato on (the **lines** page), a line moves legato when you join its notes: overlap them, or

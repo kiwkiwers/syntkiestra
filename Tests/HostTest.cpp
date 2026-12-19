@@ -216,6 +216,28 @@ int main (int argc, char** argv)
         bad = play (2.0, chord, rms);
         check (bad == 0 && db (rms[0]) > -50.0, "plays after loading");
     }
+    // arranger off, strings only: like a string ensemble patch, the brass outputs stay silent
+    std::printf ("arranger off:\n");
+    {
+        auto* arr = findParam ("arranger"); auto* orch = findParam ("orchestra");
+        check (arr != nullptr && orch != nullptr, "arranger and orchestra parameters exist");
+        if (arr != nullptr && orch != nullptr)
+        {
+            arr->setValueNotifyingHost (1.0f); orch->setValueNotifyingHost (1.0f / 6.0f);
+            std::printf ("  arranger %s, orchestra %s\n", arr->getCurrentValueAsText().toRawUTF8(), orch->getCurrentValueAsText().toRawUTF8());
+            // let what was playing before fade out first
+            play (3.0, [] (int k, juce::MidiBuffer& m) { if (k == 0) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); }, rms);
+            bad = play (3.0, chord, rms);
+            printRms();
+            double strings = 0.0, brass = 0.0;
+            for (int c = 1; c <= 5; ++c) strings += rms[c];
+            for (int c = 7; c <= 9; ++c) brass += rms[c];
+            check (bad == 0 && db (strings) > -50.0, "strings play");
+            check (brass == 0.0 && rms[6] == 0.0, "woodwinds and brass stay silent");
+            arr->setValueNotifyingHost (0.0f); orch->setValueNotifyingHost (0.0f);
+        }
+    }
+
     // a session from 1.1: one brass section. Horns, trumpets and low brass all take its settings.
     std::printf ("session from 1.1:\n");
     {

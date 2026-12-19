@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0
+
+Arranger off
+- An arranger switch (on the arrange page and next to the keyboard). With it off you play
+  syntkiestra like a tutti patch: every note sounds as played, with no added octaves, revoicing,
+  harmony, counter-line, pedal note or entry gestures.
+- Zones: Ranges gives each section its own part of the keyboard with soft handovers (basses lowest,
+  then celli, violas and violins), Split puts the low sections in the left hand and the high ones in
+  the right (click Split point, then play a key to set it), Unison lets every section that can reach
+  a note play it.
+- Orchestra: full, strings, woodwinds, brass, or strings with winds, horns or all the brass.
+- Layers: sections join as you play louder, strings from pp, woodwinds around mp, horns at mf,
+  low brass and trumpets at f, fading in rather than switching on.
+- A legato line passing from one section's zone into another's fades across instead of attacking.
+- New presets: String Ensemble, Full Orchestra, Strings and Horns, Low and High, Brass Ensemble.
+
+Steadier arranging
+- Sections only change what they play when they get a note you just played. Adding a note or
+  letting one go no longer moves other sections onto different notes.
+- Chords played a few milliseconds apart, as hands do, no longer make sections attack the first note
+  and then start again on another: players who have only just started take their final note directly.
+- Adding a note on top of a held chord no longer counts as a legato move from one of the chord's
+  notes.
+- Notes that arrive just after the first notes of a phrase join its entry gesture.
+- Arranging reacts to every arranging control again when the counter-line is on.
+
 ## 1.3.0
 
 Chord motion

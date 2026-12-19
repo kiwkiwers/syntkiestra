@@ -180,7 +180,7 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
 #keys{margin:0 28px;border-top:1px solid var(--line);padding-top:4px}
 .krow{display:flex;justify-content:space-between;align-items:center;height:32px;font-size:13px;color:var(--dim)}
 .krow .chips{gap:6px}
-#hold.on{color:var(--c1);background:var(--chip2)}
+#hold.on,#arrb.on{color:var(--c1);background:var(--chip2)}
 #ksw{font-size:13px;color:var(--faint);gap:0}#ksw>b{font-weight:400;color:var(--dim);margin-right:10px}
 #ksw button{font-size:13px}#ksw button.on{color:var(--ink)}#ksw>i{padding:0 5px}
 #kb{width:1224px;height:96px;touch-action:none;cursor:pointer}
@@ -195,7 +195,7 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
 </style>
 <section id="keys">
   <div class="krow"><span id="khint">Computer keys A to K play from C4. Z and X change octave.</span><span class="slash" id="ksw"></span>
-    <span class="chips"><button class="chip" id="hold" data-help="Hold keeps notes sounding after you let go. Click a key again to release it.">Hold</button><button class="chip" id="panic" data-help="Stop every note right now.">Stop all</button></span></div>
+     <span class="chips"><button class="chip" id="arrb" data-help="Arranger on: the orchestra arranges what you play. Off: you play it like an instrument, each note by the sections whose zone covers it.">Arranger on</button><button class="chip" id="hold" data-help="Hold keeps notes sounding after you let go. Click a key again to release it.">Hold</button><button class="chip" id="panic" data-help="Stop every note right now.">Stop all</button></span></div>
   <canvas id="kb" width="1224" height="96" aria-label="Keyboard with section ranges"></canvas>
 </section>
 <footer>
@@ -323,7 +323,7 @@ const PAL=['#63a270','#3ba495','#7091cd','#838bcc','#9f81c1','#b879a6','#c5777a'
 // controls are coloured by what they change. All share one lightness and saturation (OKLCH L .655, C .098).
 const SECCOL={v1:"#63a270",v2:"#3ba495",va:"#38a0b5",vc:"#5c96c9",cb:"#838bcc",ww:"#92974c",br:"#bc834f",tp:"#b28946",lb:"#c67871"};
 const CATS={orch:['who plays','#7d9d5b'],time:['timing','#7091cd'],motion:['movement','#9f81c1'],pitch:['pitch','#b879a6'],level:['loudness','#c5777a'],tone:['tone','#aa8d44'],space:['space','#32a3a6']};
-const CATOF={drama:'motion',lgap:'time',harm:'orch',key:'orch',scale:'orch',ctr:'orch',ctrrate:'time',ctrmove:'motion',fdyn:'level',morph:'orch',shorts:'time',scoop:'pitch',fswing:'time',faccent:'level',mode:'orch',style:'orch',voicing:'orch',double:'orch',legato:'orch',pedal:'orch',suspend:'orch',size:'orch',glide:'time',spread:'time',sync:'time',human:'time',vibdelay:'time',attack:'time',swelltime:'time',release:'time',predelay:'time',decay:'time',shape:'motion',depth:'motion',breath:'motion',bowing:'motion',weight:'motion',motion:'motion',drift:'pitch',vib:'pitch',tuning:'pitch',ens:'pitch',octave:'pitch',lift:'level',swell:'level',range:'level',vel:'level',dyn:'level',volume:'level',color:'tone',body:'tone',air:'tone',bite:'tone',room:'space',space:'space',distance:'space',width:'space',bleed:'space',mix:'space'};
+const CATOF={arranger:'orch',zones:'orch',orch:'orch',split:'orch',layers:'level',drama:'motion',lgap:'time',harm:'orch',key:'orch',scale:'orch',ctr:'orch',ctrrate:'time',ctrmove:'motion',fdyn:'level',morph:'orch',shorts:'time',scoop:'pitch',fswing:'time',faccent:'level',mode:'orch',style:'orch',voicing:'orch',double:'orch',legato:'orch',pedal:'orch',suspend:'orch',size:'orch',glide:'time',spread:'time',sync:'time',human:'time',vibdelay:'time',attack:'time',swelltime:'time',release:'time',predelay:'time',decay:'time',shape:'motion',depth:'motion',breath:'motion',bowing:'motion',weight:'motion',motion:'motion',drift:'pitch',vib:'pitch',tuning:'pitch',ens:'pitch',octave:'pitch',lift:'level',swell:'level',range:'level',vel:'level',dyn:'level',volume:'level',color:'tone',body:'tone',air:'tone',bite:'tone',room:'space',space:'space',distance:'space',width:'space',bleed:'space',mix:'space'};
 const PAGECAT={texture:'motion',lines:'motion',arrange:'orch',gesture:'motion',life:'pitch',tone:'tone',shape:'level',hall:'space'};
 const catCol=id=>CATS[CATOF[id]]?.[1];
 const WHEEL=['#c2778e','#c67871','#c07f57','#b28946','#9b9448','#7d9d5b','#5ba377','#3ba495','#34a1b0','#4c9ac3','#6d91cd','#8b88ca','#a57fbc','#b879a6'];
@@ -374,14 +374,19 @@ const dbLvP=x=>clamp(.8*Math.pow(10,x/40));
 const MARKS=['ppp','pp','p','mp','mf','f','ff','fff'];
 const sizeName=v=>v<.15?'Soloists':v<.4?'Ensemble':v<.65?'Chamber':v<.88?'Symphonic':'Full tutti';
 
-P('arrange','mode','Mode',0,{opts:['Auto','Tutti','Melody','Split']},'How your notes are shared between sections.');
-P('arrange','style','Style',0,{opts:['Romantic','Cinematic','Chamber','Minimal']},'Habits of the arranger: when winds and brass join, how much doubling.');
-P('arrange','voicing','Voicing',1,{opts:['Close','Open','Wide']},'Spacing between sections.');
-P('arrange','double','Doubling',.4,{},'How often sections double each other in octaves as the orchestra grows.');
-P('arrange','lift','Lift',.5,{min:0,max:6,unit:' dB',dec:1},'Extra level and vibrato for the melody on top.');
-P('arrange','harm','Harmonize',0,{opts:['Off','Thirds','Triads','Full']},'Play one note and the orchestra harmonizes it in the key. Arpeggios and glides stay in the scale.');
-P('arrange','key','Key',0,{opts:['Auto','C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],asBar:true,fmt:v=>v?KEYN[v]:'Auto, '+keyText(keyNow())},'The key for Harmonize and the counter-line. Auto listens to what you play.');
-P('arrange','scale','Scale',0,{opts:['Major','Minor','Dorian','Mixolydian','Harm. minor','Lydian']},'The scale used with a fixed key. Auto picks major or minor by itself.');
+P('arrange','arranger','Arranger',0,{opts:['On','Off']},'On, the orchestra arranges what you play. Off, you play it like an instrument: each note sounds as played, by the sections whose zone covers it.');
+P('arrange','mode','Mode',0,{show:()=>V('arranger')!==1,opts:['Auto','Tutti','Melody','Split']},'How your notes are shared between sections.');
+P('arrange','style','Style',0,{show:()=>V('arranger')!==1,opts:['Romantic','Cinematic','Chamber','Minimal']},'Habits of the arranger: when winds and brass join, how much doubling.');
+P('arrange','voicing','Voicing',1,{show:()=>V('arranger')!==1,opts:['Close','Open','Wide']},'Spacing between sections.');
+P('arrange','double','Doubling',.4,{show:()=>V('arranger')!==1,},'How often sections double each other in octaves as the orchestra grows.');
+P('arrange','zones','Zones',0,{opts:['Ranges','Split','Unison'],show:()=>V('arranger')===1},'Which sections play each note when the arranger is off.');
+P('arrange','orch','Orchestra',0,{opts:['Full','Strings','Winds','Brass','Str + winds','Str + horns','Str + brass'],show:()=>V('arranger')===1},'Which sections are in the patch.');
+P('arrange','split','Split point',.5,{fmt:v=>nname(36+Math.round(v*48)),show:()=>V('arranger')===1},'Below this key the low sections play, from it up the high sections. Click, then play a key to set it.');
+P('arrange','layers','Layers',.6,{show:()=>V('arranger')===1},'Sections join as you play louder: strings from pp, woodwinds around mp, horns at mf, low brass and trumpets at f. At zero every section plays at every dynamic.');
+P('lines','lift','Lift',.5,{min:0,max:6,unit:' dB',dec:1},'Extra level and vibrato for the melody on top.');
+P('arrange','harm','Harmonize',0,{show:()=>V('arranger')!==1,opts:['Off','Thirds','Triads','Full']},'Play one note and the orchestra harmonizes it in the key. Arpeggios and glides stay in the scale.');
+P('arrange','key','Key',0,{show:()=>V('arranger')!==1,opts:['Auto','C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],asBar:true,fmt:v=>v?KEYN[v]:'Auto, '+keyText(keyNow())},'The key for Harmonize and the counter-line. Auto listens to what you play.');
+P('arrange','scale','Scale',0,{show:()=>V('arranger')!==1,opts:['Major','Minor','Dorian','Mixolydian','Harm. minor','Lydian']},'The scale used with a fixed key. Auto picks major or minor by itself.');
 P('lines','legato','Legato',1,{opts:['Off','Poly']},'How players move from note to note. Poly gives every line its own legato, so a held note stays put while another moves.');
 P('lines','glide','Transition',.3,{min:20,max:600,unit:' ms',sk:1.6},'How long a legato move takes. Each section moves its own way: strings shift, winds slur, brass lip slur.');
 P('lines','drama','Drama',.35,{},'How much the moves show. Low is a clean change of finger, high is an expressive slide with the bow lightening, a dip in the breath, a horn smear or a trombone glissando.');
@@ -523,6 +528,9 @@ const DP=Object.fromEntries(D.map(d=>[d.id,d]));
 const destLabel=id=>{const d=DP[id];if(!d)return id;return d.tsec?S[d.tsec].short+' '+d.label.toLowerCase():d.sec?S[d.sec].short+' level':d.label};
 const MACROS=[['size',CATS.orch[1]],['dyn',CATS.level[1]],['motion',CATS.motion[1]],['space',CATS.space[1]]];
 const OPTHELP={
+ arranger:['The orchestra arranges what you play: voicing, doubling, divisi, harmony.','You play it like an instrument: each note sounds as played, by the sections whose zone covers it.'],
+ zones:['Each section plays its own part of the keyboard, with soft handovers between them: basses lowest, then celli, violas and violins.','Low sections play below the split point, high sections from it up.','Every section that can reach the note plays it.'],
+ orch:['Every section.','Strings only.','Woodwinds only.','Horns, trumpets and low brass.','Strings and woodwinds.','Strings and horns.','Strings and all the brass.'],
  harm:['Every note you play sounds as played.','A third or sixth under each single note.','A full triad under each single note.','A triad with the root in the bass under each single note.'],
  scale:['Major.','Natural minor.','Dorian: minor with a raised sixth.','Mixolydian: major with a flat seventh.','Harmonic minor: minor with a raised seventh.','Lydian: major with a raised fourth.'],
  ctr:['No counter-line.','Second violins play the counter-line.','Violas play the counter-line.','Celli play the counter-line, high in their range.','Woodwinds play the counter-line.','Horns play the counter-line.','Trombones and tuba play the counter-line.'],
@@ -563,6 +571,7 @@ const isOff=d=>{
  if(d.id==='ctrrate'||d.id==='ctrmove')return!st.v.ctr;
  if(d.id==='glide'||d.id==='drama'||d.id==='lgap')return!st.v.legato;
  if(d.id.startsWith('cd_'))return!st.v['cm_'+d.tsec];
+ if(d.id==='split')return st.v.zones!==1;
  if(d.id==='scale')return!st.v.key;
  if(d.msrc&&d.id.endsWith('_rate')&&d.id.startsWith('lfo'))return st.v[d.msrc+'_sync']>0;
  if(d.tsec&&/^(fdiv|flen|fshift)_/.test(d.id))return!st.v['fig_'+d.tsec];
@@ -576,7 +585,24 @@ function famOn(f){
  return sz>(s==='Cinematic'?.55:s==='Chamber'?.92:s==='Minimal'?.95:.7);
 }
 // brass joins section by section as the orchestra grows: horns, then low brass, then trumpets
+const ZONE={v1:[67,100],v2:[60,93],va:[48,66],vc:[36,59],cb:[28,47],ww:[57,96],br:[43,70],tp:[60,84],lb:[28,55]},SPLITLOW={vc:1,cb:1,br:1,lb:1};
+const LAYER_IN={v1:0,v2:0,va:0,vc:0,cb:0,ww:.34,br:.48,tp:.68,lb:.6};
+const direct=()=>V('arranger')===1;
+function inOrch(s){const f=s.fam;switch(V('orch')){case 1:return f==='str';case 2:return f==='wnd';case 3:return f==='brs';case 4:return f!=='brs';case 5:return f==='str'||s.id==='br';case 6:return f!=='wnd';default:return true}}
+function zoneW(s,n){if(n<s.lo||n>s.hi)return 0;const[lo,hi]=ZONE[s.id],ss=t=>{t=clamp(t);return t*t*(3-2*t)};return n<lo?ss((n-(lo-4))/4):n>hi?1-ss((n-hi)/4):1}
+const splitNote=()=>36+Math.round(V('split')*48);
+function directArrange(notes){
+ const out={},cand={},zones=V('zones'),sp=splitNote();
+ for(const n of notes){const w={};let best=0;
+  for(const s of SECTIONS){if(!inOrch(s)||!seatedNow(s)||n<s.lo||n>s.hi)continue;
+   if(zones===2)w[s.id]=1;else{if(zones===1&&!!SPLITLOW[s.id]!==(n<sp))continue;w[s.id]=zoneW(s,n)}best=Math.max(best,w[s.id])}
+  if(best<.3){let bs=null,bd=1e9;for(const s of SECTIONS){if(!inOrch(s)||!seatedNow(s)||n<s.lo||n>s.hi)continue;const[lo,hi]=ZONE[s.id],d=n<lo?lo-n:n>hi?n-hi:0;if(d<bd){bd=d;bs=s.id}}if(bs)w[bs]=1}
+  for(const id in w)if(w[id]>.02)(cand[id]||(cand[id]=[])).push([n,w[id]])}
+ for(const id in cand){const s=S[id],mid=(ZONE[id][0]+ZONE[id][1])/2,cap=Math.max(1,Math.min(DIVCAP[id],seatedNow(s)));
+  out[id]=cand[id].sort((a,b)=>a[1]!==b[1]?b[1]-a[1]:Math.abs(a[0]-mid)-Math.abs(b[0]-mid)).slice(0,cap).map(x=>x[0]).sort((a,b)=>a-b)}
+ return out}
 function secUp(s){
+ if(direct())return inOrch(s);
  if(!famOn(s.fam))return false;const sz=V('size'),y=O('style');
  if(s.id==='lb')return sz>(y==='Cinematic'?.59:y==='Chamber'?.95:y==='Minimal'?.97:.74);
  if(s.id==='tp')return sz>(y==='Cinematic'?.63:y==='Chamber'?.97:y==='Minimal'?.99:.79);
@@ -703,10 +729,14 @@ function delays(fixed){
  }
  return out;
 }
-function rearrange(){
- const now=performance.now(),notes=withHarm(notesNow()),out=notes.length?arrange(notes):{};
- if(notes.length&&O('pedal')==='On'){if(pedalNote==null)pedalNote=fitR(S.cb,notes[0]);if(pedalNote!=null)out.cb=[pedalNote]}
- const cs=CTRSEC[V('ctr')];
+let prevNotes=new Set();
+function rearrange(reshuffle){
+ const now=performance.now(),dir=direct(),notes=dir?notesNow():withHarm(notesNow()),out=notes.length?(dir?directArrange(notes):arrange(notes)):{};
+ // like the engine: a section changes its part only when it gets a note you just played
+ const fresh=new Set(notes.filter(n=>!prevNotes.has(n))),live=new Set(notes);prevNotes=live;
+ if(!dir&&!reshuffle&&!engLive())for(const s of SECTIONS){const w=out[s.id]||[];if(w.some(n=>fresh.has(n)))continue;out[s.id]=voices[s.id].map(v=>Math.round(v.res?v.res.to:v.t)).filter(n=>live.has(n)||notes.some(m=>(m-n)%12===0))}
+ if(!dir&&notes.length&&O('pedal')==='On'){if(pedalNote==null)pedalNote=fitR(S.cb,notes[0]);if(pedalNote!=null)out.cb=[pedalNote]}
+ const cs=dir?null:CTRSEC[V('ctr')];
  if(cs&&notes.length&&secUp(S[cs])){const s=S[cs],ch=new Set(notes.map(pcOf)),c0=Math.round((s.lo+s.hi)/2)-3;let n=c0;for(let d=0;d<12;d++){if(ch.has(pcOf(c0-d))){n=c0-d;break}if(ch.has(pcOf(c0+d))){n=c0+d;break}}out[cs]=[n]}
  if(!notes.length)pedalNote=null;
  const silent=SECTIONS.every(s=>!voices[s.id].length), del=silent&&notes.length?delays(false):null;
@@ -953,14 +983,15 @@ $('#tabs').addEventListener('contextmenu',e=>{
  const id=b.dataset.page;locks[id]=!locks[id];b.querySelector('.lock').classList.toggle('on',!!locks[id]);store.set('locks',locks);
  toast((locks[id]?'Locked ':'Unlocked ')+PAGES.find(p=>p[0]===id)[1]+(locks[id]?'. Random leaves it alone.':''));
 });
+const LANEHELP_DIRECT='Where each section plays on the keyboard. Bright dots are its zone, faint dots fade out past it, and the right column shows the dynamic each section joins at.';
 const LANEHELP={texture:'What each section does with the chord you hold, over the last few seconds. Steps are moves to another chord note, zigzags are trills and flutters, high dots are harmonics. Click a row to choose its section.',lines:'How each family moves from one note to the next, and how long a silence can be before a note starts fresh. Hover a control to see what it changes.',arrange:'Each section\'s part over the last few seconds. Hover Mode, Style or Voicing words to preview them on the right.',gesture:'When each section enters after a new chord. Hover a shape to preview it.',life:'Each section along one held note: drift, breathing, vibrato fading in and staggered bow changes.',tone:'The harmonics of one player. Hover a control to see which part it changes.',shape:'One held note: attack, swell while you hold it, and release. The dim line is the softest dynamic.',hall:'How the room answers a note: the direct sound, early reflections and the tail. Hover a room to preview it.',mix:'Section levels. Bright squares show what each section is playing now.',tech:'The harmonics and noise of one player in the chosen section, and how the technique moves over time. Hover a technique to hear it in your head first.',figures:'Sixteen steps of every section\'s figure. Big squares are accents, the bright column is where each section is now. Click a row to choose its section; with Custom, click steps to draw.',mod:'What the chosen modulator does over time, and every route on the right. Drag a route sideways to set its depth.'};
 function setPage(p){
  const changed=p!==page;page=p;$$('.tab').forEach(t=>{t.classList.toggle('on',t.dataset.page===p);t.setAttribute('aria-selected',t.dataset.page===p)});
- $('#lane').dataset.help=`<b>${PAGES.find(x=>x[0]===p)[1]}</b> ${LANEHELP[p]}`;
+ $('#lane').dataset.help=`<b>${PAGES.find(x=>x[0]===p)[1]}</b> ${p==='arrange'&&direct()?LANEHELP_DIRECT:LANEHELP[p]}`;
  renderTiles(changed);store.set('page',p);laneT=performance.now();
 }
 function tileHTML(d,col,i){
- const cols=d.type==='choice'&&!d.asBar&&d.opts.length>7;
+ const cols=d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide);
  const mid=d.type==='choice'&&!d.asBar
   ?`<div class="opts ${cols?'cols':'n'+d.opts.length}">${d.opts.map((o,i)=>`<span data-o="${i}">${esc(o)}</span>`).join('')}</div>`
   :`<div class="bar"><i class="f"></i><b class="dm"></b></div>`;
@@ -968,7 +999,7 @@ function tileHTML(d,col,i){
  return`<div class="tile${cols?' wide':''}" tabindex="0" role="slider" aria-label="${esc(d.label)}" data-p="${d.id}" style="--c:${col};--i:${i}"><div class="lbl"><i class="dot"></i>${esc(page==='figures'&&d.tsec?S[d.tsec].short+' '+d.label.toLowerCase():d.label)}</div>${mid}<div class="val"></div>${tail}</div>`;
 }
 function renderTiles(anim){
- const ds=D.filter(d=>d.page===page&&!d.hidden&&(!d.tsec||d.tsec===techSec)&&(!d.msrc||d.msrc===modSrc)),t=$('#tiles');
+ const ds=D.filter(d=>d.page===page&&!d.hidden&&(!d.show||d.show())&&(!d.tsec||d.tsec===techSec)&&(!d.msrc||d.msrc===modSrc)),t=$('#tiles');
  t.classList.toggle('anim',!!anim);
  const pick=page==='tech'||page==='texture'?pickHTML('sec'):page==='mod'?pickHTML('mod'):'',k=pick?1:0;t.classList.toggle('p9',page==='mix');
  t.innerHTML=pick+ds.map((d,i)=>tileHTML(d,d.sec?S[d.sec].col:d.tsec?S[d.tsec].col:d.msrc?SRCC[d.msrc]:catCol(d.id)||'#888',i+k)).join('');
@@ -1067,7 +1098,9 @@ function setV(id,v,src){
 function after(id){
  if(/^t_|^tm_|^fig_|^fdiv_/.test(id)){const sec=id.split('_')[1];['ta_','tr_','fdiv_','flen_','fshift_'].forEach(p=>DP[p+sec]&&upd(p+sec));const pk=$('[data-pick="sec"] .map');if(pk&&sec===techSec)pk.textContent=secTail(sec);if(/^t_/.test(id))renderKsw()}
  if(/^lfo\d_sync$/.test(id))upd(id.replace('sync','rate'));
- if(['mode','style','voicing','double','size','octave','pedal','harm','key','scale','ctr'].includes(id))rearrange();
+ if(['mode','style','voicing','double','size','octave','pedal','harm','key','scale','ctr','arranger','zones','orch','split'].includes(id))rearrange(true);
+ if(id==='arranger'){if(page==='arrange')renderTiles(false);updArrChip()}
+ if(id==='zones'&&page==='arrange')upd('split');
  if(id==='key'||id==='scale'||id==='harm')upd('key');
  if(id==='fig_'+techSec||id==='fdyn')laneT=performance.now();
 }
@@ -1128,6 +1161,11 @@ const FACT=[
  {name:'Singing Line',cat:'Expressive',tags:['legato','portamento','melody'],desc:'An expressive solo line: slow, audible shifts and plenty of vibrato on the top voice.',v:{mode:2,size:.42,glide:.55,drama:.85,lgap:.6,vib:.66,lift:.8,vibdelay:.25}},
  {name:'Drawn Ostinato',cat:'Motion',tags:['custom figure','tempo','rhythm'],desc:'Hand-drawn rhythms: the first violins and the celli answer each other in sixteenths.',v:{fig_v1:7,fdiv_v1:3,flen_v1:.35,fig_vc:7,fdiv_vc:3,flen_vc:.45,faccent:.75,size:.7},figs:{steps:[0xB5B5,0x5555,0x5555,0x4A4A,0x5555,0x5555,0x5555,0x5555,0x5555],accents:[0x1111,0x0101,0x0101,0x0202,0x0101,0x0101,0x0101,0x0101,0x0101]}},
  {name:'Waking Ostinato',cat:'Motion',tags:['figures','dynamics','build'],desc:'Strings hold their chords when you play softly and break into a pulse as you push the mod wheel past mezzo-forte.',v:{fig_v2:1,fdiv_v2:3,fig_va:1,fdiv_va:3,fig_vc:3,fdiv_vc:3,fdyn:.55,size:.75,shape:1}},
+ {name:'String Ensemble',cat:'Patches',tags:['arranger off','strings','playable'],desc:'A string ensemble you play like an instrument: basses, celli, violas and violins each take their own part of the keyboard.',v:{arranger:1,zones:0,orch:1,layers:0,size:.75}},
+ {name:'Full Orchestra',cat:'Patches',tags:['arranger off','tutti','dynamics'],desc:'The whole orchestra under your hands: strings from pp, woodwinds join around mp, horns at mf, trumpets and low brass at f.',v:{arranger:1,zones:0,orch:0,layers:.75,size:.85}},
+ {name:'Strings and Horns',cat:'Patches',tags:['arranger off','strings','horns'],desc:'Strings with horns filling in the middle as you play harder.',v:{arranger:1,zones:0,orch:5,layers:.6,size:.75}},
+ {name:'Low and High',cat:'Patches',tags:['arranger off','split','two hands'],desc:'Left hand plays basses, celli, horns and low brass; right hand violins, violas, woodwinds and trumpets. Click the split point, then play a key to move it.',v:{arranger:1,zones:1,orch:0,split:.5,layers:.5,size:.8}},
+ {name:'Brass Ensemble',cat:'Patches',tags:['arranger off','brass'],desc:'Horns, trumpets and trombones with tuba as one playable section.',v:{arranger:1,zones:0,orch:3,layers:.4,size:.9,dyn:.6}},
  {name:'Airy Flutters',cat:'Textures',tags:['chord motion','flautando','soft'],desc:'Hold a chord: the strings flutter between its notes over a soft flautando.',v:{size:.62,dyn:.38,cm_v1:2,cm_v2:2,cm_va:2,t_v1:1,t_v2:1,t_va:1,ta_v1:.7,ta_v2:.7,ta_va:.7,cd_v1:.6,cd_v2:.55,cd_va:.5,vib:.3,space:.6}},
  {name:'Flowing Strings',cat:'Textures',tags:['chord motion','wander','evolving'],desc:'Flutters and alternations while every bow drifts between sul tasto and sul ponticello.',v:{size:.7,dyn:.45,cm_v1:2,cm_v2:3,cm_va:3,cm_vc:3,cd_v1:.55,cd_v2:.5,cd_va:.45,cd_vc:.35,cw_v1:.7,cw_v2:.7,cw_va:.6,cw_vc:.5,cmspeed:.4,space:.6}},
  {name:'Chord Glides',cat:'Textures',tags:['chord motion','glide','cinematic'],desc:'Players slide slowly between the notes of your chord, each at their own moment.',v:{size:.75,dyn:.5,cm_v1:4,cm_v2:4,cm_va:4,cm_vc:4,cd_v1:.5,cd_v2:.5,cd_va:.45,cd_vc:.35,cmspeed:.35,vib:.4,space:.65,decay:.6}},
@@ -1246,7 +1284,7 @@ $('#psave').onclick=()=>{
 $('#rand').onclick=()=>{
  const pages=PAGES.map(p=>p[0]).filter(p=>p!=='mix'&&p!=='figures'&&!locks[p]);
  if(!pages.length){toast('Every page is locked');return}
- const KEEP=new Set(['octave','harm','key','scale','ctr','legato','lgap']);
+ const KEEP=new Set(['octave','harm','key','scale','ctr','legato','lgap','arranger','zones','orch','split']);
  act(()=>{for(const d of D){if(!pages.includes(d.page)||KEEP.has(d.id))continue;setV(d.id,d.type==='choice'?Math.floor(Math.random()*d.opts.length):.1+Math.random()*.8)}});
  toast('Random settings on '+pages.length+' pages');
 };
@@ -1271,7 +1309,9 @@ plug.addEventListener('pointermove',e=>{
  }
  hoverInfo(e);
 });
-const endPg=()=>{if(!pg)return;if(!pg.moved&&pg.d.type==='choice'&&!pg.d.asBar){setV(pg.id,pg.opt!=null?pg.opt:st.v[pg.id]+1);hovOpt=null}pg.el.classList.remove('drag');Host.end(pg.id);commitUndo();showVal(pg.id);pg=null};
+let learnSplit=false;
+function setSplitFrom(n){if(!learnSplit)return;learnSplit=false;act(()=>setV('split',clamp((n-36)/48)));markEdited();toast('Split at '+nname(Math.max(36,Math.min(84,n))))}
+const endPg=()=>{if(!pg)return;if(!pg.moved&&pg.id==='split'){learnSplit=!learnSplit;if(learnSplit)toast('Play a key to set the split point')}if(!pg.moved&&pg.d.type==='choice'&&!pg.d.asBar){setV(pg.id,pg.opt!=null?pg.opt:st.v[pg.id]+1);hovOpt=null}pg.el.classList.remove('drag');Host.end(pg.id);commitUndo();showVal(pg.id);pg=null};
 plug.addEventListener('pointerup',endPg);plug.addEventListener('pointercancel',endPg);
 plug.addEventListener('pointerleave',()=>{hovEl=null;hovParam=null;hovOpt=null;focusSec=null});
 plug.addEventListener('dblclick',e=>{const el=e.target.closest('[data-p]');if(!el||e.target.closest('.ms')||e.target.closest('[data-o]'))return;const id=el.dataset.p;act(()=>setV(id,DP[id].d));showVal(id)});
@@ -1414,8 +1454,27 @@ const note=(c,t,x,y,al='left',col=DIMC)=>{c.font=FONT;c.textBaseline='alphabetic
 let hcol=null;
 const band=(c,x0,x1)=>{c.fillStyle=hcol?rgba(hcol,.16):PANEL;c.fillRect(Math.min(x0,x1),0,Math.abs(x1-x0),LH)};
 const vline=(c,x,col)=>{c.fillStyle=col;for(let y=0;y<LH-16;y+=4)c.fillRect(x,y,1,2)};
+// arranger off: where each section plays on the keyboard, how strongly, and from which dynamic
+function drawZones(c,now,hl){
+ const x0=70,xr=LW-58,P0=24,P1=104,px=n=>x0+(n-P0)/(P1-P0)*(xr-x0),zones=V('zones'),sp=splitNote(),lay=V('layers');
+ const held=new Set(notesNow());let lowest=1;for(const s of SECTIONS)if(inOrch(s))lowest=Math.min(lowest,LAYER_IN[s.id]);
+ rowLabels(c,null);
+ for(const n of held){c.fillStyle='#2f3336';c.fillRect(px(n)-1,4,3,LH-20)}
+ SECTIONS.forEach((s,i)=>{
+  const y=rowY(i),on=inOrch(s);
+  for(let n=Math.max(P0,s.lo);n<=Math.min(P1,s.hi);n++){
+   let w=zones===2?1:zoneW(s,n);if(zones===1&&!!SPLITLOW[s.id]!==(n<sp))w=0;
+   const a=on?.14+.86*w:.1,big=held.has(n)&&on&&voices[s.id].some(v=>Math.round(v.t)===n);
+   c.fillStyle=big?s.col:rgba(on?s.col:OFFC,a*(big?1:.75));sq(c,px(n),y,big?3.4:2)}
+  if(on&&lay>.001){const thr=(LAYER_IN[s.id]-lowest)*(.6+.4*lay);if(thr>0)note(c,'from '+MARKS[Math.min(7,Math.max(0,Math.round(thr*8)))],LW-2,y+4.5,'right',hl==='layers'?INK:'#6d7174');else note(c,'always',LW-2,y+4.5,'right','#55595c')}
+ });
+ if(zones===1){const x=px(sp-.5);c.fillStyle=hl==='split'||learnSplit?INK:'#a7aaad';c.fillRect(x,2,1.5,LH-18);note(c,(learnSplit?'play a key':'split ')+(learnSplit?'':nname(sp)),x+4,10,'left',hl==='split'||learnSplit?INK:DIMC)}
+ for(const n of[36,48,60,72,84,96])note(c,nname(n),px(n),LH-2,'center','#55595c');
+ note(c,learnSplit?'Play a key to set the split point':zones===1?'Click here to move the split':'What you play is what sounds',LW-2,LH-2,'right',learnSplit?INK:DIMC);
+}
 const LANES={
  arrange(c,now,hl){
+  if(direct()){drawZones(c,now,hl);return}
   const pY=p=>LH-8-(p-26)/76*(LH-16);c.font=FONT;c.textBaseline='middle';c.textAlign='left';
   for(const n of[36,60,84]){const y=pY(n);c.fillStyle='#3a3e41';for(let x=30;x<LW;x+=6)c.fillRect(x,y,2,1);c.fillStyle='#6d7174';c.fillText(nname(n),0,y+.5)}
   const prev=hovOpt&&['mode','style','voicing'].includes(hovOpt.id)&&held.size?withV(hovOpt.id,hovOpt.i,()=>arrange(withHarm(notesNow()))):null;
@@ -1683,7 +1742,9 @@ lane.addEventListener('pointermove',e=>{hovEl=lane;const[x,y]=cpos(lane,e,LW,LH)
 if(['gesture','life','mix','figures','texture'].includes(page)&&y<LH-14){if(page==='figures'&&V('fig_'+techSec)===7&&SECTIONS[laneRow(y)].id===techSec){focusSec=techSec;info(`<b>${S[techSec].name}</b> Click a step once for a note, again for an accent, again to clear it.`);return}const i=laneRow(y);focusSec=SECTIONS[i].id;info(`<b>${SECTIONS[i].name}</b> ${LANEHELP[page]}`)}else{focusSec=null;info(lane.dataset.help)}});
 lane.addEventListener('pointerleave',()=>{focusSec=null;stepHover=-1});
 const laneRow=y=>clamp(Math.round((y-9)/11.6),0,SECTIONS.length-1);
-lane.addEventListener('click',e=>{if(page!=='figures'&&page!=='texture')return;const[x,y]=cpos(lane,e,LW,LH);if(y>=LH-14)return;const id=SECTIONS[laneRow(y)].id;
+lane.addEventListener('click',e=>{
+ if(page==='arrange'&&direct()&&V('zones')===1){const[x]=cpos(lane,e,LW,LH),x0=70,xr=LW-58,n=Math.round(24+(x-x0)/(xr-x0)*80);if(n>=36&&n<=84){act(()=>setV('split',(n-36)/48));markEdited();toast('Split at '+nname(n))}return}
+ if(page!=='figures'&&page!=='texture')return;const[x,y]=cpos(lane,e,LW,LH);if(y>=LH-14)return;const id=SECTIONS[laneRow(y)].id;
  if(page==='texture'){techSec=id;renderTiles(false);return}
  // drawing: on the chosen section's row with Custom selected, a click cycles the step: note, accent, off
  const x0=70,xr=LW-58,cw=(xr-x0)/16,col=Math.floor((x-x0)/cw);
@@ -1706,7 +1767,8 @@ let kbBase=60,mouseNote=null;
 function keyAt(x,y){if(y<KT)return null;if(y<KT+42)for(let n=KLO;n<=KHI;n++){const k=keys[n];if(k.b&&x>=k.x&&x<k.x+k.w)return n}for(let n=KLO;n<=KHI;n++){const k=keys[n];if(!k.b&&x>=k.x&&x<k.x+k.w)return n}return null}
 function drawKb(now,dt){
  const c=kctx,fs=fsec();c.clearRect(0,0,KW,KH);
- SECTIONS.forEach((s,i)=>{const y=1+i*2.9,on=secUp(s);c.fillStyle=fs&&fs!==s.id?'#3f4346':on?(audible(s.id)?s.col:rgba(s.col,.35)):'#3f4346';c.fillRect(keyX(Math.max(KLO,s.lo)),y,keyX(Math.min(KHI,s.hi))-keyX(Math.max(KLO,s.lo)),fs===s.id?3:2)});
+ SECTIONS.forEach((s,i)=>{const y=1+i*2.9,on=secUp(s),[lo,hi]=direct()&&V('zones')!==2?ZONE[s.id]:[s.lo,s.hi];c.fillStyle=fs&&fs!==s.id?'#3f4346':on?(audible(s.id)?s.col:rgba(s.col,.35)):'#3f4346';c.fillRect(keyX(Math.max(KLO,lo)),y,keyX(Math.min(KHI,hi))-keyX(Math.max(KLO,lo)),fs===s.id?3:2)});
+ if(direct()&&V('zones')===1){const x=keyX(splitNote());c.fillStyle=INK;c.fillRect(x-1,0,2,KH)}
  const sounding={};
  for(const s of SECTIONS)if(audible(s.id))for(const v of voices[s.id])if(now>=v.on){const n=Math.round(v.t);(sounding[n]||(sounding[n]=[])).push(s.col)}
  c.fillStyle='#6d7174';for(let n=kbBase;n<=kbBase+16&&n<=KHI;n++)sq(c,keyX(n),KT-3,2);
@@ -1722,14 +1784,14 @@ function drawKb(now,dt){
  for(const n in sounding){const k=keys[n];if(!k)continue;const base=k.b?KT+34:KH-24;sounding[n].slice(0,5).forEach((col,j)=>{c.fillStyle=col;sq(c,k.x+k.w/2,base-j*7,5)})}
 }
 const uiHeld=new Set();let eng=null,engT=-1e9;
-function noteOn(n){held.add(n);listenKey(n,.8);if(PLUGIN){uiHeld.add(n);Host.call('uiNote',n,100)}rearrange()}
+function noteOn(n){if(learnSplit){setSplitFrom(n);return}held.add(n);listenKey(n,.8);if(PLUGIN){uiHeld.add(n);Host.call('uiNote',n,100)}rearrange()}
 function noteOff(n){held.delete(n);if(PLUGIN&&uiHeld.has(n)){uiHeld.delete(n);Host.call('uiNote',n,0)}rearrange()}
 /* the engine reports what it is doing about 30 times a second */
 function onEngine(e){
  if(!e||typeof e!=='object')return;eng=e;engT=performance.now();
  const want=new Set(Array.isArray(e.held)?e.held:[]);for(const n of uiHeld)want.add(n);
  let same=want.size===held.size;if(same)for(const n of want)if(!held.has(n)){same=false;break}
- if(!same){for(const n of want)if(!held.has(n))listenKey(n,.8);held.clear();for(const n of want)held.add(n);rearrange()}
+ if(!same){for(const n of want)if(!held.has(n)){listenKey(n,.8);if(learnSplit)setSplitFrom(n)}held.clear();for(const n of want)held.add(n);rearrange()}
  // what each section actually plays: lines, divisi, harmony and the counter-line all come from the engine
  if(Array.isArray(e.pitch)){const now=performance.now();SECTIONS.forEach((s,i)=>{
   const ps=Array.isArray(e.pitch[i])?[...e.pitch[i]].sort((a,b)=>a-b):[],cur=voices[s.id];
@@ -1748,6 +1810,8 @@ const kbUp=()=>{if(mouseNote!=null&&!hold)noteOff(mouseNote);mouseNote=null};
 kb.addEventListener('pointerup',kbUp);kb.addEventListener('pointercancel',kbUp);
 function setHold(on){hold=on;$('#hold').classList.toggle('on',on);if(!on){for(const n of [...uiHeld])noteOff(n);held.clear();rearrange()}}
 $('#hold').onclick=()=>setHold(!hold);
+function updArrChip(){const b=$('#arrb');if(!b)return;b.textContent=direct()?'Arranger off':'Arranger on';b.classList.toggle('on',direct())}
+$('#arrb').onclick=()=>{act(()=>setV('arranger',direct()?0:1));markEdited();updArrChip();toast(direct()?'Arranger off: notes sound as played':'Arranger on')};
 function panic(){if(PLUGIN){Host.call('panic');uiHeld.clear()}held.clear();for(const s of SECTIONS){voices[s.id]=[];delete relT[s.id]}pedalNote=null;rearrange();toast('All notes stopped')}
 $('#panic').onclick=panic;
 const KMAP={a:0,w:1,s:2,e:3,d:4,f:5,t:6,g:7,y:8,h:9,u:10,j:11,k:12,o:13,l:14,p:15,';':16};const kdown=new Map();
@@ -1848,7 +1912,9 @@ function applyExtra(x){
  lastStage=JSON.stringify(stagePayload());lastRoutes=JSON.stringify(st.routes);lastUi=JSON.stringify(uiPayload());lastFigs=JSON.stringify(figs);
 }
 let lastT=performance.now();
+let lastDirect=null;
 function loop(now){
+ if(direct()!==lastDirect){lastDirect=direct();updArrChip();if(page==='arrange'){renderTiles(false);setPage&&$('#lane')&&($('#lane').dataset.help=`<b>Arrange</b> ${lastDirect?LANEHELP_DIRECT:LANEHELP.arrange}`)}}
  const dt=Math.min(64,now-lastT);lastT=now;stepVoices(now,dt);rec(now);
  const lit=drawStage(now,dt);drawLane(now);drawKb(now,dt);drawMacros(now);drawLiveMods(now);meter(now);syncHost(now);
  const seated=seatedFor(V('size')),pk=(engLive()?Math.min(eng.players||0,seated):lit)+' of '+seated+' playing';if(pk!==lastLit){lastLit=pk;$('#players').textContent=pk}
