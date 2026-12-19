@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.3.0
+
+Chord motion
+- A new texture page. Each section can move between the notes of the chord you hold, every player
+  at their own moment, inspired by chordal string textures:
+  - Trill: each player trills up to the nearest chord note, at their own speed.
+  - Flutter: short, uneven bursts of quick trills to a chord note close by, or a quick tremolo when
+    there is none.
+  - Alternate: now and then a player slurs to another note of the chord and back.
+  - Glide: the same with slow slides.
+  - Harmonics (overtones for winds and brass): now and then a player gives way to a short, glassy
+    note an octave or more above the chord.
+- Density sets how many players move and how often; Speed sets how fast, for every section.
+- Wander: the bow drifts between sul tasto and sul ponticello (or the colour of the tone drifts),
+  each player their own way. Combined with flautando or flutter it gives airy and flowing textures.
+- Chord motion combines with every technique, and follows the chord as you change it.
+
+Smart trills
+- Trill techniques and their keyswitches now trill to a note of the chord you hold (a half step to a
+  major third above). Set Trills to Fixed for the old half and whole steps. Projects saved with
+  earlier versions keep fixed trills.
+
+Presets
+- Airy Flutters, Flowing Strings, Chord Glides, Glass Harmonics and Woodwind Murmurs.
+
 ## 1.2.0
 
 Brass

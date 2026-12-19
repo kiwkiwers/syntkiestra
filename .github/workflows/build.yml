@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph
+  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill
 
 jobs:
   windows:

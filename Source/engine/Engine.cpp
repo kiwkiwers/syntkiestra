@@ -243,6 +243,11 @@ struct Engine::Impl
         float frozen[6] {};   // expression captured while live: bend, press, slide, lift, ji, hasPress
         float loud = 0.0f, rndValue = 0.0f;
         float topS = -1.0f;   // how much of the melody lift this player has (eases in and out)
+        // chord motion: an excursion from the line's note to another note of the chord and back
+        bool cmOn = false; double cmNext = -1.0, cmStart = 0.0, cmPhase = 0.0;
+        float cmIv = 0.0f, cmMove = 40.0f, cmHold = 500.0f, cmDur = 300.0f, cmRate = 9.0f, cmGate = 0.0f;
+        uint32_t cmCount = 0, cmMask = 0; int cmIvNote = -1;
+        SmoothNoise wanderN;
         int lastTarget = -1;
         float fall = 0.0f;
         // legato transition: from, to, start, length, and what it does to level and colour on the way
@@ -304,6 +309,30 @@ struct Engine::Impl
         if (k <= 0) return detected;
         return { k - 1, std::clamp (ch (SCALE), 0, harmony::kScales - 1) };
     }
+    // ------------------------------------------------------------ the chord around a player
+    bool inChord (int m) const { return ((chordMask >> harmony::pcOf (m)) & 1u) != 0; }
+    // semitones to the nearest chord note above (dir 1) or below (dir -1), within maxSemis; 0 if none
+    int chordStep (int note, int dir, int maxSemis) const
+    {
+        if (chordMask == 0) return 0;
+        for (int d = 1; d <= maxSemis; ++d) if (inChord (note + dir * d)) return dir * d;
+        return 0;
+    }
+    // the next note of the scale above
+    int scaleStepUp (int note) const
+    {
+        const auto k = keyNow();
+        for (int d = 1; d <= 2; ++d) if (harmony::inScale (harmony::pcOf (note + d), k)) return d;
+        return 2;
+    }
+    // Smart trills trill to the chord: up to the nearest chord note a half step to a major third
+    // above; with none that close, to the fallback interval.
+    int smartTrill (int note, int fallback) const
+    {
+        const int c = chordStep (note, 1, 4);
+        return c != 0 ? c : fallback;
+    }
+
     int heldIndexOfOrder (uint32_t order) const
     {
         for (int i = 0; i < kHeldMax; ++i) if (held[i].live() && held[i].order == order) return i;
@@ -1024,7 +1053,7 @@ struct Engine::Impl
         P.soft = entry == ENTRY_JOIN;
         P.pitch = P.trTo = P.trFrom = (float) V.sounding();
         P.detune = hashUnit (chairSeed + 2) * 2.0f - 1.0f;
-        P.driftP.seed (P.seed + 3); P.driftA.seed (P.seed + 4); P.vibN.seed (P.seed + 5); P.rnd.seed (P.seed + 6); P.growlN.seed (P.seed + 7); P.raspN.seed (P.seed + 19);
+        P.driftP.seed (P.seed + 3); P.driftA.seed (P.seed + 4); P.vibN.seed (P.seed + 5); P.rnd.seed (P.seed + 6); P.growlN.seed (P.seed + 7); P.raspN.seed (P.seed + 19); P.wanderN.seed (P.seed + 23);
         P.vibPhase = hashUnit (P.seed + 8); P.tremPhase = hashUnit (P.seed + 9); P.trillPhase = 0.25 + 0.5 * hashUnit (P.seed + 14);
         P.vibRate = 1.0f + 0.07f * (hashUnit (chairSeed + 10) * 2.0f - 1.0f);
         P.rebowJit = (hashUnit (chairSeed + 15) - 0.5f) * 0.04f;
@@ -1514,8 +1543,9 @@ struct Engine::Impl
             m.noise = 1.0f + 0.3f * A * std::fabs (P.growlV);
             m.cents = 9.0f * A * P.growlV;
         }
-        else if (const int iv = trillInterval (fam, t))
+        else if (const int fixedIv = trillInterval (fam, t))
         {   // each player trills at their own speed: the section shimmers instead of ticking
+            const int iv = ch (TRILLS) == texture::SMART ? smartTrill (P.lastTarget, fixedIv) : fixedIv;
             const float sn = fastSinCycles ((float) (P.trillPhase - std::floor (P.trillPhase)));
             const float sq = std::tanh (5.0f * sn);
             const float in = smoothstep ((tOn - 60.0f) / 120.0f);
@@ -1545,6 +1575,151 @@ struct Engine::Impl
             m.noise = 1.0f + 0.4f * A * r;
         }
         return m;
+    }
+
+    // ------------------------------------------------------------ chord motion
+    // Players leave their note now and then for another note of the chord you hold, each at their
+    // own moment: trills, flutters (short bursts of quick, uneven trills), alternations (a slur over
+    // and back), glides (the same with slides) and harmonics (a short glassy ping above the chord).
+    struct ChordMove { float semis = 0.0f, am = 1.0f, dark = 0.0f, noise = 1.0f; bool harm = false, moving = false; };
+
+    ChordMove chordMotion (Slot& P, int s, float dt, float tOn, bool allowed)
+    {
+        ChordMove o;
+        const int kind = ch (kCmIndex[s]);
+        const float dens = pe[kCdIndex[s]], speed = pe[CMSPEED];
+        const bool takesPart = hashUnit (P.seed + 91) < 0.25f + 0.75f * dens;
+        const bool on = allowed && kind != texture::OFF && takesPart;
+        P.cmGate += ((on ? 1.0f : 0.0f) - P.cmGate) * (1.0f - std::exp (-dt / 40.0f));
+        if (! on && P.cmGate < 0.01f)
+        {   // nothing is moving: forget the current event, wait a little before the next one
+            P.cmGate = 0.0f;
+            P.cmNext = -1.0;   // the next one comes at a random moment once motion is allowed again
+            P.cmOn = false;
+            return o;
+        }
+        const int note = P.lastTarget;
+        auto rnd = [&] (uint32_t k) { return hashUnit (P.seed * 2654435761u + P.cmCount * 977u + k); };
+        if (kind == texture::TRILL)
+        {
+            if (P.cmIvNote != note || P.cmMask != chordMask)
+            {
+                P.cmIv = (float) smartTrill (note, scaleStepUp (note));
+                P.cmIvNote = note; P.cmMask = chordMask;
+            }
+            const float rate = (3.0f + 7.0f * speed) * (0.86f + 0.28f * hashUnit (P.seed + 93));
+            P.cmPhase += rate * dt * 0.001;
+            if (P.cmPhase > 1.0e4) P.cmPhase -= 1.0e4;
+            const float in = smoothstep ((tOn - (80.0f + 320.0f * hashUnit (P.seed + 92))) / 150.0f) * P.cmGate;
+            const float sq = std::tanh (5.0f * fastSinCycles ((float) (P.cmPhase - std::floor (P.cmPhase))));
+            o.semis = P.cmIv * (0.5f + 0.5f * sq) * in;
+            o.am = 1.0f - 0.1f * (1.0f - std::fabs (sq)) * in;
+            o.moving = in > 0.0f;
+            return o;
+        }
+        if (kind == texture::OFF && ! P.cmOn) return o;
+        const float rate = kind == texture::FLUTTER ? 0.15f + 1.3f * dens : kind == texture::HARMONICS ? 0.05f + 0.55f * dens : 0.08f + 0.9f * dens;
+        const float slow = 1.3f - 0.6f * speed;
+        auto scheduleNext = [&]
+        {
+            const float u = std::max (1.0e-4f, rnd (5));
+            P.cmNext = nowMs + std::min (8000.0f, -std::log (u) / rate * 1000.0f);
+        };
+        if (P.cmNext < 0.0) P.cmNext = nowMs + 250.0 + 900.0 * rnd (1);   // the first one after the note has settled
+        if (! P.cmOn)
+        {
+            if (! on || nowMs < P.cmNext) return o;
+            ++P.cmCount;
+            const int dir = rnd (2) < 0.55f ? 1 : -1;
+            int iv = 0;
+            if (kind == texture::FLUTTER)
+            {   // to a chord note close by, or a short tremolo on the note when there is none
+                iv = chordStep (note, dir, 5); if (iv == 0) iv = chordStep (note, -dir, 5);
+                P.cmDur = (180.0f + 520.0f * rnd (3)) * slow;
+                P.cmRate = (7.0f + 6.0f * rnd (4)) * (0.7f + 0.6f * speed);
+                P.cmPhase = 0.0;
+            }
+            else if (kind == texture::ALTERNATE || kind == texture::GLIDE)
+            {
+                iv = chordStep (note, dir, 7); if (iv == 0) iv = chordStep (note, -dir, 7);
+                if (iv == 0) { scheduleNext(); return o; }   // a single note: nothing to move to
+                P.cmMove = kind == texture::GLIDE ? (120.0f + 330.0f * rnd (3)) * (1.4f - 0.8f * speed) : (35.0f + 40.0f * rnd (3)) * slow;
+                P.cmHold = (250.0f + 1150.0f * rnd (4)) * slow;
+            }
+            else
+            {   // a harmonic above: the octave, or the twelfth or double octave when they belong to the chord
+                const float r = rnd (3);
+                iv = r < 0.55f || ! inChord (note + 19) ? 12 : 19;
+                if (r > 0.85f) iv = 24;
+                P.cmDur = 250.0f + 450.0f * rnd (4);
+            }
+            P.cmIv = (float) iv; P.cmStart = nowMs; P.cmOn = true;
+            SKT ("%8.1f  %-3s chair %d  motion %d  from %d by %+d\n", nowMs, kSections[s].id, P.chair, kind, note, iv);
+        }
+        const float t = (float) (nowMs - P.cmStart), g = P.cmGate;
+        bool done = false;
+        if (kind == texture::FLUTTER)
+        {
+            if (t >= P.cmDur) done = true;
+            else
+            {
+                const float env = smoothstep (t / 30.0f) * (1.0f - smoothstep ((t - (P.cmDur - 60.0f)) / 60.0f)) * g;
+                P.cmPhase += P.cmRate * dt * 0.001;
+                const float sn = fastSinCycles ((float) (P.cmPhase - std::floor (P.cmPhase)));
+                if (P.cmIv != 0.0f)
+                {
+                    const float sq = std::tanh (6.0f * sn);
+                    o.semis = P.cmIv * (0.5f + 0.5f * sq) * env;
+                    o.am = 1.0f - 0.12f * (1.0f - std::fabs (sq)) * env;
+                }
+                else
+                {
+                    const float c = 0.5f + 0.5f * sn, c4 = c * c * c * c;
+                    o.am = 1.0f - 0.6f * env * c4;
+                    o.noise = 1.0f + 0.4f * env * c;
+                }
+                o.moving = true;
+            }
+        }
+        else if (kind == texture::ALTERNATE || kind == texture::GLIDE)
+        {
+            const float mv = P.cmMove, total = 2.0f * mv + P.cmHold;
+            if (t >= total) done = true;
+            else
+            {
+                const float x = t < mv ? t / mv : (t < mv + P.cmHold ? 1.0f : 1.0f - (t - mv - P.cmHold) / mv);
+                o.semis = P.cmIv * (kind == texture::GLIDE ? smootherstep (x) : smoothstep (x)) * g;
+                if (t < mv || t > mv + P.cmHold)
+                {   // the note changing: a dip in level and brightness
+                    const float u = t < mv ? t / mv : (t - mv - P.cmHold) / mv;
+                    const float sh = fastSinCycles (0.5f * u), bell = sh * sh * g;
+                    o.am = 1.0f - (kind == texture::GLIDE ? 0.12f : 0.25f) * bell;
+                    o.dark = (kind == texture::GLIDE ? 0.15f : 0.2f) * bell;
+                }
+                o.moving = true;
+            }
+        }
+        else if (kind == texture::HARMONICS)
+        {   // the note gives way to a short glassy harmonic, then comes back
+            const float out = 15.0f, pingEnd = out + P.cmDur, back = 150.0f;
+            if (t >= pingEnd + back) done = true;
+            else
+            {
+                if (t < out) o.am = 1.0f - 0.95f * smoothstep (t / out) * g;
+                else if (t < pingEnd)
+                {
+                    const float tp = t - out;
+                    const float ping = tp < 8.0f ? tp / 8.0f : fastExp (-(tp - 8.0f) / (P.cmDur * 0.35f));
+                    o.semis = P.cmIv; o.harm = true;
+                    o.am = lerpf (1.0f, 0.05f + 0.85f * ping, g);
+                }
+                else o.am = 1.0f - 0.95f * (1.0f - smoothstep ((t - pingEnd) / back)) * g;
+                o.moving = true;
+            }
+        }
+        else done = true;
+        if (done) { P.cmOn = false; scheduleNext(); }
+        return o;
     }
 
     void updatePlayers (float dt)
@@ -1679,6 +1854,14 @@ struct Engine::Impl
                     case 4: tAmt *= clamp01 (V.slide * 1.15f - 0.05f); break;   // slide blends normale into the technique
                     default: break;
                 }
+            }
+
+            // wander: the bow drifts between sul tasto and sul ponticello, or the colour of the tone drifts
+            if (const float wander = pe[kCwIndex[s]]; wander > 0.001f && ! P.released)
+            {
+                const float w = P.wanderN.tick (dt * 0.001f * (0.18f + 0.3f * pe[CMSPEED]));
+                if (fam == STRINGS) tPos = clamp01 (tPos + 0.5f * wander * w);
+                else colour = clampf (colour + 0.6f * wander * w, -1.0f, 1.0f);
             }
 
             // figures that follow dynamics: each player plays the figure only when pushed past the threshold
@@ -1826,6 +2009,7 @@ struct Engine::Impl
                     P.lastTarget = want;
                 }
             }
+            const ChordMove cm = chordMotion (P, s, dt, tOn, live && P.started && ! P.pluck && ! S.figOn && ! P.trOn && tOn > P.attackMs * 0.5f);
             float trAmp = 1.0f, trDark = 0.0f, trVib = 1.0f;
             if (P.trOn)
             {
@@ -1882,27 +2066,32 @@ struct Engine::Impl
 
             const float vibScale = P.specK > 0 ? P.specVibScale : 1.0f;
             const float cents = P.detune * ens * 9.0f + driftCents + vib * vibDepth * vibScale + ji + mo.cents + artCents;
-            const float semis = P.pitch + bend + P.fall + mo.semis + riseSemis + cents * 0.01f;
+            const float semis = P.pitch + bend + P.fall + mo.semis + cm.semis + riseSemis + cents * 0.01f;
             const float f0 = fastMidiToHz (semis, settings.a4);
             const float biteEnv = tStroke < 600.0f && ! P.released && ! P.soft ? biteP * (0.6f + 0.8f * P.velocity) * fastExp (-tStroke / 70.0f) : 0.0f;
 
             // the spectrum moves slowly, so it is refreshed every few blocks unless something fast is happening
             const bool fast = tStroke < 200.0f || techW < 1.0f || (S.sordX > 0.0f && S.sordX < 1.0f) || P.pluck || riseSemis != 0.0f
-                              || mo.semis != 0.0f || P.trOn || std::fabs (f0 - P.specF0) > 0.02f * P.specF0;
+                              || mo.semis != 0.0f || cm.moving || P.trOn || std::fabs (f0 - P.specF0) > 0.02f * P.specF0;
             const int interval = (P.released || env < 0.2f) ? 4 : 2;
             if (fast || ++P.specAge >= interval || P.specK == 0)
             {
                 SpecIn in;
                 in.family = fam; in.section = s; in.tech = tIdx; in.techAmt = tAmt; in.pos = tPos;
+                if (cm.harm)
+                {   // a harmonic: glassy and pure, whatever the technique
+                    if (fam == STRINGS) { in.tech = tech::S_HARMONICS; in.techAmt = 1.0f; }
+                    else { in.tech = 0; colour = -0.8f; }
+                }
                 in.sordino = S.sordX;
                 // fading tails lose their quiet top partials first: cheaper, and real tails darken too
                 in.sr = sr; in.kCap = P.released ? std::min (cap, 6 + (int) (env * 2.0f * (float) cap)) : cap; in.dyn = dyn;
-                in.colour = clampf (colour - trDark * 1.4f + 0.08f * (hashUnit (P.seed + 40) * 2.0f - 1.0f) + 0.15f * driftDb / 1.3f * drift, -1.0f, 1.0f);
+                in.colour = clampf (colour - (trDark + cm.dark) * 1.4f + 0.08f * (hashUnit (P.seed + 40) * 2.0f - 1.0f) + 0.15f * driftDb / 1.3f * drift, -1.0f, 1.0f);
                 in.bite = clamp01 (biteEnv + artBite);
                 in.pizzT = P.pluck && ! P.legno ? (float) (nowMs - P.pizzStart) * 0.001f : 0.0f;
                 in.f0 = f0;
                 computeSpectrum (in, specTmp);
-                if (techW < 1.0f && S.techPrev != tIdx)
+                if (techW < 1.0f && S.techPrev != tIdx && ! cm.harm)
                 {
                     SpecIn i0 = in; i0.tech = S.techPrev;
                     computeSpectrum (i0, specOld);
@@ -1924,7 +2113,7 @@ struct Engine::Impl
             if (tOn < 1500.0f && ! P.soft) db += P.accentDb * fastExp (-tOn / 250.0f);
             if (fig && tStroke < 400.0f) db += P.curAcc * 6.0f * fastExp (-tStroke / 80.0f) * figGate;
             db += conv::liftDb (lift) * P.topS;
-            float gain = S.seatGain * fastDbToGain (db) * env * mo.am * bowDip * level * trAmp;
+            float gain = S.seatGain * fastDbToGain (db) * env * mo.am * cm.am * bowDip * level * trAmp;
             gain *= 1.0f + 0.035f * vib * vibDepth / 24.0f;
             gain *= exprS;
             if (! std::isfinite (gain)) gain = 0.0f;
@@ -1966,7 +2155,7 @@ struct Engine::Impl
 
             // noise: bow, breath, tonguing, key clicks, the wood of col legno, scrapes, blats and lift-offs
             static const float famNoise[3] = { 0.09f, 0.12f, 0.045f };
-            float na = gain * air * famNoise[fam] * P.specNoise * mo.noise * bowNoise * 4.0f;
+            float na = gain * air * famNoise[fam] * P.specNoise * mo.noise * cm.noise * bowNoise * 4.0f;
             if (fam == WINDS && tIdx == tech::W_CLICKS && P.clickT < 40.0f) na += gain * tAmt * 1.0f * std::exp (-P.clickT / 5.0f);
             if (P.legno && P.clickT < 30.0f) na += gain * tAmt * 1.1f * std::exp (-P.clickT / 3.0f);
             if (P.tongue > 0.0f && tStroke < 40.0f) na += gain * P.tongue * 0.6f * fastExp (-tStroke / 5.0f);

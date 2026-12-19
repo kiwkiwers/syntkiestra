@@ -51,6 +51,17 @@ enum P : int
     FIG7, FDIV7, FLEN7, FSHIFT7,
     FIG8, FDIV8, FLEN8, FSHIFT8,
     FSWING, FACCENT, FDYN,
+    // texture, section by section: chord motion, density, wander
+    CM0, CD0, CW0,
+    CM1, CD1, CW1,
+    CM2, CD2, CW2,
+    CM3, CD3, CW3,
+    CM4, CD4, CW4,
+    CM5, CD5, CW5,
+    CM6, CD6, CW6,
+    CM7, CD7, CW7,
+    CM8, CD8, CW8,
+    CMSPEED, TRILLS,
     // hall
     ROOM, DECAY, PREDELAY, DISTANCE, WIDTH, BLEED, MIX,
     // mix: section levels
@@ -114,6 +125,9 @@ constexpr int kFigIndex[kNumSections]   = { FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, 
 constexpr int kFdivIndex[kNumSections]  = { FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6, FDIV7, FDIV8 };
 constexpr int kFlenIndex[kNumSections]  = { FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6, FLEN7, FLEN8 };
 constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6, FSHIFT7, FSHIFT8 };
+constexpr int kCmIndex[kNumSections]    = { CM0, CM1, CM2, CM3, CM4, CM5, CM6, CM7, CM8 };
+constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, CD7, CD8 };
+constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8 };
 
 template <size_t N>
 constexpr bool inList (int i, const int (&list)[N]) { for (size_t k = 0; k < N; ++k) if (list[k] == i) return true; return false; }
@@ -142,6 +156,13 @@ namespace tech
 }
 
 // Ostinato figures: 16-step patterns (bit i = step i). CUSTOM uses the pattern drawn for the section.
+// Chord motion: players move between the notes of the chord you hold
+namespace texture
+{
+    enum { OFF, TRILL, FLUTTER, ALTERNATE, GLIDE, HARMONICS };
+    enum Trills { SMART, FIXED };
+}
+
 namespace figure
 {
     enum { OFF, PULSE, OFFBEAT, GALLOP, SYNCOPATED, ARP_UP, ARP_UPDOWN, CUSTOM };

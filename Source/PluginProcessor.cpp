@@ -362,6 +362,18 @@ void SyntkiestraProcessor::setStateInformation (const void* data, int sizeInByte
         return a < major || (a == major && b < minor);
     };
     if (version.isEmpty() || older (version, 1, 2)) migrateBrass (tree);
+    if (version.isEmpty() || older (version, 1, 3))
+    {   // trills in older projects keep their fixed half or whole step
+        bool has = false;
+        for (int c = 0; c < tree.getNumChildren(); ++c) has = has || tree.getChild (c).getProperty ("id").toString() == "trills";
+        if (! has)
+        {
+            juce::ValueTree t ("PARAM");
+            t.setProperty ("id", "trills", nullptr);
+            t.setProperty ("value", (float) sk::texture::FIXED, nullptr);
+            tree.appendChild (t, nullptr);
+        }
+    }
     apvts.replaceState (tree);
     auto parsed = juce::JSON::parse (extraText);
     {

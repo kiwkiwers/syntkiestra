@@ -138,6 +138,11 @@ move between two sounds during a piece.
   down to sixteenth triplets), stroke length, and shift (to make sections answer each other) per
   section; swing, accents and **follow dyn** (sections hold below a dynamic and play their figures
   above it) for all of them.
+- **texture**: chord motion per section: players move between the notes of the chord you hold, each
+  at their own moment: trills up to the nearest chord note, flutters (short, uneven trill bursts),
+  alternations (a slur over and back), glides (slow slides) or harmonics now and then above the
+  chord. Density and wander per section, speed for all, and Trills: smart (trill techniques go to a
+  chord note) or fixed (half and whole steps).
 - **shape**: attack, swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
   brass notes blat, strings catch with a short scrape).

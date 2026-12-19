@@ -195,6 +195,30 @@ int main (int argc, char** argv)
         chord (0.0, 4.0, { 50, 57, 62, 65, 69 });
         len = 5.0;
     }
+    else if (scen == "texture")
+    {
+        // chord motion: violins flutter over flautando, violas alternate, celli glide, violins II ping
+        // harmonics, winds alternate, horns lip-trill; the bow wanders
+        setP ("size", 0.8f); setP ("cmspeed", 0.55f);
+        setP ("cm_v1", 2); setP ("t_v1", 1); setP ("ta_v1", 0.7f); setP ("cd_v1", 0.7f); setP ("cw_v1", 0.6f);
+        setP ("cm_v2", 5); setP ("cd_v2", 0.6f);
+        setP ("cm_va", 3); setP ("cd_va", 0.8f);
+        setP ("cm_vc", 4); setP ("cd_vc", 0.6f);
+        setP ("cm_ww", 3); setP ("cd_ww", 0.5f); setP ("cw_ww", 0.5f);
+        setP ("cm_br", 1); setP ("cd_br", 0.5f);
+        chord (0.2, 4.2, { 48, 55, 64, 67, 71 });
+        chord (4.2, 8.2, { 45, 52, 60, 64, 69 });
+        len = 9.0;
+    }
+    else if (scen == "smarttrill")
+    {
+        // trills follow the chord: C major then A minor 7, then one note (trills up the scale)
+        setP ("t_v1", 6); setP ("t_v2", 7); setP ("t_ww", 5); setP ("size", 0.6f);
+        chord (0.2, 2.4, { 48, 55, 64, 67, 72 });
+        chord (2.4, 4.6, { 45, 52, 60, 64, 67 });
+        chord (4.6, 6.4, { 62 });
+        len = 7.0;
+    }
     else if (scen == "custom")
     {
         // drawn figures: violins I play a custom rhythm with accents; celli follow dynamics

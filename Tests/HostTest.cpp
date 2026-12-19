@@ -224,7 +224,7 @@ int main (int argc, char** argv)
         {
             auto* next = c->getNextElement();
             const auto id = c->getStringAttribute ("id");
-            if (id.endsWith ("_tp") || id.endsWith ("_lb") || id == "harm" || id == "morph") old->removeChildElement (c, true);
+            if (id.endsWith ("_tp") || id.endsWith ("_lb") || id == "harm" || id == "morph" || id == "trills" || id.startsWith ("cm_")) old->removeChildElement (c, true);
             if (id == "t_br") c->setAttribute ("value", 4.0);   // cuivre
             c = next;
         }
@@ -236,6 +236,10 @@ int main (int argc, char** argv)
         const auto lb = findParam ("low brass technique")->getCurrentValueAsText();
         std::printf ("  horns %s, trumpets %s, low brass %s\n", hn.toRawUTF8(), tp.toRawUTF8(), lb.toRawUTF8());
         check (hn == tp && tp == lb && hn != "normale", "brass settings carry over to all three sections");
+        auto* trp = findParam ("trills");
+        const auto tr = trp != nullptr ? trp->getCurrentValueAsText() : juce::String ("(missing)");
+        std::printf ("  trills %s\n", tr.toRawUTF8());
+        check (tr.equalsIgnoreCase ("fixed"), "trills in older projects keep their fixed step");
         bad = play (2.0, chord, rms);
         check (bad == 0 && db (rms[0]) > -50.0, "plays after loading");
     }

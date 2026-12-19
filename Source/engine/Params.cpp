@@ -118,7 +118,12 @@ static std::vector<ParamDef> build()
         C (kFlenIndex[s], "flen_" + id, nm + " figure length", 0.5f);
         C (kFshiftIndex[s], "fshift_" + id, nm + " figure shift", 0.0f);
         C (kLevelIndex[s], "lv_" + id, nm + " level", 0.8f);
+        H (kCmIndex[s], "cm_" + id, nm + " chord motion", 0, { "Off", "Trill", "Flutter", "Alternate", "Glide", strings ? "Harmonics" : "Overtones" });
+        C (kCdIndex[s], "cd_" + id, nm + " density", 0.5f);
+        C (kCwIndex[s], "cw_" + id, nm + (strings ? " bow wander" : " colour wander"), 0.0f);
     }
+    C (CMSPEED, "cmspeed", "Motion speed", 0.5f);
+    H (TRILLS, "trills", "Trills", 0, { "Smart", "Fixed" });
     C (FSWING, "fswing", "Swing", 0.0f);
     C (FACCENT, "faccent", "Accent", 0.5f);
     C (FDYN, "fdyn", "Figures follow dynamics", 0.0f);
