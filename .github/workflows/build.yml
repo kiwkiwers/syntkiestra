@@ -40,14 +40,6 @@ jobs:
           & $exe.FullName build\syntkiestra_artefacts\Release\VST3\syntkiestra.vst3
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: pluginval
-        shell: pwsh
-        run: |
-          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile "$env:RUNNER_TEMP\pluginval.zip"
-          Expand-Archive "$env:RUNNER_TEMP\pluginval.zip" -DestinationPath "$env:RUNNER_TEMP\pluginval" -Force
-          & "$env:RUNNER_TEMP\pluginval\pluginval.exe" --strictness-level 10 --validate-in-process --skip-gui-tests --timeout-ms 900000 --output-dir "$env:RUNNER_TEMP\pluginval-log" build\syntkiestra_artefacts\Release\VST3\syntkiestra.vst3
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
       - name: Package
         shell: pwsh
         run: |
@@ -69,6 +61,26 @@ jobs:
           name: syntkiestra-windows-zip
           path: dist/syntkiestra-windows.zip
           if-no-files-found: error
+
+      - name: pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile "$env:RUNNER_TEMP\pluginval.zip"
+          Expand-Archive "$env:RUNNER_TEMP\pluginval.zip" -DestinationPath "$env:RUNNER_TEMP\pluginval" -Force
+          # validates in a child process, as a DAW's plugin scanner would, and reports that process's result
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\pluginval\pluginval.exe" -ArgumentList @("--strictness-level","10","--verbose","--skip-gui-tests","--timeout-ms","900000","--output-dir","$env:RUNNER_TEMP\pluginval-log","--validate","$PWD\build\syntkiestra_artefacts\Release\VST3\syntkiestra.vst3") -NoNewWindow -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\pluginval.txt"
+          Get-Content "$env:RUNNER_TEMP\pluginval.txt" | Select-String -Pattern "Starting tests|Completed tests|FAILED|SUCCESS|!!!|crash|Exception" | ForEach-Object { $_.Line }
+          Write-Host ("pluginval exit code: " + $p.ExitCode + " (0x" + ('{0:X8}' -f $p.ExitCode) + ")")
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pluginval-log
+          path: |
+            ${{ runner.temp }}/pluginval.txt
+            ${{ runner.temp }}/pluginval-log
+          if-no-files-found: ignore
 
   engine-linux:
     runs-on: ubuntu-latest
