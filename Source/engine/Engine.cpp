@@ -161,7 +161,7 @@ struct Engine::Impl
     int pedalNote = -1;
     double lastOnsetMs = -1.0e9; float playFast = 0.0f;   // how quickly notes follow each other
     double silentSinceMs = -1.0e9;                         // when the orchestra last fell silent
-    int lastKeyswitch = -1;
+    int lastKeyswitch = -1, lastMotionKeyswitch = -1;
     float chanBendPending[16] {}, chanPressPending[16] {}, chanSlidePending[16] {};
     bool chanPressPendingValid[16] {}, chanSlidePendingValid[16] {};
 
@@ -249,6 +249,7 @@ struct Engine::Impl
         float topS = -1.0f;   // how much of the melody lift this player has (eases in and out)
         float zoneS = -1.0f;  // zone level, smoothed
         bool handover = false, snapNext = false;
+        double chorusPh[2] {};   // chorus: two slow and fast pitch wobbles, each player at its own phase
         // chord motion: an excursion from the line's note to another note of the chord and back
         bool cmOn = false; double cmNext = -1.0, cmStart = 0.0, cmPhase = 0.0;
         float cmIv = 0.0f, cmMove = 40.0f, cmHold = 500.0f, cmDur = 300.0f, cmRate = 9.0f, cmGate = 0.0f;
@@ -427,7 +428,7 @@ struct Engine::Impl
         for (int c = 0; c < 16; ++c) { chanBendPending[c] = chanPressPending[c] = 0.0f; chanSlidePending[c] = 0.5f; chanPressPendingValid[c] = chanSlidePendingValid[c] = false; }
         lastVel = 0.8f; lastKey = 60.0f; lastLift = 0.0f;
         dynLive = dynTarget = pHost[DYN]; lastDynParam = -1.0f;
-        needRearrange = false; lastOnsetMs = -1.0e9; playFast = 0.0f; silentSinceMs = -1.0e9; lastKeyswitch = -1;
+        needRearrange = false; lastOnsetMs = -1.0e9; playFast = 0.0f; silentSinceMs = -1.0e9; lastKeyswitch = -1; lastMotionKeyswitch = -1;
         chordMask = 0; ctrSrc = -1; ctrSec = -1;
         rndVal = stepVal = 0.0f; envG[0] = ModEnv(); envG[1] = ModEnv();
         for (float& v : srcG) v = 0.0f;
@@ -465,11 +466,24 @@ struct Engine::Impl
         return best;
     }
     bool isMaster (int c) const { return c == (mpeZoneMaster == 0 ? 0 : 15); }
-    bool isKeyswitch (int note) const { return settings.keyswitchStart >= 0 && note >= settings.keyswitchStart && note < settings.keyswitchStart + tech::kKeyswitches; }
+    static constexpr int kMotionKeyswitches = 6;   // after the technique keys: off, trill, flutter, alternate, glide, harmonics
+    bool isKeyswitch (int note) const { return settings.keyswitchStart >= 0 && note >= settings.keyswitchStart && note < settings.keyswitchStart + tech::kKeyswitches + kMotionKeyswitches; }
 
     // A keyswitch sets every section to the closest technique of its family, at once.
+    // A chord-motion keyswitch sets every section's chord motion at once.
+    void applyMotionKeyswitch (int m)
+    {
+        m = std::clamp (m, 0, kMotionKeyswitches - 1);
+        lastMotionKeyswitch = m;
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            p[kCmIndex[s]] = pHost[kCmIndex[s]] = (float) m;
+            request (kCmIndex[s], (float) m);
+        }
+    }
     void applyKeyswitch (int slot)
     {
+        if (slot >= tech::kKeyswitches) { applyMotionKeyswitch (slot - tech::kKeyswitches); return; }
         slot = std::clamp (slot, 0, tech::kKeyswitches - 1);
         lastKeyswitch = slot;
         for (int s = 0; s < kNumSections; ++s)
@@ -1181,6 +1195,7 @@ struct Engine::Impl
         P.pitch = P.trTo = P.trFrom = (float) V.sounding();
         P.detune = hashUnit (chairSeed + 2) * 2.0f - 1.0f;
         P.driftP.seed (P.seed + 3); P.driftA.seed (P.seed + 4); P.vibN.seed (P.seed + 5); P.rnd.seed (P.seed + 6); P.growlN.seed (P.seed + 7); P.raspN.seed (P.seed + 19); P.wanderN.seed (P.seed + 23);
+        P.chorusPh[0] = hashUnit (P.seed + 26); P.chorusPh[1] = hashUnit (P.seed + 27);
         P.vibPhase = hashUnit (P.seed + 8); P.tremPhase = hashUnit (P.seed + 9); P.trillPhase = 0.25 + 0.5 * hashUnit (P.seed + 14);
         P.vibRate = 1.0f + 0.07f * (hashUnit (chairSeed + 10) * 2.0f - 1.0f);
         P.rebowJit = (hashUnit (chairSeed + 15) - 0.5f) * 0.04f;
@@ -1199,7 +1214,8 @@ struct Engine::Impl
             int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
             const float lowness = 1.0f - kSections[s].rank / 4.0f, chordF = clamp01 ((nHeld - 1) / 5.0f);
             const float weight = pe[WEIGHT];
-            P.delayMs = (fresh ? V.delayMs : 0.0f) + hashUnit (P.seed + 12) * human * 45.0f * (1.0f - 0.7f * playFast) + weight * (lowness * 35.0f + chordF * 25.0f);
+            const float lm = lifeMul() * (1.0f + 0.5f * orchAmt()) * (1.0f - 0.8f * synthAmt());
+            P.delayMs = (fresh ? V.delayMs : 0.0f) + hashUnit (P.seed + 12) * human * 45.0f * lm * (1.0f - 0.7f * playFast) + weight * lm * (lowness * 35.0f + chordF * 25.0f);
             // rise gesture: the players glide up into the chord
             if (fresh && V.gesture && ch (SHAPE) == 6)
             {
@@ -1706,6 +1722,74 @@ struct Engine::Impl
         return m;
     }
 
+    // ------------------------------------------------------------ character: orchestra <-> synth
+    // Below the middle the orchestra is more of itself (more body, air, articulation, spread); above
+    // it the players turn into synth voices: waveforms instead of instrument spectra, no bow or breath
+    // noise, no body, clean starts, and a resonant filter with its own envelope.
+    float synthAmt() const { return clamp01 ((pe[CHARACTER] - 0.5f) * 2.0f); }
+    float orchAmt() const { return clamp01 ((0.5f - pe[CHARACTER]) * 2.0f); }
+    float lifeMul() const { return synth::intensity (pe[INTENSITY]); }
+
+    static float waveAmp (int wave, int k)   // partial k = 1, 2, 3...
+    {
+        switch (wave)
+        {
+            case synth::SQUARE: return (k & 1) ? 1.0f / (float) k : 0.0f;
+            case synth::PULSE: return std::fabs (std::sin (kPi * (float) k * 0.25f)) * 1.41f / (float) k;
+            case synth::TRIANGLE: return (k & 1) ? 1.0f / (float) (k * k) : 0.0f;
+            case synth::ORGAN:
+            {
+                static const float bars[17] = { 0, 1.0f, 0.75f, 0.55f, 0.5f, 0, 0.3f, 0, 0.25f, 0, 0.12f, 0, 0.1f, 0, 0, 0, 0.06f };
+                return k < 17 ? bars[k] : 0.0f;
+            }
+            case synth::GLASS:
+            {
+                if (k == 1) return 1.0f;
+                if (k == 2) return 0.18f;
+                if (k == 3) return 0.42f;
+                if (k == 5) return 0.28f;
+                if (k == 7) return 0.18f;
+                if (k >= 9 && k <= 14) return 0.09f / (float) (k - 8);
+                return 0.0f;
+            }
+            default: return 1.0f / (float) k;   // saw
+        }
+    }
+
+    // Blends the instrument spectrum towards the waveform and runs it through the filter.
+    void shapeSynth (SpecOut& sp, float f0, const Slot& P, float tStroke, float sAmt)
+    {
+        const int K = sp.K;
+        if (sAmt > 0.001f)
+        {
+            const int wave = std::clamp (ch (WAVE), 0, synth::kWaves - 1);
+            float pIn = 0.0f, pW = 0.0f, w[kMaxPartials];
+            for (int k = 0; k < K; ++k) { w[k] = waveAmp (wave, k + 1); pIn += sp.a[k] * sp.a[k]; pW += w[k] * w[k]; }
+            const float norm = pW > 0.0f ? std::sqrt (pIn / pW) : 0.0f;
+            for (int k = 0; k < K; ++k) sp.a[k] = lerpf (sp.a[k], w[k] * norm, sAmt);
+            sp.noise *= 1.0f - sAmt;
+        }
+        const float cut = pe[CUTOFF], env = pe[FENV];
+        if (cut > 0.995f && env < 0.001f) return;
+        // cutoff follows the key and the velocity; the envelope opens it at the start of each note or stroke
+        float fc = synth::cutoffHz (cut) * std::sqrt (std::max (0.25f, f0 / 261.6f)) * std::pow (2.0f, 1.5f * (P.velocity - 0.6f));
+        if (env > 0.001f)
+        {
+            const float dec = synth::decayMs (pe[FDECAY]);
+            const float e = (tStroke < 3.0f ? tStroke / 3.0f : 1.0f) * fastExp (-std::max (0.0f, tStroke - 3.0f) / dec);
+            fc *= std::pow (2.0f, env * 7.0f * e);
+        }
+        fc = std::min (fc, 0.49f * sr);
+        const float q = 0.707f + 9.0f * pe[RESO] * pe[RESO];
+        for (int k = 0; k < K; ++k)
+        {   // two cascaded 2-pole lowpasses (24 dB per octave), the second one resonant
+            const float r = (float) (k + 1) * f0 / fc, r2 = r * r;
+            const float h1 = 1.0f / std::sqrt ((1.0f - r2) * (1.0f - r2) + 2.0f * r2);
+            const float h2 = 1.0f / std::sqrt ((1.0f - r2) * (1.0f - r2) + r2 / (q * q));
+            sp.a[k] *= h1 * h2;
+        }
+    }
+
     // ------------------------------------------------------------ layers by dynamics (arranger off)
     // Strings play from pp, woodwinds join around mp, horns at mf, low brass and trumpets at f,
     // fading in as you play harder. The softest section in the chosen orchestra always plays.
@@ -2005,8 +2089,9 @@ struct Engine::Impl
             if (const float wander = pe[kCwIndex[s]]; wander > 0.001f && ! P.released)
             {
                 const float w = P.wanderN.tick (dt * 0.001f * (0.18f + 0.3f * pe[CMSPEED]));
-                if (fam == STRINGS) tPos = clamp01 (tPos + 0.5f * wander * w);
-                else colour = clampf (colour + 0.6f * wander * w, -1.0f, 1.0f);
+                const float wm = std::min (2.0f, lifeMul());
+                if (fam == STRINGS) tPos = clamp01 (tPos + 0.5f * wander * wm * w);
+                else colour = clampf (colour + 0.6f * wander * wm * w, -1.0f, 1.0f);
             }
 
             // figures that follow dynamics: each player plays the figure only when pushed past the threshold
@@ -2073,10 +2158,14 @@ struct Engine::Impl
             // life: breath, drift, bow changes
             const double bph = S.breathPhase + kSections[s].rank * 0.13 + 0.08 * hashUnit (P.seed + 30);
             const float breathV = fastSinCycles ((float) (bph - std::floor (bph)));
-            const float breathDb = breath * 2.4f * breathV;
-            dyn = clamp01 (dyn + swellDyn + breath * 0.05f * breathV);
-            const float driftCents = P.driftP.tick (dt * 0.001f * 0.22f) * drift * 7.0f;
-            const float driftDb = P.driftA.tick (dt * 0.001f * 0.17f) * drift * 1.3f;
+            const float LM = lifeMul(), sAmt = synthAmt(), oAmt = orchAmt();
+            // above x1 the extra breath only dips (deeper, longer valleys between the swells), so a more
+            // intense orchestra breathes harder without simply getting louder
+            const float breathShape = breathV + (LM - 1.0f) * 0.5f * (breathV - 1.0f);
+            const float breathDb = breath * 2.4f * breathShape;
+            dyn = clamp01 (dyn + swellDyn + breath * 0.05f * breathShape);
+            const float driftCents = P.driftP.tick (dt * 0.001f * 0.22f) * drift * 7.0f * LM;
+            const float driftDb = P.driftA.tick (dt * 0.001f * 0.17f) * drift * 1.3f * LM;
             float bowDip = 1.0f, bowNoise = 1.0f;
             const bool bowChanges = ! P.pluck && ! P.released && ! fig && tOn > P.attackMs && bowing > 0.001f
                                     && ! (fam == STRINGS && (tIdx == tech::S_TREMOLO || tIdx == tech::S_REBOW));
@@ -2104,7 +2193,7 @@ struct Engine::Impl
                     else
                     {
                         const float sh = fastSinCycles (0.5f * x); const float d = sh * sh;
-                        const float depth = bowing * (fam == STRINGS ? 0.38f : 0.6f);
+                        const float depth = std::min (0.92f, bowing * (fam == STRINGS ? 0.38f : 0.6f) * LM * (1.0f - sAmt));
                         bowDip = 1.0f - depth * d;
                         bowNoise = 1.0f + (fam == STRINGS ? 1.6f : 0.4f) * depth * d;
                     }
@@ -2190,7 +2279,7 @@ struct Engine::Impl
             if (P.topS < 0.0f) P.topS = topT;   // a new player starts where its line is
             P.topS += (topT - P.topS) * (1.0f - std::exp (-dt / 450.0f));
             float vibDepth = vibCents[fam] * vibAmt * (0.3f + 0.7f * dyn) * vibFade * (1.0f + 0.6f * lift * P.topS) * trVib;
-            vibDepth *= 1.0f + 0.25f * P.vibN.tick (dt * 0.001f * 0.5f);
+            vibDepth *= (1.0f + 0.6f * (LM - 1.0f)) * (1.0f + 0.25f * std::min (2.5f, LM) * P.vibN.tick (dt * 0.001f * 0.5f));
             const float vRate = (vibHz[fam] + 0.6f * dyn) * P.vibRate;
             P.vibPhase += vRate * dt * 0.001f;
             if (P.vibPhase > 1.0e4) P.vibPhase -= 1.0e4;
@@ -2198,14 +2287,15 @@ struct Engine::Impl
 
             // articulation: scoop into pitch, blat and scrape on hard attacks, rise gesture
             float artCents = 0.0f, artBite = mo.bite, riseSemis = 0.0f;
-            if (! P.soft && tStroke < 6.0f * P.scoopTau) artCents += P.scoop0 * fastExp (-tStroke / P.scoopTau);
+            const float artK = (1.0f - sAmt) * (1.0f + 0.5f * oAmt);   // how much articulation: none on the synth side
+            if (! P.soft && tStroke < 6.0f * P.scoopTau) artCents += P.scoop0 * artK * fastExp (-tStroke / P.scoopTau);
             float blatEnv = 0.0f, scrapeEnv = 0.0f;
             if (! P.released && ! P.soft)
             {
-                if (P.blat > 0.0f && tStroke < 300.0f) { blatEnv = P.blat * fastExp (-tStroke / 55.0f); artBite += 0.6f * blatEnv; }
+                if (P.blat > 0.0f && tStroke < 300.0f) { blatEnv = P.blat * artK * fastExp (-tStroke / 55.0f); artBite += 0.6f * blatEnv; }
                 if (P.scrape > 0.0f && tStroke < 200.0f)
                 {
-                    scrapeEnv = P.scrape * fastExp (-tStroke / 30.0f);
+                    scrapeEnv = P.scrape * artK * fastExp (-tStroke / 30.0f);
                     artCents += 8.0f * scrapeEnv * (hashUnit (P.seed + (uint32_t) (nowMs * 0.8)) * 2.0f - 1.0f);   // the string catching
                 }
             }
@@ -2217,14 +2307,23 @@ struct Engine::Impl
             }
 
             const float vibScale = P.specK > 0 ? P.specVibScale : 1.0f;
-            const float cents = P.detune * ens * 9.0f + driftCents + vib * vibDepth * vibScale + ji + mo.cents + artCents;
+            float chorusC = 0.0f;
+            if (const float chorus = pe[CHORUS]; chorus > 0.001f)
+            {   // a string-machine ensemble: a slow and a fast wobble, each player at its own phase
+                P.chorusPh[0] += 0.55 * dt * 0.001; P.chorusPh[1] += 5.8 * dt * 0.001;
+                for (double& ph : P.chorusPh) if (ph > 1.0e4) ph -= 1.0e4;
+                chorusC = chorus * (9.0f * fastSinCycles ((float) (P.chorusPh[0] - std::floor (P.chorusPh[0])))
+                                    + 3.0f * fastSinCycles ((float) (P.chorusPh[1] - std::floor (P.chorusPh[1]))));
+            }
+            const float cents = P.detune * ens * 9.0f * LM * (1.0f + 0.5f * oAmt) + driftCents + vib * vibDepth * vibScale + ji + mo.cents + artCents + chorusC;
             const float semis = P.pitch + bend + P.fall + mo.semis + cm.semis + riseSemis + cents * 0.01f;
             const float f0 = fastMidiToHz (semis, settings.a4);
             const float biteEnv = tStroke < 600.0f && ! P.released && ! P.soft ? biteP * (0.6f + 0.8f * P.velocity) * fastExp (-tStroke / 70.0f) : 0.0f;
 
             // the spectrum moves slowly, so it is refreshed every few blocks unless something fast is happening
             const bool fast = tStroke < 200.0f || techW < 1.0f || (S.sordX > 0.0f && S.sordX < 1.0f) || P.pluck || riseSemis != 0.0f
-                              || mo.semis != 0.0f || cm.moving || P.trOn || std::fabs (f0 - P.specF0) > 0.02f * P.specF0;
+                              || mo.semis != 0.0f || cm.moving || P.trOn || std::fabs (f0 - P.specF0) > 0.02f * P.specF0
+                              || (pe[FENV] > 0.001f && tStroke < 5.0f * synth::decayMs (pe[FDECAY]));
             const int interval = (P.released || env < 0.2f) ? 4 : 2;
             if (fast || ++P.specAge >= interval || P.specK == 0)
             {
@@ -2239,7 +2338,7 @@ struct Engine::Impl
                 // fading tails lose their quiet top partials first: cheaper, and real tails darken too
                 in.sr = sr; in.kCap = P.released ? std::min (cap, 6 + (int) (env * 2.0f * (float) cap)) : cap; in.dyn = dyn;
                 in.colour = clampf (colour - (trDark + cm.dark) * 1.4f + 0.08f * (hashUnit (P.seed + 40) * 2.0f - 1.0f) + 0.15f * driftDb / 1.3f * drift, -1.0f, 1.0f);
-                in.bite = clamp01 (biteEnv + artBite);
+                in.bite = clamp01 ((biteEnv + artBite) * (1.0f - sAmt));
                 in.pizzT = P.pluck && ! P.legno ? (float) (nowMs - P.pizzStart) * 0.001f : 0.0f;
                 in.f0 = f0;
                 computeSpectrum (in, specTmp);
@@ -2254,6 +2353,7 @@ struct Engine::Impl
                     specTmp.noise = lerpf (specOld.noise, specTmp.noise, techW);
                     specTmp.vibScale = lerpf (specOld.vibScale, specTmp.vibScale, techW);
                 }
+                shapeSynth (specTmp, f0, P, tStroke, sAmt);
                 std::memcpy (P.spec, specTmp.a, sizeof (float) * (size_t) specTmp.K);
                 P.specK = specTmp.K; P.specF0 = f0; P.specAge = 0;
                 P.specLevelDb = specTmp.levelDb; P.specNoise = specTmp.noise; P.specVibScale = specTmp.vibScale;
@@ -2290,7 +2390,8 @@ struct Engine::Impl
                 rasp = brassy * 0.45f + (tIdx == tech::B_GROWL ? 0.5f * tAmt : 0.0f) + (tIdx == tech::B_FLUTTER ? 0.3f * tAmt : 0.0f);
             }
             else if (fam == WINDS && (tIdx == tech::W_GROWL || tIdx == tech::W_FLUTTER)) rasp = 0.35f * tAmt;
-            const bool shapeAttack = fam != STRINGS && ! P.soft && tStroke < 260.0f && ! P.released;
+            rasp *= 1.0f - sAmt;
+            const bool shapeAttack = fam != STRINGS && ! P.soft && tStroke < 260.0f && ! P.released && sAmt < 0.5f;
             if (rasp > 0.001f || shapeAttack)
             {
                 const float rn = rasp > 0.001f ? P.raspN.tick (85.0f * dt * 0.001f) : 0.0f;
@@ -2319,7 +2420,7 @@ struct Engine::Impl
             float na = gain * air * famNoise[fam] * P.specNoise * mo.noise * cm.noise * bowNoise * 4.0f;
             if (fam == WINDS && tIdx == tech::W_CLICKS && P.clickT < 40.0f) na += gain * tAmt * 1.0f * std::exp (-P.clickT / 5.0f);
             if (P.legno && P.clickT < 30.0f) na += gain * tAmt * 1.1f * std::exp (-P.clickT / 3.0f);
-            if (P.tongue > 0.0f && tStroke < 40.0f) na += gain * P.tongue * 0.6f * fastExp (-tStroke / 5.0f);
+            if (P.tongue > 0.0f && tStroke < 40.0f) na += gain * P.tongue * 0.6f * artK * fastExp (-tStroke / 5.0f);
             if (fam == STRINGS && ! P.pluck) na += gain * (0.2f * biteEnv + 0.45f * scrapeEnv * (0.5f + biteP));
             if (blatEnv > 0.0f) na += gain * 0.9f * blatEnv * fastExp (-tStroke / 40.0f);
             if (P.released)
@@ -2329,6 +2430,7 @@ struct Engine::Impl
                 if (tr < 160.0f) na += P.gainAtRelease * P.envAtRelease * (0.3f + air) * liftAmt[fam] * (1.0f + 2.0f * P.shortness) * fastExp (-tr / 28.0f) * 0.25f;
             }
             na *= std::sqrt (std::max (1.0f, 440.0f / f0)) * 0.6f + 0.4f;
+            na *= (1.0f - sAmt) * (1.0f + 0.3f * oAmt);   // no bow or breath on the synth side
             S.nGainLT += na * na * P.gainLT * P.gainLT;
             S.nGainRT += na * na * P.gainRT * P.gainRT;
             P.loud = env * fastDbToGain (db * 0.5f) * mo.am;
@@ -2378,7 +2480,7 @@ struct Engine::Impl
             S.nfL.set (hz, S.lastSpecNoiseQ, sr); S.nfR.set (hz * 1.07f, S.lastSpecNoiseQ, sr);
             S.nhL.set (kSections[s].family == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
             S.nhR.set (kSections[s].family == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
-            if (S.body.configure (s, pe[BODY], S.sordX, sr)) bodies.load (s, S.body);
+            if (S.body.configure (s, pe[BODY] * (1.0f - synthAmt()) * (1.0f + 0.4f * orchAmt()), S.sordX, sr)) bodies.load (s, S.body);
             if (kSections[s].family == BRASS)
             {
                 const float cuivre = S.techCur == tech::B_CUIVRE ? pe[kTamtIndex[s]] : 0.0f;
@@ -2445,11 +2547,21 @@ struct Engine::Impl
                     R[i] += S.nfR.bandNorm() * (nr0 + dnr * (float) (i + 1));
                 }
             S.nGainL = S.nGainLT; S.nGainR = S.nGainRT;
+            // drive: warm saturation on the section (brass has its own below)
+            if (const float dr = pe[DRIVE]; dr > 0.001f && kSections[s].family != BRASS)
+            {
+                const float g = 1.0f + 6.0f * dr, makeup = 1.0f / std::pow (g, 0.75f);
+                for (int i = 0; i < n; ++i)
+                {
+                    L[i] = S.drvL.process (L[i] * g * 4.0f) * 0.25f * makeup;
+                    R[i] = S.drvR.process (R[i] * g * 4.0f) * 0.25f * makeup;
+                }
+            }
             // brass: mutes (crossfaded when changed), and a little saturation for cuivre and growl
             if (kSections[s].family == BRASS)
             {
                 const int tIdx = S.techCur;
-                const float drv = 1.0f + (tIdx == tech::B_CUIVRE ? 2.5f * pe[kTamtIndex[s]] : 0.0f) + (tIdx == tech::B_GROWL ? 0.8f * pe[kTamtIndex[s]] : 0.0f) + 0.15f * dynLive;
+                const float drv = 1.0f + (tIdx == tech::B_CUIVRE ? 2.5f * pe[kTamtIndex[s]] : 0.0f) + (tIdx == tech::B_GROWL ? 0.8f * pe[kTamtIndex[s]] : 0.0f) + 0.15f * dynLive + 5.0f * pe[DRIVE];
                 const float makeup = 1.0f / std::pow (drv, 0.75f);
                 const float x0 = S.muteX;
                 for (int i = 0; i < n; ++i)
@@ -2636,6 +2748,7 @@ struct Engine::Impl
         o.mpeActive = mpeOn() ? 1 : 0;
         o.playersSounding = (uint8_t) std::min (255, playersSounding);
         o.keyswitch = (int8_t) lastKeyswitch;
+        o.motionKeyswitch = (int8_t) lastMotionKeyswitch;
         o.routedSections = routedMask;
         const auto key = keyNow();
         o.keyTonic = (int8_t) key.tonic; o.keyScale = (int8_t) key.scale;

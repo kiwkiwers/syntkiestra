@@ -54,7 +54,7 @@ sk::Settings toSettings (const juce::var& v)
     s.playerLimit = i ("limit", 64, 16, 64);
     s.a4 = juce::jlimit (415.0f, 466.0f, num (v["tune"], 440.0f));
     s.safeLimiter = v.hasProperty ("safe") ? (bool) v["safe"] : true;
-    s.keyswitchStart = v.hasProperty ("ks") ? juce::jlimit (-1, 127 - sk::tech::kKeyswitches, (int) num (v["ks"], 12.0f)) : 12;
+    s.keyswitchStart = v.hasProperty ("ks") ? juce::jlimit (-1, 127 - (sk::tech::kKeyswitches + 6), (int) num (v["ks"], 12.0f)) : 12;
     s.keyswitchCc = v.hasProperty ("kscc") ? juce::jlimit (-1, 119, (int) num (v["kscc"], -1.0f)) : -1;
     s.outputs = i ("outs", 0, 0, 2);
     return s;

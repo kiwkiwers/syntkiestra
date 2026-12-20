@@ -26,7 +26,7 @@ struct Settings
     int playerLimit = 64;   // 32, 48, 64
     float a4 = 440.0f;
     bool safeLimiter = true;
-    int keyswitchStart = 12; // first keyswitch note (-1 = off); nine keys from there
+    int keyswitchStart = 12; // first keyswitch note (-1 = off); nine technique keys, then six chord-motion keys
     int keyswitchCc = -1;    // controller that picks the keyswitch slot (-1 = off)
     int outputs = 0;         // 0 everything on the main output, 1 each section on its own output, 2 sections dry
 };
@@ -66,6 +66,7 @@ struct Snapshot
     uint8_t mpeActive = 0;
     uint8_t playersSounding = 0;
     int8_t keyswitch = -1;         // last keyswitch slot used
+    int8_t motionKeyswitch = -1;   // last chord-motion keyswitch used
     uint16_t routedSections = 0;   // bit s: section s is on its own output
     float cpu = 0.0f;              // fraction of the block time used
 };

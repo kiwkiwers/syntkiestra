@@ -5,6 +5,7 @@
 // Hosts find parameters by id (VST3 ids are hashes of these strings), so the order below only
 // decides how they are listed in the host. It's grouped the way the pages are, section by section.
 #pragma once
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -27,9 +28,11 @@ enum P : int
     // gesture
     SHAPE, SPREAD, SYNC, DEPTH, PEDAL, SUSPEND, HUMAN,
     // life
-    BREATH, DRIFT, VIB, VIBDELAY, BOWING, TUNING, WEIGHT,
+    BREATH, DRIFT, VIB, VIBDELAY, BOWING, TUNING, WEIGHT, INTENSITY,
     // tone
     COLOR, BODY, AIR, BITE, ENS,
+    // synth: from more orchestral to a synth, waveform, filter with envelope, chorus, drive
+    CHARACTER, WAVE, CUTOFF, RESO, FENV, FDECAY, CHORUS, DRIVE,
     // shape
     ATTACK, SWELL, SWELLTIME, RELEASE, RANGE, VEL, SHORTS, SCOOP,
     // technique, section by section: technique, amount, bow position or embouchure, rate, mute
@@ -165,6 +168,15 @@ namespace direct
     enum Zones { RANGES, SPLIT, UNISON };
     enum Orch { FULL, STRINGS_ONLY, WINDS_ONLY, BRASS_ONLY, STRINGS_WINDS, STRINGS_HORNS, STRINGS_BRASS, kOrchCount };
     inline int splitNote (float v) { return 36 + (int) (v * 48.0f + 0.5f); }   // C1..C5 in Ableton naming (MIDI 36..84)
+}
+
+// Synth side of the tone
+namespace synth
+{
+    enum Wave { SAW, SQUARE, PULSE, TRIANGLE, ORGAN, GLASS, kWaves };
+    inline float cutoffHz (float v) { return 40.0f * std::pow (2.0f, v * 9.0f); }       // 40 Hz .. 20 kHz
+    inline float decayMs (float v) { return 15.0f * std::pow (2.0f, v * 8.0f); }        // 15 ms .. 3.8 s
+    inline float intensity (float v) { return 1.0f + 3.0f * v * v; }                    // life x1 .. x4
 }
 
 // Chord motion: players move between the notes of the chord you hold

@@ -87,12 +87,21 @@ static std::vector<ParamDef> build()
     C (BOWING, "bowing", "Bowing", 0.5f);
     C (TUNING, "tuning", "Tuning", 0.3f);
     C (WEIGHT, "weight", "Weight", 0.4f);
+    C (INTENSITY, "intensity", "Life intensity", 0.0f);
 
     C (COLOR, "color", "Colour", 0.5f);
     C (BODY, "body", "Body", 0.6f);
     C (AIR, "air", "Air", 0.35f);
     C (BITE, "bite", "Bite", 0.4f);
     C (ENS, "ens", "Detune", 0.5f);
+    C (CHARACTER, "character", "Character", 0.5f);
+    H (WAVE, "wave", "Wave", 0, { "Saw", "Square", "Pulse", "Triangle", "Organ", "Glass" });
+    C (CUTOFF, "cutoff", "Cutoff", 1.0f);
+    C (RESO, "reso", "Resonance", 0.0f);
+    C (FENV, "fenv", "Filter env", 0.0f);
+    C (FDECAY, "fdecay", "Filter decay", 0.45f);
+    C (CHORUS, "chorus", "Chorus", 0.0f);
+    C (DRIVE, "drive", "Drive", 0.0f);
 
     C (ATTACK, "attack", "Attack", 0.25f);
     C (SWELL, "swell", "Swell", 0.4f);
@@ -213,6 +222,16 @@ std::string formatParam (int i, float v)
     {
         case GLIDE: return ms (conv::glideMs (v));
         case LGAP: return v < 0.004f ? std::string ("Touching only") : ms (conv::gapMs (v));
+        case CHARACTER: return v < 0.48f ? "Orchestra " + std::to_string ((int) std::lround ((0.5f - v) * 200.0f)) + "%" : v > 0.52f ? "Synth " + std::to_string ((int) std::lround ((v - 0.5f) * 200.0f)) + "%" : std::string ("Neutral");
+        case CUTOFF:
+        {
+            const float hz = synth::cutoffHz (v);
+            if (v > 0.995f) return "Open";
+            if (hz < 1000.0f) std::snprintf (b, sizeof b, "%.0f Hz", hz); else std::snprintf (b, sizeof b, "%.1f kHz", hz / 1000.0f);
+            return std::string (b);
+        }
+        case FDECAY: return ms (synth::decayMs (v));
+        case INTENSITY: std::snprintf (b, sizeof b, "x%.1f", synth::intensity (v)); return std::string (b);
         case SPLIT:
         {   // Ableton names: middle C is C3
             static const char* nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };

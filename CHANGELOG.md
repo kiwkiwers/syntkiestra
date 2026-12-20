@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.5.0
+
+Synth or orchestra
+- A new synth page. Character goes from more orchestral (more body, air, bow and breath noise,
+  articulated starts, wider timing) to synth (each player becomes a synth voice: a clean waveform
+  with no bow or breath noise, no body and clean starts). In the middle it sounds as before.
+- Wave: saw, square, pulse, triangle, organ or glass.
+- A resonant 24 dB lowpass filter on every player, following the key and how hard you play, with
+  a filter envelope that opens it at every note and figure stroke (plucks, synth brass) and its
+  decay.
+- Chorus: a string-machine ensemble, every player wobbling at its own phase.
+- Drive: warm saturation on every section.
+- New presets: String Machine, Analog Brass, Glass Pad, Pulse Ostinato, Organ Chorale and the
+  orchestral Close to the Bow.
+
+More life
+- Life intensity on the life page multiplies breath, drift, vibrato, bow changes, timing, detune and
+  colour wander, up to four times. At ×1 everything sounds as before.
+- New preset: Restless Players.
+
+Chord motion for every section
+- All in the texture page's section list sets chord motion, density and wander for every section at
+  once.
+- Six new keyswitches after the nine technique keys (A-1 to D0 in Ableton) set every section's chord
+  motion: still, trill, flutter, alternate, glide, harmonics. The strip above the keyboard shows
+  either set; click its first word to switch, and it follows the set you last played.
+
+Interface
+- The arrow beside each bar now moves with the value, and with the modulation while it plays. A
+  faint tick on the left of the bar marks the default.
+
 ## 1.4.0
 
 Arranger off

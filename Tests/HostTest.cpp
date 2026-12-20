@@ -131,6 +131,18 @@ int main (int argc, char** argv)
     std::printf ("  violins i technique is now %s\n", tech.toRawUTF8());
     check (tech == "pizzicato", "keyswitch changes the host parameter");
 
+    // chord-motion keyswitches follow the nine technique keys: C-1 + 9 + 4 is glide for every section
+    play (0.5, [] (int b, juce::MidiBuffer& m) { if (b == 2) { m.addEvent (juce::MidiMessage::noteOn (1, 12 + 9 + 4, (juce::uint8) 100), 0); m.addEvent (juce::MidiMessage::noteOff (1, 12 + 9 + 4), 100); } }, rms);
+    {
+        const auto v1 = findParam ("violins i chord motion"), lb = findParam ("low brass chord motion");
+        const auto t1 = v1 != nullptr ? v1->getCurrentValueAsText() : juce::String ("missing");
+        const auto t2 = lb != nullptr ? lb->getCurrentValueAsText() : juce::String ("missing");
+        std::printf ("  chord motion is now %s (violins i), %s (low brass); technique still %s\n", t1.toRawUTF8(), t2.toRawUTF8(),
+                     findParam ("violins i technique")->getCurrentValueAsText().toRawUTF8());
+        check (t1 == "glide" && t2 == "glide", "chord-motion keyswitch sets every section");
+        check (findParam ("violins i technique")->getCurrentValueAsText() == "pizzicato", "chord-motion keyswitch leaves the technique alone");
+    }
+
     // section outputs, switched on through the saved state like the settings page does
     std::printf ("section outputs:\n");
     juce::MemoryBlock state;

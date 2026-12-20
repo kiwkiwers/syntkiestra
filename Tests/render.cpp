@@ -219,6 +219,28 @@ int main (int argc, char** argv)
         chord (4.6, 6.4, { 62 });
         len = 7.0;
     }
+    else if (scen == "synth")
+    {
+        // the synth side: a saw string machine with chorus, then a filter-enveloped pulse ostinato
+        setP ("character", 1.0f); setP ("wave", 0); setP ("chorus", 0.6f); setP ("cutoff", 0.75f); setP ("reso", 0.3f);
+        chord (0.2, 3.2, { 48, 55, 64, 67, 71 });
+        chord (3.4, 7.0, { 45, 52, 60, 64, 69 });
+        ev.push_back ({ 3.3, 0xF1, 0, 0 });   // harness: switch to the pluck setting below
+        len = 8.0;
+    }
+    else if (scen == "lifemax")
+    {
+        // every source of life at full, at the highest intensity
+        setP ("intensity", 1.0f); setP ("breath", 1.0f); setP ("drift", 1.0f); setP ("vib", 1.0f); setP ("bowing", 1.0f); setP ("human", 1.0f); setP ("ens", 1.0f);
+        chord (0.2, 6.0, { 48, 55, 64, 67, 72 });
+        len = 7.0;
+    }
+    else if (scen == "orchestral")
+    {
+        setP ("character", 0.0f);
+        chord (0.2, 4.0, { 48, 55, 64, 67, 72 });
+        len = 5.0;
+    }
     else if (scen == "rolled")
     {
         // chords as hands play them: notes a few milliseconds apart, released unevenly, a note added
@@ -366,6 +388,13 @@ int main (int argc, char** argv)
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }
+            if (ev[ei].s == 0xF1)
+            {   // synth pluck: pulse wave, low cutoff opened by a fast filter envelope, eighth-note pulse figures
+                for (auto kv : std::initializer_list<std::pair<const char*, float>> { { "wave", 2.0f }, { "cutoff", 0.3f }, { "fenv", 0.8f }, { "fdecay", 0.3f }, { "reso", 0.5f },
+                                                                                      { "fig_v1", 1.0f }, { "fig_v2", 1.0f }, { "fig_va", 1.0f }, { "fdiv_v1", 3.0f }, { "fdiv_v2", 3.0f }, { "fdiv_va", 3.0f } })
+                    e.setParam (paramIndex (kv.first), kv.second);
+                ++ei; continue;
+            }
             MidiEvent m; m.pos = std::max (0, (int) (ev[ei].t * sr) - pos); m.status = ev[ei].s; m.d1 = ev[ei].a; m.d2 = ev[ei].b;
             blockEv.push_back (m); ++ei;
         }

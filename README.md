@@ -64,10 +64,22 @@ section at once:
 | G-1 | trill 1 | trill 1 | trill 1 |
 | G♯-1 | rebow | normale | rip |
 
+The six keys after them set the **chord motion** of every section at once:
+
+| Key (Ableton) | Chord motion |
+|---|---|
+| A-1 | still (off) |
+| A♯-1 | trill |
+| B-1 | flutter |
+| C0 | alternate |
+| C♯0 | glide |
+| D0 | harmonics (overtones for winds and brass) |
+
 The change goes back to the host as a parameter change, so it shows up in the interface, records as
 automation and saves with the project. **Settings → MIDI** moves the keys (or turns them off) and can
-assign a controller instead: its range is split into the same nine slots. The strip above the
-on-screen keyboard does the same with a click.
+assign a controller to the techniques instead: its range is split into the same nine slots. The strip
+above the on-screen keyboard does the same with a click; click its first word to switch between
+techniques and chord motion. It also switches by itself to the set you last played.
 
 ## Separate outputs
 
@@ -139,8 +151,15 @@ move between two sounds during a piece.
 - **gesture**: how a chord enters: bloom from the basses up, cascade down, ripple across the stage,
   shimmer, swell, or rise (every player glides up into the chord). Spread, tempo sync, pedal point, 4–3 suspensions, humanise.
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
-  settles as chords are held, weight.
+  settles as chords are held, weight, and **intensity**: a multiplier (×1 to ×4) on all of them plus
+  timing, detune and colour wander, for players far more restless than real ones.
 - **tone**: colour, body resonance, air, bite, detune, octave.
+- **synth**: **character** goes from orchestra (left: more body, air, articulation and spread) to
+  synth (right: each player becomes a synth voice, without bow or breath noise, body or articulated
+  starts). **Wave**: saw, square, pulse, triangle, organ or glass. A resonant 24 dB lowpass
+  **filter** on every player with key and velocity tracking, a **filter envelope** that opens it at
+  every note and figure stroke, **chorus** (string-machine ensemble) and **drive**. Everything that
+  makes it an orchestra (seating, room, legato, techniques, life) still applies to the synth voices.
 - **technique**: per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
   half- and whole-step trills, measured rebowing, bow position (sul tasto ↔ sul ponticello), con
   sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, embouchure. Horns, trumpets
@@ -153,7 +172,8 @@ move between two sounds during a piece.
   down to sixteenth triplets), stroke length, and shift (to make sections answer each other) per
   section; swing, accents and **follow dyn** (sections hold below a dynamic and play their figures
   above it) for all of them.
-- **texture**: chord motion per section: players move between the notes of the chord you hold, each
+- **texture**: chord motion per section, or for every section at once with **All** in the section
+  list (or the chord-motion keyswitches): players move between the notes of the chord you hold, each
   at their own moment: trills up to the nearest chord note, flutters (short, uneven trill bursts),
   alternations (a slur over and back), glides (slow slides) or harmonics now and then above the
   chord. Density and wander per section, speed for all, and Trills: smart (trill techniques go to a
@@ -167,6 +187,9 @@ move between two sounds during a piece.
   player (spread lets the orchestra move like a crowd instead of in lockstep). Up to 16 routes, from
   any modulator or MIDI/MPE source to any continuous control. Right-click any control → Modulate.
   Modulated controls show a white line that moves with the modulation as you play.
+
+The small arrow beside each bar points at the value you hear now (modulation included); the faint
+tick on the left marks the default, which a double-click goes back to.
 
 Macros: **size** (soloists to full tutti; winds, then horns, low brass and trumpets join as it
 grows), **dynamics** (follows the mod wheel by default), **motion**, **space**.
