@@ -55,7 +55,7 @@ inline int playersFor (int s, float size)
 constexpr int kMaxVoices = 4;
 constexpr int kDivisiCap[kNumSections] = { 4, 4, 3, 3, 2, 3, 4, 3, 4 };
 
-struct ArrNote { int midi = 0; int src = 0; float g = 1.0f; };   // g: level in this section (zone crossfades)
+struct ArrNote { int midi = 0; int src = 0; float g = 1.0f; int role = 0; };   // g: level in this section (zone crossfades); role: world::Role
 struct Arrangement
 {
     ArrNote n[kNumSections][kMaxVoices];

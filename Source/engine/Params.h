@@ -68,7 +68,7 @@ enum P : int
     CM8, CD8, CW8,
     CMSPEED, TRILLS,
     // instruments: which orchestra, a second one to morph to, and exceptions for single sections
-    WORLD, WORLD2, WMORPH, IDIOM, HETERO, OVERTONE, VOWEL, RINGING, BUZZ,
+    WORLD, WORLD2, WMORPH, IDIOM, HETERO, OVERTONE, VOWEL, RINGING, BUZZ, DRONES, LILT,
     IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8,
     IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8,
     // tuning: a scale, its root, how much of it, and twelve offsets of your own
@@ -197,6 +197,7 @@ namespace texture
     enum Trills { SMART, FIXED };
 }
 
+namespace drone { enum { LOW, KEY, OFF }; }   // what the drones of pipes and hurdy-gurdies stand on
 namespace overtone { enum { PLAYED, WANDER, OFF }; }   // where the throat singers' melody comes from
 
 namespace figure

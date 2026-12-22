@@ -148,7 +148,8 @@ move between two sounds during a piece.
 The **tuning** page retunes the whole plugin: every section, slides, trills, ornaments, plucked and
 ringing strings, and the overtones of the throat singers.
 
-- **Scale**: equal; just, Pythagorean, meantone and baroque tunings; an old Norwegian one; the natural
+- **Scale**: equal; just, Pythagorean, late medieval, meantone and baroque tunings; an old Norwegian one; Irish
+  pipes; Korean folk; the natural
   overtones; Arab, Turkish and Persian scales with their neutral seconds and thirds; Indian ones; and
   5, 7, 17, 19, 22, 24, 31 or 53 equal steps to the octave.
 - **Root**: the note the scale is built on. It keeps its usual pitch, so you stay in tune with the rest
@@ -170,7 +171,7 @@ player to player, which is what your own offsets are for.
 
 ## The pages
 
-- **players**: who sits on the stage. **Orchestra** seats one of eight:
+- **players**: who sits on the stage. **Orchestra** seats one of eleven:
   - *symphony*;
   - *chinese*: erhu, zhonghu, gehu, pipa, dizi, sheng, suona (also gaohu, guzheng, ruan, xiao, guan);
   - *mongolian*: morin khuur, ikh khuur, yatga, limbe, throat singers, long song (also ever buree);
@@ -179,7 +180,13 @@ player to player, which is what your own offsets are for.
   - *old north*: Hardanger fiddle, nyckelharpa, tagelharpa, viola da gamba, willow flute, goat horn, lur, kantele;
   - *indian*: sarangi, esraj, bansuri, harmonium, shehnai, sitar, and a tanpura that keeps its drone turning
     for as long as you hold a note (also sarod);
-  - *middle east*: kemenche, kamancheh, yayli tanbur, ney, duduk, qanun, oud (also zurna).
+  - *middle east*: kemenche, kamancheh, yayli tanbur, ney, duduk, qanun, oud (also zurna);
+  - *irish*: fiddles, concertina, wooden flute, uilleann pipes, tin whistle and wire-strung harp over soft
+    symphonic celli and basses (also low whistle, button accordion, lever harp, bouzouki, tenor banjo,
+    sean-nós singer);
+  - *korean*: haegeum, ajaeng, daegeum, piri, gayageum, geomungo (also danso, taepyeongso, pansori voice);
+  - *medieval*: vielle, rebec, hurdy-gurdy, recorder, portative organ, shawm, bray harp (also crumhorn,
+    bagpipe, psaltery, lute, chant voices).
 
   The list below it shows every seat: click a name on the left to give
   that seat another instrument, or on the right to choose what it morphs to. **Morph** slides every
@@ -189,6 +196,10 @@ player to player, which is what your own offsets are for.
   *played*, the lowest key is their drone and the highest key picks the overtone they sing above it.
   They can only sing the natural overtones of the drone, so the root, second, third and fifth of its
   key are the best notes; a fourth or sixth lands on the nearest overtone, a little out of tune.
+  **Drones** appears when uilleann pipes, a bagpipe or a hurdy-gurdy are on stage. With *low key*, a lowest
+  key below A2 holds the drones, your top note is the tune, and on the uilleann pipes the notes between go to
+  the regulators, the keyed pipes that play chords. With *key note* the drones sound under every note, on the
+  root of your tuning (or of the key). *Off* leaves only the tune.
   In the host the orchestra is called *instruments*, because *orchestra* is the arranger-off control
   that chooses which families play.
 - **arrange**: who plays which note. Mode, style, voicing, doubling, lift for the melody. Sections
@@ -207,8 +218,10 @@ player to player, which is what your own offsets are for.
 - **tone**: colour, body resonance, air, bite, detune, octave. **Vowel** is what the choirs sing, from
   humming through oo, oh, ah and eh to ee; every section can lean its own way with *vowel* on the tech page.
   **Ringing** is the second set of strings under Hardanger fiddle, nyckelharpa, sarangi and sitar, which
-  nobody plays; its upper half gives them to every instrument, the symphony orchestra included.
-  **Buzz** is the curved bridge of sitar and tanpura; its upper half adds it to other plucked strings.
+  nobody plays, and the open strings of harps, zithers, folk fiddles and hurdy-gurdy; its upper half gives them
+  to every instrument, the symphony orchestra included.
+  **Buzz** is the curved bridge of sitar and tanpura, the pins of the bray harp and the loose bridge of the
+  hurdy-gurdy; its upper half adds a buzzing bridge to other plucked strings.
 - **synth**: **character** goes from orchestra (left: more body, air, articulation and spread) to
   synth (right: each player becomes a synth voice, without bow or breath noise, body or articulated
   starts). **Wave**: saw, square, pulse, triangle, organ or glass. A resonant 24 dB lowpass
@@ -225,7 +238,8 @@ player to player, which is what your own offsets are for.
   pulse, offbeat, gallop, syncopated (3+3+2), arpeggios that walk through the chord you hold, or a
   custom rhythm you draw in the graph (click a step for a note, again for an accent). Rate (quarters
   down to sixteenth triplets), stroke length, and shift (to make sections answer each other) per
-  section; swing, accents and **follow dyn** (sections hold below a dynamic and play their figures
+  section; swing, **lilt** (long and short pairs in eighths and sixteenths, long, short, middling in
+  triplets; the rolls and triplets of Irish players lean the same way), accents and **follow dyn** (sections hold below a dynamic and play their figures
   above it) for all of them.
 - **texture**: chord motion per section, or for every section at once with **All** in the section
   list (or the chord-motion keyswitches): players move between the notes of the chord you hold, each
@@ -294,6 +308,12 @@ explained in the line at the bottom as you hover it.
   sitar, tanpura, oud and kantele were compared with recordings; the duduk follows Maugeais and Dalmont (2024). Hardanger
   fiddle, nyckelharpa, sarangi, esraj, bansuri, ney, kemenche, kamancheh, yayli tanbur, sarod, qanun, zurna, lur,
   goat horn and willow flute are modelled from descriptions and from related instruments.
+- **The Irish, Korean and medieval instruments**: Irish fiddle, uilleann pipes, accordion, bagpipe, recorder, lever
+  harp, banjo, psaltery, gayageum and daegeum were fitted to recordings; haegeum, crumhorn and shawm follow
+  published measurements. Wooden flute, whistles, concertina, ajaeng, geomungo, danso, piri, taepyeongso, vielle,
+  rebec, hurdy-gurdy, portative organ, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
+  from descriptions and related instruments. The lengths of cuts and taps, the lilt of a reel and the speed and
+  depth of Korean vibrato come from published studies.
 - **Ringing strings** (`Source/engine/Ringing.h`): up to 24 string loops per section, one to a semitone, fed by
   the section itself through its bridge. What rings, and for how long, follows from what is played.
 - **The buzzing bridge**: the string of a sitar or tanpura lies down on its curved bridge with every swing. The

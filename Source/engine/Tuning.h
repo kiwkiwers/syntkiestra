@@ -31,6 +31,9 @@ struct Preset
 // are Farhat's measured intervals (semitone 90, neutral tones 135 and 160, whole tone 205, plus tone 270 cents).
 // Arab and Turkish scales take the usual middle of what singers and players do (neutral second near 145, neutral
 // third near 355); every region and every player has their own, so the twelve sliders are there to adjust them.
+// The Irish one is pure over a D drone, with the F and C that sit between natural and sharp. The Korean one follows
+// measurements of old gayageum recordings (Byun and Ahn 2021): re about 50 cents low, la 30 low, mi a little high.
+// Arnaut de Zwolle (about 1440) is a chain of pure fifths that hides nearly pure thirds on D, E, A and B.
 // Indian scales follow the pure intervals over the drone, with the low ga, re and dha of Todi and Darbari.
 inline const std::vector<Preset>& presets()
 {
@@ -64,6 +67,9 @@ inline const std::vector<Preset>& presets()
         { "5 equal steps", 5, {} }, { "7 equal steps", 7, {} }, { "17 equal steps", 17, {} }, { "19 equal steps", 19, {} }, { "22 equal steps", 22, {} },
         { "24 equal steps", 24, {} }, { "31 equal steps", 31, {} }, { "53 equal steps", 53, {} },
         { "Scala file", -1, {} },
+        { "Irish pipes", 0, { 0, 112, 204, 345, 386, 498, 590, 702, 800, 884, 1040, 1088 } },
+        { "Korean folk", 0, { 0, 100, 150, 300, 415, 500, 600, 702, 800, 868, 1000, 1100 } },
+        { "Arnaut de Zwolle", 0, { 0, 90.22f, 180.45f, 294.13f, 384.36f, 498.04f, 588.27f, 701.96f, 792.18f, 882.40f, 996.09f, 1086.31f } },
     };
     return p;
 }

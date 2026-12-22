@@ -32,6 +32,16 @@ public:
             case world::TAGELHARPA:  return { 43, 12, 1.4f, 0.3f };
             case world::QANUN:       return { 57, 22, 2.4f, 0.9f };
             case world::KANTELE:     return { 53, 24, 5.0f, 1.6f };
+            case world::HURDY:       return { 55, 14, 2.4f, 1.3f };
+            case world::VIELLE:      return { 43, 12, 2.0f, 0.6f };
+            case world::FIDDLE:      return { 55, 12, 1.8f, 0.6f };
+            case world::AJAENG:      return { 43, 14, 2.2f, 0.5f };
+            case world::GAYAGEUM:    return { 43, 24, 2.6f, 0.4f };
+            case world::WIREHARP:    return { 48, 24, 5.0f, 2.0f };
+            case world::HARP:        return { 45, 24, 3.6f, 0.7f };
+            case world::PSALTERY:    return { 60, 20, 4.0f, 1.8f };
+            case world::BRAYHARP:    return { 48, 24, 2.8f, 1.0f };
+            case world::BOUZOUKI:    return { 43, 12, 2.4f, 1.0f };
             default: break;
         }
         static const int lo[kNumSections] = { 60, 57, 50, 43, 36, 60, 50, 55, 43 };

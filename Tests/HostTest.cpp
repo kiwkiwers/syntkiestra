@@ -260,7 +260,7 @@ int main (int argc, char** argv)
             const float size0 = size->getValue();
             auto quiet = [&] { play (3.0, [] (int k, juce::MidiBuffer& m) { if (k == 0) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); }, rms); };
             size->setValueNotifyingHost (1.0f);
-            constexpr int kWorlds = 7;   // besides the symphony orchestra
+            constexpr int kWorlds = 10;   // besides the symphony orchestra
             for (int w = 1; w <= kWorlds; ++w)
             {
                 world->setValueNotifyingHost ((float) w / (float) kWorlds);
@@ -268,7 +268,7 @@ int main (int argc, char** argv)
                 int playing = 0; for (int c = 1; c < 10; ++c) playing += db (rms[c]) > -60.0 ? 1 : 0;
                 check (bad == 0 && playing == 9, juce::String (world->getCurrentValueAsText() + " orchestra plays in every section").toRawUTF8());
             }
-            for (int i = 0; i <= 50; ++i) if (v1->getText ((float) i / 50.0f, 64).equalsIgnoreCase ("pipa")) v1->setValueNotifyingHost ((float) i / 50.0f);
+            for (int i = 0; i <= 83; ++i) if (v1->getText ((float) i / 83.0f, 64).equalsIgnoreCase ("pipa")) v1->setValueNotifyingHost ((float) i / 83.0f);
             std::printf ("  violins i are now %s\n", v1->getCurrentValueAsText().toRawUTF8());
             quiet(); play (1.0, chord, rms); const double struck = rms[1];
             play (5.0, [] (int, juce::MidiBuffer&) {}, rms); play (1.0, [] (int, juce::MidiBuffer&) {}, rms);
@@ -326,6 +326,30 @@ int main (int argc, char** argv)
         plugin->setStateInformation (state.getData(), (int) state.getSize());
     }
 
+    // drones: the pipes in the horns' seat hold their low d under a tune, and only when they should
+    std::printf ("drones:\n");
+    {
+        auto drone = [&] (const char* mode)
+        {   // strength of the tenor drone, d below middle c, on the horns' own output
+            setText ("drones", mode); double re = 0.0, im = 0.0; int n = 0;
+            for (int b = 0; b < 300; ++b)
+            {
+                juce::MidiBuffer m; if (b == 4) m.addEvent (juce::MidiMessage::noteOn (1, 74, (juce::uint8) 100), 0);
+                buf.clear(); plugin->processBlock (buf, m);
+                if (b > 150) for (int i = 0; i < 512; ++i, ++n) { const double w = 2.0 * juce::MathConstants<double>::pi * 146.83 / 48000.0 * n; const double x = buf.getSample (14, i) + buf.getSample (15, i); re += x * std::cos (w); im += x * std::sin (w); }
+            }
+            juce::MidiBuffer off; off.addEvent (juce::MidiMessage::noteOff (1, 74), 0); buf.clear(); plugin->processBlock (buf, off);
+            for (int b = 0; b < 300; ++b) { juce::MidiBuffer none; buf.clear(); plugin->processBlock (buf, none); }
+            return db (std::sqrt (re * re + im * im) / n);
+        };
+        for (const char* still : { "drift", "detune", "hall mix", "bleed" }) if (auto* p = findParam (still)) p->setValueNotifyingHost (0.0f);
+        setText ("instruments", "irish"); setText ("tuning scale", "irish pipes"); setText ("tuning root", "d");
+        const double with = drone ("key note"), without = drone ("off");
+        std::printf ("  tenor drone %.0f dB, without %.0f dB\n", with, without);
+        check (with > -60.0 && with > without + 20.0, "the pipes hold their drone under the tune");
+        plugin->setStateInformation (state.getData(), (int) state.getSize());
+    }
+
     // a session from 1.6: instruments are kept by their place in the list, which has grown since
     std::printf ("session from 1.6:\n");
     {
@@ -344,6 +368,11 @@ int main (int argc, char** argv)
         std::printf ("  %s, violins i %s, low brass morphs to %s\n", text ("instruments").toRawUTF8(), text ("violins i instrument").toRawUTF8(), text ("low brass morphs to").toRawUTF8());
         check (text ("instruments") == "mongolian" && text ("violins i instrument") == "pipa" && text ("low brass morphs to") == "long song", "older sessions keep their instruments");
         check (text ("tuning scale") == "equal", "and stay in equal tuning");
+        for (auto* c : old->getChildIterator()) if (c->getStringAttribute ("id") == "tscale") c->setAttribute ("value", 34.0);
+        old->setAttribute ("version", "1.7.0");
+        const auto scalaState = withPluginState (state, *old);
+        plugin->setStateInformation (scalaState.getData(), (int) scalaState.getSize());
+        check (text ("tuning scale") == "scala file", "a session from 1.7 keeps its scala file, though scales were added");
         plugin->setStateInformation (state.getData(), (int) state.getSize());
     }
 

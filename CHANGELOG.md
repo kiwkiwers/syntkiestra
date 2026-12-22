@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.8.0
+
+Three more orchestras, 33 instruments
+- Irish: fiddle, wooden flute, tin whistle, low whistle, uilleann pipes, concertina, button accordion,
+  wire-strung harp, lever harp, bouzouki, tenor banjo, sean-nós singer.
+- Korean: haegeum, ajaeng, gayageum, geomungo, daegeum, danso, piri, taepyeongso, pansori voice.
+- Medieval: vielle, rebec, hurdy-gurdy, recorder, shawm, crumhorn, bagpipe, portative organ, psaltery, lute,
+  bray harp, chant voices.
+
+How they are played
+- Irish players use cuts, taps, rolls, crans, bowed trebles and plectrum triplets, in time with your project.
+  Only the tune gets them; a chord under it stays plain.
+- Korean vibrato starts late, speeds up and is deepest on the fifth of the key. Notes sag at their end or are
+  bent into from above.
+- Uilleann pipes, bagpipe and hurdy-gurdy have drones. A low key holds them, your top note is the tune, and on
+  the uilleann pipes the notes between go to the regulators. Drones on the players page can also tie them to
+  the key note, or turn them off.
+- The hurdy-gurdy's loose bridge buzzes on every new note and whenever you press harder.
+- Lilt on the figures page: the uneven swing of jigs and reels, for figures and for rolls.
+
+Also
+- Three scales: Irish pipes, Korean folk and Arnaut de Zwolle's organ of about 1440.
+- 16 new presets.
+- The orchestra is chosen from a menu now, grouped by region, with a line about who is in it.
+- Buzz also sets the pins of the bray harp and the bridge of the hurdy-gurdy.
+
+Automation of the orchestra, scale or an instrument choice recorded with an older version has to be redrawn,
+because those lists have grown. Saved projects and presets load as they were.
+
 ## 1.7.0
 
 Choirs

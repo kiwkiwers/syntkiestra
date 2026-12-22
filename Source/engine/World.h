@@ -25,6 +25,12 @@
 //  - viol, harmonium, shehnai: resonance curves measured from recordings of single notes;
 //  - singers: computed from the resonances of the vocal tract (see Tract below);
 //  - duduk: harmonics as measured by Maugeais and Dalmont (Acta Acustica 2024);
+//  - Irish fiddle, bagpipe, accordion, recorder: measured from recordings of single notes; uilleann pipes from
+//    recorded phrases; haegeum: the body as measured by Noh, Park and Sung (2007), its vibrato (4 Hz, 60 to 150
+//    cents) and that of the danso by Korean studies; daegeum: the National Gugak Center's single notes;
+//    crumhorn and shawm: Campbell and Parks;
+//  - wooden flute, whistles, concertina, ajaeng, piri, taepyeongso, vielle, rebec, hurdy-gurdy, portative organ:
+//    from descriptions and related instruments;
 //  - Hardanger fiddle, nyckelharpa, tagelharpa, sarangi, esraj, bansuri, ney, zurna, kemenche, kamancheh,
 //    yayli tanbur, lur, goat horn, willow flute: from descriptions and related instruments.
 // No recordings are included or played back.
@@ -40,13 +46,16 @@ enum Id { SYMPHONIC, GAOHU, ERHU, ZHONGHU, GEHU, PIPA, GUZHENG, RUAN, DIZI, XIAO
           SOPRANO, ALTO, TENOR, BASS, TREBLE, BALKAN,
           HARDANGER, NYCKELHARPA, TAGELHARPA, GAMBA, WILLOW, GOATHORN, LUR, KANTELE,
           SARANGI, ESRAJ, BANSURI, SHEHNAI, HARMONIUM, SITAR, SAROD, TANPURA,
-          NEY, DUDUK, ZURNA, KEMENCHE, KAMANCHEH, YAYLI, OUD, QANUN, kInstruments };
-enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, W_CHOIR, W_BALKAN, W_NORTH, W_INDIAN, W_MIDEAST, kOrchestras };
+          NEY, DUDUK, ZURNA, KEMENCHE, KAMANCHEH, YAYLI, OUD, QANUN,
+          FIDDLE, IRFLUTE, WHISTLE, LOWWHISTLE, PIPES, CONCERTINA, ACCORDION, WIREHARP, HARP, BOUZOUKI, BANJO, SEANNOS,
+          HAEGEUM, AJAENG, GAYAGEUM, GEOMUNGO, DAEGEUM, DANSO, PIRI, TAEPYEONGSO, PANSORI,
+          VIELLE, REBEC, HURDY, RECORDER, SHAWM, CRUMHORN, BAGPIPE, PORTATIVE, PSALTERY, LUTE, BRAYHARP, CHANT, kInstruments };
+enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, W_CHOIR, W_BALKAN, W_NORTH, W_INDIAN, W_MIDEAST, W_IRISH, W_KOREAN, W_MEDIEVAL, kOrchestras };
 enum Kind { K_ORCH, K_BOWED, K_PLUCKED, K_FLUTE, K_REED, K_FREEREED, K_VOICE };
-enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE, O_BALKAN, O_NORDIC, O_INDIAN, O_MAQAM, kOrns };   // which decorations it likes
+enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE, O_BALKAN, O_NORDIC, O_INDIAN, O_MAQAM, O_IRISH, O_KOREAN, O_MEDIEVAL, kOrns };   // which decorations it likes
 
 // Which instrument sits where, for each orchestra: V1 V2 VA VC CB WW HN TP LB
-constexpr const char* kOrchestraNames[kOrchestras] = { "Symphony", "Chinese", "Mongolian", "Choir", "Balkan choir", "Old North", "Indian", "Middle East" };
+constexpr const char* kOrchestraNames[kOrchestras] = { "Symphony", "Chinese", "Mongolian", "Choir", "Balkan choir", "Old North", "Indian", "Middle East", "Irish", "Korean", "Medieval" };
 constexpr int kSeats[kOrchestras][kNumSections] = {
     { SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC },
     { ERHU, ERHU, ZHONGHU, GEHU, GEHU, DIZI, SHENG, SUONA, PIPA },
@@ -56,6 +65,9 @@ constexpr int kSeats[kOrchestras][kNumSections] = {
     { HARDANGER, NYCKELHARPA, TAGELHARPA, GAMBA, GAMBA, WILLOW, GOATHORN, LUR, KANTELE },
     { SARANGI, SARANGI, ESRAJ, ESRAJ, TANPURA, BANSURI, HARMONIUM, SHEHNAI, SITAR },
     { KEMENCHE, KAMANCHEH, YAYLI, YAYLI, YAYLI, NEY, DUDUK, QANUN, OUD },
+    { FIDDLE, FIDDLE, CONCERTINA, SYMPHONIC, SYMPHONIC, IRFLUTE, PIPES, WHISTLE, WIREHARP },
+    { HAEGEUM, HAEGEUM, AJAENG, AJAENG, AJAENG, DAEGEUM, PIRI, GAYAGEUM, GEOMUNGO },
+    { VIELLE, REBEC, HURDY, VIELLE, VIELLE, RECORDER, PORTATIVE, SHAWM, BRAYHARP },
 };
 
 struct Pt { float hz, db; };
@@ -89,6 +101,10 @@ struct Def
     int tract = -1;        // singers with a computed vocal tract: which one
     float ringing = 0.0f;  // sympathetic strings, or open strings that ring along
     float spread = 1.0f;   // how far apart the players are in tune
+    float h1 = 0.0f;       // extra on the fundamental, dB (whistles and recorders)
+    float steady = 0.0f;   // blown from a bag or a bellows: how little the loudness follows the dynamics
+    float grit = 0.0f;     // roughness that is always there
+    float beat = 0.0f;     // two reeds to a note, this many cents apart
 };
 
 inline const std::array<Def, kInstruments>& defs()
@@ -157,6 +173,41 @@ inline const std::array<Def, kInstruments>& defs()
     static const std::vector<Pt> kem = { { 130, -13 }, { 200, -6 }, { 290, 0 }, { 400, 4 }, { 540, 3 }, { 720, 0 }, { 900, 3 }, { 1150, 1 }, { 1500, -4 }, { 2000, -1 }, { 2500, 0 }, { 3100, -5 }, { 4200, -12 }, { 6500, -23 }, { 14000, -45 } };
     static const std::vector<Pt> kmc = { { 110, -14 }, { 180, -6 }, { 260, 0 }, { 360, 3 }, { 480, 4 }, { 640, 1 }, { 830, 2 }, { 1050, -2 }, { 1400, 0 }, { 1900, -5 }, { 2600, -4 }, { 3300, -7 }, { 4600, -15 }, { 7000, -26 }, { 14000, -46 } };
     static const std::vector<Pt> yay = { { 50, -7 }, { 90, 0 }, { 150, 2 }, { 230, 3 }, { 330, 0 }, { 470, 2 }, { 650, -2 }, { 900, 0 }, { 1300, -4 }, { 1800, -5 }, { 2500, -9 }, { 3500, -14 }, { 5000, -21 }, { 9000, -36 }, { 16000, -50 } };
+    // ---- ireland. Fiddle, highland chanter and accordion: measured from recordings of single notes, relative to a 1/k source
+    static const std::vector<Pt> fid = { { 150, -20 }, { 185, -8 }, { 200, 2 }, { 270, 4.5f }, { 330, 1.5f }, { 390, -2 }, { 455, 1 }, { 540, -2.5f }, { 640, -5 }, { 760, -6 }, { 905, -7 }, { 1076, -5.5f }, { 1280, -3 }, { 1520, -6.5f }, { 1810, -7 }, { 2150, -7 },
+        { 2560, -8 }, { 3050, -10 }, { 3620, -13 }, { 4300, -18 }, { 5120, -25 }, { 6100, -33 }, { 8600, -46 }, { 14000, -62 } };
+    static const std::vector<Pt> irf = { { 200, -4 }, { 400, 0 }, { 700, 2 }, { 1100, 2 }, { 1500, 0 }, { 1900, -6 }, { 2600, -11 }, { 3600, -16 }, { 5200, -23 }, { 9000, -38 } };   // tone holes cut off near 1.5 kHz
+    static const std::vector<Pt> irfLoud = { { 400, 0 }, { 900, 6 }, { 2000, 10 }, { 5000, 11 } };
+    static const std::vector<Pt> whi = { { 400, -1 }, { 900, 0 }, { 1800, 0 }, { 3000, -2 }, { 4500, -5 }, { 7000, -11 }, { 12000, -24 } };
+    // uilleann chanter: from recorded phrases on a B flat set; everything gathers around 2.4 kHz
+    static const std::vector<Pt> uil = { { 250, -14 }, { 450, -11 }, { 650, -10 }, { 850, -9 }, { 1050, -4 }, { 1250, -1 }, { 1450, 0 }, { 1650, -3 }, { 1900, 2 }, { 2150, 5 }, { 2400, 9 }, { 2650, 6 }, { 2900, 3 }, { 3250, -2 }, { 3700, -8 }, { 4500, -14 },
+        { 6000, -25 }, { 9000, -42 } };
+    static const std::vector<Pt> uilLoud = { { 700, 0 }, { 1500, 3 }, { 3000, 6 }, { 5000, 8 } };
+    static const std::vector<Pt> acc = { { 90, -11 }, { 135, -7 }, { 160, -2 }, { 230, 2 }, { 320, 1 }, { 460, -1 }, { 640, -3 }, { 760, -7 }, { 905, -12 }, { 1076, -7 }, { 1280, -3 }, { 1520, -3 }, { 1810, -4 }, { 2150, -8 }, { 2560, -13 }, { 3050, -15 },
+        { 3620, -14 }, { 4300, -20 }, { 5120, -22 }, { 7250, -27 }, { 8600, -44 }, { 12000, -62 } };
+    static const std::vector<Pt> cto = { { 120, -10 }, { 200, -3 }, { 330, 0 }, { 520, 1 }, { 760, 2 }, { 1050, 3 }, { 1450, 1 }, { 2000, 3 }, { 2700, 4 }, { 3500, 0 }, { 4600, -6 }, { 6200, -14 }, { 9000, -28 }, { 14000, -44 } };
+    // ---- korea
+    // haegeum: air in the tube near 670 Hz, the wooden front strongest from 1.4 to 1.8 kHz, more at 2 to 4, hardly
+    // anything above 5 kHz (Noh, Park and Sung 2007)
+    static const std::vector<Pt> hae = { { 150, -18 }, { 260, -10 }, { 400, -5 }, { 520, -1 }, { 660, 4 }, { 800, 0 }, { 1000, -2 }, { 1230, 1 }, { 1450, 6 }, { 1650, 7 }, { 1830, 6 }, { 2050, 1 }, { 2500, 2 }, { 3200, 1 }, { 3800, -2 }, { 4480, -2 }, { 5200, -13 },
+        { 7000, -25 }, { 12000, -42 } };
+    static const std::vector<Pt> aja = { { 50, -8 }, { 90, -1 }, { 150, 2 }, { 240, 3 }, { 350, 0 }, { 500, 2 }, { 720, -1 }, { 1000, 1 }, { 1400, -1 }, { 1900, -5 }, { 2600, -6 }, { 3500, -11 }, { 5000, -19 }, { 8000, -31 }, { 15000, -48 } };
+    // daegeum: measured from the National Gugak Center's single notes; the membrane keeps harmonics from the sixth up alive
+    static const std::vector<Pt> dae = { { 200, 1 }, { 400, 1 }, { 700, 0 }, { 1000, -4 }, { 1300, -5 }, { 1700, -9 }, { 2150, -18 }, { 2700, -24 }, { 3200, -25 }, { 3700, -22 }, { 4300, -27 }, { 5200, -27 }, { 6200, -27 }, { 7400, -29 }, { 8700, -31 }, { 10500, -36 }, { 14500, -45 } };
+    static const std::vector<Pt> daeLoud = { { 900, 0 }, { 1800, 7 }, { 3000, 17 }, { 4500, 23 }, { 9000, 24 } };
+    static const std::vector<Pt> pir = { { 120, -5 }, { 220, 0 }, { 400, 2 }, { 640, 3 }, { 900, 2 }, { 1250, 2 }, { 1700, 4 }, { 2300, 5 }, { 3000, 3 }, { 3800, -1 }, { 5000, -8 }, { 7500, -19 }, { 13000, -40 } };
+    static const std::vector<Pt> tae = { { 200, -20 }, { 400, -12 }, { 700, -4 }, { 950, 2 }, { 1250, 5 }, { 1600, 3 }, { 2100, 2 }, { 2700, 7 }, { 3300, 8 }, { 4000, 3 }, { 5000, -5 }, { 6500, -16 }, { 9500, -32 }, { 15000, -48 } };
+    // ---- the middle ages
+    static const std::vector<Pt> vie = { { 70, -8 }, { 120, -4 }, { 190, 0 }, { 280, 3 }, { 400, 2 }, { 560, 3 }, { 780, 0 }, { 1050, 1 }, { 1400, -2 }, { 1900, -4 }, { 2500, -4 }, { 3200, -9 }, { 4500, -17 }, { 7000, -28 }, { 14000, -48 } };
+    static const std::vector<Pt> reb = { { 150, -14 }, { 250, -7 }, { 380, -1 }, { 520, 4 }, { 720, 5 }, { 950, 2 }, { 1250, 3 }, { 1650, 0 }, { 2200, 1 }, { 2900, 0 }, { 3700, -5 }, { 5200, -14 }, { 8000, -27 }, { 15000, -46 } };
+    static const std::vector<Pt> hur = { { 60, -9 }, { 110, -4 }, { 180, 0 }, { 280, 2 }, { 430, 3 }, { 620, 2 }, { 880, 3 }, { 1250, 3 }, { 1700, 2 }, { 2300, 4 }, { 3000, 3 }, { 3800, -2 }, { 5200, -10 }, { 8000, -23 }, { 15000, -44 } };
+    // recorder: measured (alto and tenor); nearly a pure tone, the few harmonics that are there are odd
+    static const std::vector<Pt> rec = { { 250, 0 }, { 700, -1 }, { 1000, -4 }, { 1500, -8 }, { 2000, -7 }, { 2600, -6 }, { 3200, -4 }, { 3800, -7 }, { 4600, -11 }, { 5300, -11 }, { 6300, -19 }, { 7500, -23 }, { 9000, -34 }, { 13000, -46 } };
+    static const std::vector<Pt> sha = { { 150, -18 }, { 300, -12 }, { 480, -7 }, { 700, -1 }, { 950, 3 }, { 1250, 4 }, { 1600, 2 }, { 2100, 1 }, { 2700, 4 }, { 3300, 4 }, { 4100, 1 }, { 5000, -5 }, { 6200, -18 }, { 9000, -36 }, { 15000, -56 } };   // falls fast above 5 kHz
+    static const std::vector<Pt> cru = { { 80, -5 }, { 200, 0 }, { 700, 0 }, { 1500, 1 }, { 3000, 2 }, { 5500, 1 }, { 8000, -2 }, { 10000, -5 }, { 14000, -16 } };   // still strong near 10 kHz (Campbell and Parks)
+    static const std::vector<Pt> bag = { { 90, -10 }, { 160, -7 }, { 270, -6 }, { 380, -4 }, { 460, -1 }, { 640, 0 }, { 900, -2 }, { 1076, 2 }, { 1520, 2 }, { 2150, 1 }, { 2560, -3 }, { 3620, -4 }, { 4300, -9 }, { 5120, -11 }, { 6100, -18 }, { 7250, -22 }, { 8600, -38 }, { 12000, -56 } };
+    static const std::vector<Pt> por = { { 150, 0 }, { 400, 1 }, { 900, 1 }, { 1800, -1 }, { 3000, -5 }, { 5000, -12 }, { 9000, -26 } };
+
 
     static const std::array<Def, kInstruments> d = { {
         // name, kind, family, ornaments, top | level | tilt soft even beta ripple | noise hz q | vib: cents hz var am delay | attack glide scoop rough breaths | curves
@@ -214,6 +265,42 @@ inline const std::array<Def, kInstruments>& defs()
         { "Yayli tanbur", K_BOWED, STRINGS, O_MAQAM, 127, 2.0f, -6.0f, 2.8f, 0, 0.12f, 6.0f, 3.0f, 1500, 0.6f, 24, 5.0f, 0.5f, 0.5f, 1.1f, 1.1f, 1.7f, 0.65f, 2.4f, 1.0f, yay, bowLoud, 0, -1, 0.5f, 1 },
         { "Oud", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 26, 5.4f, 0.5f, 0, 1.0f, 1, 1.2f, 0.45f, 0, 0, {}, {}, 0, -1, 0, 1 },
         { "Qanun", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 8, 5.4f, 0.5f, 0, 1.0f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.4f, 1 },
+        // ireland. After the curves: bottom, tract, ringing, spread, extra on the fundamental, steady loudness, grit, beating reeds
+        { "Irish fiddle", K_BOWED, STRINGS, O_IRISH, 127, 2.5f, -5.9f, 2.8f, 0, 0.10f, 6.0f, 3.0f, 3000, 0.7f, 11, 5.4f, 0.6f, 0.3f, 1.6f, 0.7f, 0.8f, 0.45f, 2.0f, 1.3f, fid, bowLoud, 0, -1, 0.1f, 1 },
+        { "Wooden flute", K_FLUTE, WINDS, O_IRISH, 98, 2.0f, -8.0f, 4.0f, 1.5f, 0, 2.5f, 2.2f, 2200, 0.5f, 11, 4.9f, 0.5f, 3.0f, 1.5f, 0.6f, 0.45f, 0.35f, 2.2f, 1.0f, irf, irfLoud, 60, -1, 0, 1 },
+        { "Tin whistle", K_FLUTE, WINDS, O_IRISH, 98, 2.0f, -8.0f, 2.2f, -2.0f, 0, 2.5f, 1.9f, 5200, 0.6f, 13, 5.2f, 0.5f, 0.8f, 1.5f, 0.35f, 0.35f, 0.35f, 1.7f, 1.1f, whi, dizLoud, 74, -1, 0, 1, 7.0f },
+        { "Low whistle", K_FLUTE, WINDS, O_IRISH, 86, 1.5f, -8.5f, 3.0f, -1.0f, 0, 2.5f, 3.2f, 3000, 0.5f, 14, 4.9f, 0.5f, 1.6f, 1.4f, 0.6f, 0.7f, 0.60f, 2.2f, 1.0f, whi, dizLoud, 62, -1, 0, 1, 5.0f },
+        { "Uilleann pipes", K_REED, WINDS, O_IRISH, 86, -2.5f, -6.0f, 1.2f, 0, 0, 3.0f, 0.28f, 3000, 0.7f, 13, 5.4f, 0.6f, 0.2f, 1.7f, 0.3f, 0.25f, 0.40f, 1.4f, 0, uil, uilLoud, 62, -1, 0, 0.4f, 0, 0.9f },
+        { "Concertina", K_FREEREED, WINDS, O_IRISH, 127, 1.5f, -5.6f, 2.2f, -1.0f, 0, 4.5f, 0.20f, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 0.45f, 0.2f, 0, 0.6f, 0.7f, cto, sheLoud, 0, -1, 0, 0.8f, 0, 0.2f },
+        { "Button accordion", K_FREEREED, WINDS, O_IRISH, 127, 5.0f, -4.6f, 1.8f, 0, 0, 4.0f, 0.22f, 3000, 0.7f, 0, 5.0f, 0, 0, 1.0f, 0.5f, 0.2f, 0, 0.6f, 0.6f, acc, sheLoud, 0, -1, 0, 1, 0, 0.15f, 0, 9.0f },
+        { "Wire-strung harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 0.8f },
+        { "Lever harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.35f, 0.8f },
+        { "Bouzouki", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 6, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.15f, 1 },
+        { "Tenor banjo", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 5, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
+        { "Sean-nos singer", K_VOICE, WINDS, O_NORDIC, 76, -3.0f, -5.4f, 2.8f, 0, 0, 1.4f, 0.55f, 2400, 0.5f, 6, 5.2f, 0.5f, 0, 1.6f, 0.9f, 1.4f, 0.40f, 5.0f, 1.0f, {}, voiLoud, 52, 6, 0, 1.2f },
+        // korea
+        { "Haegeum", K_BOWED, STRINGS, O_KOREAN, 127, 0.5f, -5.4f, 2.8f, 0, 0.13f, 7.0f, 5.0f, 2600, 0.7f, 95, 4.1f, 0.5f, 0.9f, 1.3f, 0.9f, 1.7f, 0.80f, 4.0f, 1.1f, hae, bowLoud },
+        { "Ajaeng", K_BOWED, STRINGS, O_KOREAN, 127, 1.5f, -5.6f, 2.4f, 0, 0.12f, 6.5f, 7.0f, 1500, 0.5f, 82, 4.1f, 0.5f, 0.7f, 1.4f, 1.1f, 1.4f, 0.60f, 5.5f, 1.1f, aja, bowLoud, 0, -1, 0.15f, 1, 0, 0, 0.05f },
+        { "Gayageum", K_PLUCKED, STRINGS, O_KOREAN, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 75, 4.5f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 0, -1, 0.2f, 1 },
+        { "Geomungo", K_PLUCKED, STRINGS, O_KOREAN, 64, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 70, 4.2f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 34, -1, 0, 1 },
+        { "Daegeum", K_FLUTE, WINDS, O_KOREAN, 93, 1.5f, -6.0f, 3.0f, -2.0f, 0, 3.0f, 2.4f, 1900, 0.5f, 60, 4.6f, 0.5f, 4.0f, 1.4f, 0.9f, 1.3f, 0.70f, 3.0f, 1.0f, dae, daeLoud, 58, -1, 0, 1 },
+        { "Danso", K_FLUTE, WINDS, O_KOREAN, 100, 2.5f, -8.5f, 3.0f, -2.0f, 0, 2.5f, 2.3f, 3600, 0.5f, 40, 4.6f, 0.5f, 3.0f, 1.4f, 0.8f, 1.1f, 0.60f, 2.8f, 1.0f, xia, xiaLoud, 67, -1, 0, 1, 5.0f },
+        { "Piri", K_REED, WINDS, O_KOREAN, 82, 4.0f, -5.0f, 2.8f, -7.0f, 0, 3.0f, 0.7f, 2600, 0.7f, 78, 4.5f, 0.5f, 1.5f, 1.3f, 0.8f, 1.5f, 0.80f, 3.0f, 0.8f, pir, guaLoud, 56, -1, 0, 1 },
+        { "Taepyeongso", K_REED, WINDS, O_KOREAN, 96, 3.5f, -4.0f, 2.8f, 0, 0, 3.0f, 0.5f, 3300, 0.8f, 85, 4.8f, 0.5f, 1.2f, 1.1f, 0.4f, 1.3f, 0.75f, 2.8f, 0.4f, tae, suoLoud, 62, -1, 0, 1 },
+        { "Pansori voice", K_VOICE, WINDS, O_KOREAN, 70, -4.0f, -4.8f, 2.2f, 0, 0, 1.8f, 1.5f, 2200, 0.5f, 100, 4.4f, 0.5f, 0.8f, 1.4f, 0.7f, 1.7f, 0.85f, 9.0f, 1.0f, {}, voiLoud, 43, 7, 0, 1.2f, 0, 0, 0.4f },
+        // the middle ages
+        { "Vielle", K_BOWED, STRINGS, O_MEDIEVAL, 127, 1.0f, -6.0f, 2.8f, 0, 0.11f, 6.0f, 3.8f, 2300, 0.6f, 5, 5.0f, 0.5f, 0.3f, 1.6f, 1.0f, 0.8f, 0.15f, 2.6f, 1.2f, vie, bowLoud, 0, -1, 0.15f, 1 },
+        { "Rebec", K_BOWED, STRINGS, O_MEDIEVAL, 127, 0.0f, -5.6f, 2.8f, 0, 0.12f, 6.5f, 4.2f, 2600, 0.7f, 6, 5.2f, 0.5f, 0.3f, 1.5f, 0.8f, 0.8f, 0.20f, 2.8f, 1.2f, reb, bowLoud },
+        { "Hurdy-gurdy", K_BOWED, STRINGS, O_MEDIEVAL, 86, 0.5f, -5.2f, 1.2f, 0, 0.08f, 6.0f, 2.4f, 3000, 0.6f, 4, 5.5f, 0.5f, 0.2f, 1.5f, 0.5f, 0.3f, 0, 3.0f, 0, hur, bowLoud, 55, -1, 0.4f, 0.6f, 0, 0.7f, 0.06f },
+        { "Recorder", K_FLUTE, WINDS, O_MEDIEVAL, 98, 2.5f, -6.0f, 2.2f, -11.0f, 0, 3.0f, 0.9f, 3000, 0.5f, 4, 4.6f, 0.5f, 2.0f, 1.6f, 0.4f, 0.3f, 0.10f, 1.6f, 1.1f, rec, sheLoud, 53, -1, 0, 1, 9.0f },
+        { "Shawm", K_REED, WINDS, O_MEDIEVAL, 90, 4.5f, -4.4f, 2.4f, 0, 0, 3.5f, 0.5f, 3000, 0.8f, 9, 5.4f, 0.5f, 1.0f, 1.3f, 0.4f, 0.35f, 0.30f, 2.4f, 0.6f, sha, suoLoud, 48, -1, 0, 1, 0, 0.3f },
+        { "Crumhorn", K_REED, WINDS, O_MEDIEVAL, 77, 5.0f, -5.4f, 0.8f, -10.0f, 0, 1.6f, 0.3f, 3000, 0.7f, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.25f, 0, 1.4f, 0.8f, cru, {}, 41, -1, 0, 1, 0, 0.85f },
+        { "Bagpipe", K_REED, WINDS, O_MEDIEVAL, 81, 1.0f, -5.3f, 0.8f, 0, 0, 3.0f, 0.3f, 3000, 0.7f, 2, 5.4f, 0.5f, 0, 1.5f, 0.3f, 0.25f, 0, 1.8f, 0, bag, uilLoud, 62, -1, 0, 0.6f, 0, 0.95f },
+        { "Portative organ", K_FLUTE, WINDS, O_PLAIN, 127, 7.5f, -8.5f, 0.6f, -3.0f, 0, 6.0f, 0.45f, 2600, 0.5f, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.2f, 0, 0.5f, 0.25f, por, {}, 0, -1, 0, 0.7f, 4.0f, 0.95f },
+        { "Psaltery", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
+        { "Lute", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 10, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
+        { "Bray harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.3f, 0.8f },
+        { "Chant voices", K_VOICE, WINDS, O_PLAIN, 67, -3.0f, -5.8f, 3.0f, 0, 0, 1.2f, 0.45f, 1700, 0.5f, 5, 5.2f, 0.3f, 0, 1.6f, 1.2f, 1.5f, 0.08f, 5.0f, 1.0f, {}, voiLoud, 43, 3, 0, 1.3f },
     } };
     return d;
 }
@@ -284,7 +371,7 @@ inline float look (const float* t, float pos)
 // the pitch: a trained soprano opens her mouth as she goes up, so that it never falls below the note
 // (Joliveau, Garnier, Wolfe); a Bulgarian village singer keeps it on the second harmonic, which gives the
 // open, piercing chest voice (Henrich et al. 2007).
-constexpr int kTracts = 6, kVowels = 6;   // mm oo oh ah eh ee
+constexpr int kTracts = 8, kVowels = 6;   // mm oo oh ah eh ee
 struct Tract { float f[kVowels][5]; float bw, upper, h1, twang; };
 inline const Tract& tract (int i)
 {
@@ -295,6 +382,8 @@ inline const Tract& tract (int i)
         { { { 220, 800, 1950, 2750, 3500 }, { 310, 600, 2280, 2680, 3150 }, { 400, 730, 2340, 2660, 3100 }, { 590, 1000, 2360, 2660, 3080 }, { 440, 1500, 2360, 2750, 3200 }, { 260, 1720, 2420, 2880, 3350 } }, 1.00f, 930, 0, 1.0f },   // basses
         { { { 300, 1050, 2600, 3900, 5200 }, { 380, 830, 3000, 4200, 5500 }, { 520, 980, 3130, 4230, 5500 }, { 870, 1320, 3220, 4300, 5550 }, { 590, 2080, 3160, 4250, 5550 }, { 340, 2500, 3340, 4400, 5600 } }, 1.20f, 1200, 4.0f, 0 },   // trebles
         { { { 290, 980, 2450, 3400, 4500 }, { 420, 860, 2850, 3550, 4500 }, { 580, 1020, 2920, 3560, 4500 }, { 850, 1360, 2960, 3580, 4500 }, { 640, 1880, 2940, 3580, 4500 }, { 370, 2300, 3080, 3750, 4600 } }, 0.90f, 1080, -5.0f, 3.5f },   // balkan
+        { { { 270, 950, 2350, 3300, 4400 }, { 360, 820, 2450, 3350, 4300 }, { 500, 920, 2550, 3400, 4300 }, { 740, 1240, 2580, 3450, 4300 }, { 520, 1780, 2580, 3450, 4300 }, { 310, 2150, 2750, 3500, 4400 } }, 0.95f, 1050, 1.0f, 1.5f },   // a solo singer, untrained and close
+        { { { 240, 850, 2100, 2900, 3700 }, { 380, 760, 2350, 2900, 3600 }, { 520, 900, 2450, 2950, 3600 }, { 740, 1200, 2500, 3000, 3600 }, { 540, 1650, 2480, 3000, 3600 }, { 320, 1900, 2550, 3100, 3700 } }, 0.95f, 980, -4.0f, 3.5f },   // pansori: pressed and hoarse
     };
     return t[i];
 }
@@ -314,7 +403,8 @@ inline void tractResponse (int ti, float vowel, float f0, float scale, uint32_t 
     if (ti == 5) F[0] = lerpf (F[0], clampf (2.0f * f0, 480.0f, 1050.0f), 0.82f * open);
     else
     {
-        const float follow = clampf (f0 * (ti == 2 || ti == 3 ? 1.0f : 1.04f), 0.0f, ti == 2 || ti == 3 ? 700.0f : 1080.0f);
+        const bool man = ti == 2 || ti == 3 || ti == 7;
+        const float follow = clampf (f0 * (man ? 1.0f : 1.04f), 0.0f, man ? 700.0f : 1080.0f);
         const float d = (follow - F[0]) / 60.0f;   // a soft maximum
         F[0] += 60.0f * (d > 8.0f ? d : std::log1p (fastExp (d))) * open;
     }
@@ -345,6 +435,21 @@ inline void tractResponse (int ti, float vowel, float f0, float scale, uint32_t 
     noiseHz = clampf (F[1] * 1.25f, 700.0f, 3200.0f);
 }
 
+// ---------------------------------------------------------------- instruments that bring their own drone
+// Uilleann pipes, bagpipe and hurdy-gurdy: the player who holds the drone sounds all of its pipes or strings at once.
+// They stand in whole-number ratios, so together they are one harmonic series on the lowest of them.
+enum Role { R_MELODY, R_DRONE, R_CHORD };
+struct DronePipe { int mult; float db, tilt, even; };
+struct Drones { int n; DronePipe pipe[3]; int lo; };   // lo: the lowest note the drone can stand on; it spans an octave from there
+inline const Drones* drones (int id)
+{
+    static const Drones uilleann { 3, { { 1, -10, -8.5f, -7 }, { 2, -11, -8.5f, -7 }, { 4, 0, -8.5f, -6 } }, 36 };   // bass, baritone, tenor: three octaves
+    static const Drones hurdy { 3, { { 1, -6, -5.5f, 0 }, { 2, -5, -5.5f, 0 }, { 3, -1, -5.0f, 0 } }, 36 };          // two bourdons and, a fifth higher, the trompette
+    static const Drones bagpipe { 2, { { 1, 0, -6.0f, -4 }, { 2, -5, -6.0f, -4 } }, 43 };
+    return id == PIPES ? &uilleann : id == HURDY ? &hurdy : id == BAGPIPE ? &bagpipe : nullptr;
+}
+inline int droneNote (int id, int midi) { const int lo = drones (id)->lo; return lo + (((midi - lo) % 12) + 12) % 12; }
+
 // What a player's spectrum depends on besides SpecIn
 struct Player
 {
@@ -354,6 +459,9 @@ struct Player
     float focusHz = 0.0f, focus = 0.0f;   // throat singing: the lifted overtone and how far it is lifted, 0..1
     float vowel = 3.0f;     // singers: 0 mm, 1 oo, 2 oh, 3 ah, 4 eh, 5 ee
     uint32_t who = 0;       // this singer
+    int role = R_MELODY;    // with a drone instrument: melody, drone, or the chords of the regulators
+    float buzz = 0.0f;      // hurdy-gurdy: how hard the loose bridge rattles, 0..1
+    float beat = 0.0f;      // slow phase between two reeds or drone pipes, in cycles of the fundamental
 };
 
 // The size of the body follows the register within a family: a low erhu note is played on a zhonghu.
@@ -368,13 +476,56 @@ inline float bodyShift (int id, float f0)
     if (id == GAMBA || id == YAYLI || id == ESRAJ || id == TAGELHARPA) oct += clampf (std::log2 (f0 / 130.8f), -1.6f, 0.0f) * 0.42f + clampf (std::log2 (f0 / 400.0f), 0.0f, 1.5f) * 0.35f;
     if (id == HARDANGER || id == NYCKELHARPA || id == SARANGI || id == KEMENCHE || id == KAMANCHEH) oct += clampf (std::log2 (f0 / 246.9f), -1.5f, 0.0f) * 0.4f;
     if (id == BANSURI || id == NEY || id == DUDUK) oct += clampf (std::log2 (f0 / 440.0f), -1.0f, 1.0f) * 0.2f;
+    if (id == FIDDLE || id == HAEGEUM || id == REBEC) oct += clampf (std::log2 (f0 / 246.9f), -1.5f, 0.0f) * 0.4f;
+    if (id == VIELLE || id == AJAENG) oct += clampf (std::log2 (f0 / 196.0f), -2.2f, 0.0f) * 0.42f + clampf (std::log2 (f0 / 500.0f), 0.0f, 1.5f) * 0.3f;
+    if (id == SHAWM || id == CRUMHORN || id == RECORDER) oct += clampf (std::log2 (f0 / 440.0f), -1.6f, 1.0f) * 0.35f;
+    if (id == DAEGEUM || id == IRFLUTE) oct += clampf (std::log2 (f0 / 587.3f), 0.0f, 1.0f) * 0.15f;
     if (id == DIZI) oct += clampf (std::log2 (f0 / 1200.0f), 0.0f, 1.0f) * 0.12f;
     return oct * kBinsPerOct;
+}
+
+// All the drone pipes (or strings) of one player at once.
+inline void droneSpectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt, SpecOut& o)
+{
+    const auto& L = logTable();
+    const Def& d = def (id);
+    const Drones& D = *drones (id);
+    static const std::vector<Pt> pipe = { { 60, -6 }, { 120, -2 }, { 250, 0 }, { 500, 2 }, { 900, 2 }, { 1400, 0 }, { 2100, 1 }, { 2800, -4 }, { 4000, -11 }, { 6000, -24 } };   // a drone's bell
+    const float nyq = 0.45f * in.sr, respScale = 0.6f + 0.8f * bodyAmt;
+    const int K = std::max (1, std::min ((int) std::floor (nyq / std::max (in.f0, 1.0f)), kMaxPartials));
+    const float base = std::log2 (std::max (in.f0, 1.0f) / 20.0f) * kBinsPerOct - pl.shift;
+    const float* resp = tables().resp[id][pl.variant % kVariants];
+    float p[kMaxPartials] {};
+    for (int j = 0; j < D.n; ++j)
+    {
+        const auto& q = D.pipe[j];
+        // the pipes are never tuned perfectly: their levels wander against each other
+        const float wander = 1.3f * fastSinCycles ((float) std::fmod (pl.beat * (0.6f + 0.35f * (float) j) * 0.0011f + 0.3f * (float) j, 1.0f));
+        const bool dog = id == HURDY && j == 2;
+        const float tilt = q.tilt + 1.6f * in.colour - 1.2f * (1.0f - in.dyn) + (dog ? 2.6f * pl.buzz : 0.0f);
+        for (int n = 1; n * q.mult <= K; ++n)
+        {
+            const int k = n * q.mult;
+            const float hz = in.f0 * (float) k;
+            float db = q.db + wander + tilt * L.log2k[n];
+            if ((n & 1) == 0 && n <= 12) db += q.even * (1.0f - (float) n / 14.0f);
+            db += id == HURDY ? look (resp, base + L.log2k[k] * kBinsPerOct) * respScale : Tables::at (pipe, hz) * respScale;
+            if (dog && pl.buzz > 0.0f) db += pl.buzz * (20.0f * smoothstep ((hz - 450.0f) / 1500.0f) - 4.0f * smoothstep ((hz - 4200.0f) / 2500.0f));
+            p[k - 1] += fastExp2 (db * 0.3321928f);
+        }
+    }
+    float sum = 0.0f;
+    for (int k = 0; k < K; ++k) { const float edge = (nyq - in.f0 * (float) (k + 1)) / (0.06f * in.sr); if (edge < 1.0f) p[k] *= clamp01 (edge); sum += p[k]; }
+    const float norm = 1.0f / std::max (sum, 1.0e-12f);
+    for (int k = 0; k < K; ++k) o.a[k] = std::sqrt (p[k] * norm);
+    for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
+    o.K = K; o.levelDb = d.levelDb - (id == HURDY ? 5.0f : 3.0f) + (id == HURDY ? 8.0f * pl.buzz : 0.0f); o.noise = d.noise * 0.6f + (id == HURDY ? 2.2f * pl.buzz : 0.0f); o.vibScale = 0.0f; o.noiseHz = d.noiseHz; o.noiseQ = d.noiseQ;
 }
 
 // Spectrum of one player, normalised to unit power. bodyAmt scales the response (0.5: as measured).
 inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt, SpecOut& o)
 {
+    if (pl.role == R_DRONE && drones (id) != nullptr) { droneSpectrum (id, in, pl, bodyAmt, o); return; }
     const auto& L = logTable();
     const auto& T = tables();
     const Def& d = def (id);
@@ -439,6 +590,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
         const float pos = base + L.log2k[k] * kBinsPerOct;
         float db = tilt * L.log2k[k] + (sings ? sung[k - 1] : look (resp, pos)) * respScale + look (loud, pos) * loudAmt;
         if ((k & 1) == 0 && k <= 12) db += even * (1.0f - k / 14.0f);
+        if (k == 1) db += d.h1;
         if (focusW > 0.0f)
         {   // the merged formants: one harmonic stands out, everything above and beside it is held back
             const float x = (k * in.f0 - pl.focusHz) / in.f0;
@@ -458,6 +610,11 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
         if (pure && k > 1) a *= (1.0f - 0.97f * A) + A * (k == 2 ? 0.12f : k == 3 ? 0.05f : 0.01f);
         const float edge = (nyq - k * in.f0) / (0.06f * in.sr);
         if (edge < 1.0f) a *= clamp01 (edge);
+        if (d.beat > 0.0f)
+        {   // two reeds a little apart: every harmonic beats at its own speed
+            const float ph = (float) k * pl.beat * d.beat * 5.7779e-4f; sumsq += a * a;   // (cents to a ratio)
+            o.a[k - 1] = a * (0.60f + 0.42f * fastSinCycles (ph - std::floor (ph))) * 1.36f; continue;
+        }
         o.a[k - 1] = a; sumsq += a * a;
     }
     const float norm = 1.0f / std::sqrt (std::max (sumsq, 1.0e-12f));

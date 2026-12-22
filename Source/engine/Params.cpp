@@ -161,6 +161,8 @@ static std::vector<ParamDef> build()
     C (VOWEL, "vowel", "Vowel", 0.6f);
     C (RINGING, "ringing", "Ringing strings", 0.5f);
     C (BUZZ, "buzz", "Buzzing bridge", 0.5f);
+    H (DRONES, "drones", "Drones", 0, { "Low key", "Key note", "Off" });
+    C (LILT, "lilt", "Lilt", 0.0f);
 
     std::vector<std::string> scales;
     for (const auto& t : tuning::presets()) scales.push_back (t.name);

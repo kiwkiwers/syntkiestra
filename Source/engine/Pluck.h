@@ -35,6 +35,7 @@ struct Def
     float ring;              // how long it keeps ringing after the key is released (1: until it fades)
     float rollHz;            // speed of the roll
     float jaw;               // how far the string buzzes along its bridge
+    float softPitch;         // how much rounder the pluck gets per octave up (fingertips on short strings)
 };
 inline const Def& def (int id)
 {
@@ -59,12 +60,33 @@ inline const Def& def (int id)
         // oud: pairs of gut and wound strings, no frets. Measured: 2.7 s at 130 Hz, 0.8 s at 4 kHz
         { 2.7f, 0.5f, 1.0f, 6.0e-5f, 0.135f, 0.32f, 0.08f, 0.30f, 2.1f, 0.62f, 2.6f, 2.5f, 0.2f, 12.0f, 0 },
         // qanun: three strings to every note over a skin, picks on both index fingers
-        { 3.2f, 0.62f, 0.95f, 7.0e-5f, 0.10f, 0.30f, 0.07f, 0.50f, 2.2f, 0.72f, 2.0f, -2.5f, 0.5f, 12.5f, 0 } };
+        { 3.2f, 0.62f, 0.95f, 7.0e-5f, 0.10f, 0.30f, 0.07f, 0.50f, 2.2f, 0.72f, 2.0f, -2.5f, 0.5f, 12.5f, 0 },
+        // wire-strung harp: brass wire and fingernails, rings until it is stopped
+        { 9.0f, 0.5f, 3.2f, 4.0e-5f, 0.28f, 0.32f, 0.08f, 0.26f, 1.8f, 0.45f, 0.6f, -2.0f, 1.0f, 9.0f, 0 },
+        // lever harp: gut and nylon, plucked near the middle with the fingertips. Measured: 5 s at 290 Hz, 2 s at 600, 1 s at 4 kHz
+        { 6.4f, 0.8f, 0.90f, 9.0e-5f, 0.42f, 0.90f, 0.32f, 0.05f, 1.7f, 0.42f, 0.6f, 0.0f, 0.9f, 9.0f, 0 },
+        // bouzouki: four pairs of steel strings and a plectrum
+        { 5.0f, 0.55f, 2.0f, 3.0e-5f, 0.15f, 0.26f, 0.07f, 0.34f, 2.2f, 0.75f, 3.0f, -1.0f, 0.22f, 12.0f, 0 },
+        // tenor banjo: steel over a tight skin. Measured on a five-string: 2.2 s, and as long at 2 kHz as at 200 Hz
+        { 3.3f, 0.65f, 1.9f, 3.5e-5f, 0.10f, 0.20f, 0.055f, 0.50f, 2.0f, 0.36f, 0.7f, 0.0f, 0.15f, 13.0f, 0 },
+        // gayageum: twisted silk, plucked and flicked with the flesh of the fingers. Measured: 4 s at 120 Hz, under half a second at 4 kHz
+        { 3.2f, 0.6f, 0.42f, 6.0e-5f, 0.16f, 0.95f, 0.26f, 0.10f, 2.6f, 0.38f, 0.7f, 3.0f, 0.7f, 8.5f, 0, 1.1f },
+        // geomungo: heavy silk struck downwards with a bamboo rod, half string and half knock
+        { 2.4f, 0.5f, 0.34f, 8.0e-5f, 0.09f, 0.55f, 0.14f, 0.95f, 2.8f, 0.36f, 0.8f, 3.5f, 0.35f, 8.0f, 0.04f },
+        // psaltery: thin metal strings straight on a box. Measured: 6 s at 470 Hz, 3 s at 4 kHz
+        { 8.0f, 0.35f, 3.3f, 2.5e-5f, 0.075f, 0.10f, 0.03f, 0.45f, 2.0f, 0.42f, 0.7f, -2.0f, 1.0f, 10.0f, 0 },
+        // lute: pairs of gut strings over tied frets, fingertips
+        { 2.9f, 0.5f, 0.85f, 5.0e-5f, 0.17f, 0.52f, 0.16f, 0.14f, 2.2f, 0.62f, 1.8f, 1.0f, 0.22f, 11.0f, 0 },
+        // bray harp: a gothic harp whose wooden pins touch the strings and make them buzz
+        { 4.2f, 0.6f, 2.4f, 6.0e-5f, 0.32f, 0.62f, 0.20f, 0.05f, 1.8f, 0.42f, 0.6f, 1.0f, 0.75f, 9.0f, 0.75f } };
     switch (id)
     {
         case world::PIPA: return d[0];    case world::GUZHENG: return d[1]; case world::RUAN: return d[2];
         case world::KANTELE: return d[4]; case world::SITAR: return d[5];   case world::SAROD: return d[6];
         case world::TANPURA: return d[7]; case world::OUD: return d[8];     case world::QANUN: return d[9];
+        case world::WIREHARP: return d[10]; case world::HARP: return d[11];     case world::BOUZOUKI: return d[12];
+        case world::BANJO: return d[13];    case world::GAYAGEUM: return d[14]; case world::GEOMUNGO: return d[15];
+        case world::PSALTERY: return d[16]; case world::LUTE: return d[17];     case world::BRAYHARP: return d[18];
         default: return d[3];
     }
 }
@@ -81,11 +103,23 @@ inline const Mode* body (int id)
     static const Mode tan[kBodyModes] = { { 90, -11, 0.6f }, { 190, -7, 0.9f }, { 300, -4, 2 }, { 420, 2, 5 }, { 560, 2, 5 }, { 790, 8, 1.8f }, { 1250, 3, 1.6f }, { 2000, 0, 1.6f }, { 3400, -2, 1.2f }, { 8000, -6, 0.7f } };
     static const Mode oud[kBodyModes] = { { 98, 2, 4 }, { 180, 5, 6 }, { 255, 3, 6 }, { 370, 4, 6 }, { 510, 2, 6 }, { 760, 3, 4 }, { 1150, -2, 3 }, { 1900, -5, 1.8f }, { 3400, -5, 1.3f }, { 8000, -5, 0.7f } };
     static const Mode qan[kBodyModes] = { { 110, -6, 1.4f }, { 235, 3, 4 }, { 360, 4, 5 }, { 520, 5, 6 }, { 720, 4, 5 }, { 1050, 3, 5 }, { 1600, 1, 3 }, { 2600, 1, 2 }, { 4300, 2, 1.2f }, { 9000, 1, 0.7f } };
+    static const Mode wih[kBodyModes] = { { 90, -3, 1.6f }, { 170, 2, 4 }, { 250, 3, 5 }, { 380, 3, 6 }, { 560, 2, 6 }, { 850, 2, 5 }, { 1300, 0, 3 }, { 2200, 0, 1.8f }, { 4200, 1, 1.0f }, { 9000, 1, 0.7f } };
+    static const Mode hrp[kBodyModes] = { { 85, -2, 1.8f }, { 160, 3, 4 }, { 245, 4, 5 }, { 360, 2, 6 }, { 520, 3, 5 }, { 800, 1, 5 }, { 1200, 0, 3 }, { 2000, -3, 1.6f }, { 4000, -4, 1.0f }, { 9000, -4, 0.7f } };
+    static const Mode bou[kBodyModes] = { { 105, -1, 2.5f }, { 195, 5, 6 }, { 300, 2, 5 }, { 420, 4, 6 }, { 600, 2, 6 }, { 900, 1, 5 }, { 1500, -1, 2.5f }, { 2600, 1, 1.6f }, { 4500, 1, 1.0f }, { 9000, 0, 0.7f } };
+    static const Mode ban[kBodyModes] = { { 110, -9, 1.2f }, { 230, -2, 3 }, { 330, 4, 3 }, { 520, 5, 3 }, { 760, 5, 3 }, { 1100, 4, 2.5f }, { 1700, 3, 2 }, { 2700, 3, 1.6f }, { 3700, 4, 2 }, { 9000, -4, 0.7f } };
+    static const Mode gay[kBodyModes] = { { 95, 0, 2 }, { 165, 4, 4 }, { 250, 3, 5 }, { 370, 4, 6 }, { 540, 3, 5 }, { 820, 4, 4 }, { 1200, 5, 2.5f }, { 2000, 0, 1.6f }, { 3600, -4, 1.2f }, { 8000, -7, 0.7f } };
+    static const Mode geo[kBodyModes] = { { 80, 1, 2 }, { 140, 4, 4 }, { 215, 4, 4 }, { 320, 3, 5 }, { 480, 4, 4 }, { 720, 2, 4 }, { 1100, 2, 2.5f }, { 1900, 1, 1.6f }, { 3400, -2, 1.2f }, { 8000, -6, 0.7f } };
+    static const Mode psa[kBodyModes] = { { 130, -7, 1.3f }, { 260, 0, 4 }, { 410, 3, 6 }, { 580, 3, 6 }, { 800, 3, 5 }, { 1150, 4, 4 }, { 1700, 3, 3 }, { 2800, 2, 1.6f }, { 5000, 2, 1.0f }, { 9500, 1, 0.7f } };
+    static const Mode lut[kBodyModes] = { { 120, 1, 3 }, { 205, 4, 6 }, { 290, 3, 6 }, { 400, 4, 6 }, { 560, 3, 6 }, { 820, 1, 5 }, { 1300, -1, 3 }, { 2100, -3, 1.8f }, { 3700, -3, 1.2f }, { 8000, -5, 0.7f } };
+    static const Mode bry[kBodyModes] = { { 100, -3, 1.6f }, { 190, 2, 4 }, { 290, 3, 5 }, { 430, 3, 6 }, { 640, 3, 5 }, { 980, 3, 4 }, { 1600, 3, 2.5f }, { 2700, 2, 1.8f }, { 4300, 0, 1.2f }, { 9000, -4, 0.7f } };
     switch (id)
     {
         case world::PIPA: return pipa;   case world::GUZHENG: return zheng; case world::RUAN: return ruan;
         case world::KANTELE: return kan; case world::SITAR: return sit;     case world::SAROD: return sar;
         case world::TANPURA: return tan; case world::OUD: return oud;       case world::QANUN: return qan;
+        case world::WIREHARP: return wih; case world::HARP: return hrp;     case world::BOUZOUKI: return bou;
+        case world::BANJO: return ban;    case world::GAYAGEUM: return gay; case world::GEOMUNGO: return geo;
+        case world::PSALTERY: return psa; case world::LUTE: return lut;     case world::BRAYHARP: return bry;
         default: return yat;
     }
 }
@@ -214,7 +248,7 @@ struct String
         const float N = sr / hz, beta = clampf (d.beta * (0.92f + 0.16f * rng.unit()) + (point - 0.5f) * -0.16f, 0.03f, 0.48f);
         excN = (int) N; excW = std::max (2, (int) (beta * N));
         const float ms = d.softMs * std::pow (d.hardMs / d.softMs, clamp01 (vel));
-        excEdge = std::max (1.5f, ms * 0.001f * sr);
+        excEdge = std::max (1.5f, ms * 0.001f * sr * (d.softPitch != 0.0f ? std::exp2 (d.softPitch * oct) : 1.0f));
         excAmp = amp * 0.707f / std::sqrt (std::max (beta * (1.0f - beta), 0.02f)); excMean = (float) excW / (float) std::max (1, excN);
         excPos = 0;
         nailAmp = amp * d.nail * (0.15f + 0.85f * vel * vel); nailDecay = std::exp (-1.0f / ((0.0014f + 0.0012f * rng.unit()) * sr));
