@@ -260,14 +260,15 @@ int main (int argc, char** argv)
             const float size0 = size->getValue();
             auto quiet = [&] { play (3.0, [] (int k, juce::MidiBuffer& m) { if (k == 0) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); }, rms); };
             size->setValueNotifyingHost (1.0f);
-            for (int w = 1; w <= 2; ++w)
+            constexpr int kWorlds = 7;   // besides the symphony orchestra
+            for (int w = 1; w <= kWorlds; ++w)
             {
-                world->setValueNotifyingHost ((float) w / 2.0f);
+                world->setValueNotifyingHost ((float) w / (float) kWorlds);
                 quiet(); bad = play (3.0, chord, rms); printRms();
                 int playing = 0; for (int c = 1; c < 10; ++c) playing += db (rms[c]) > -60.0 ? 1 : 0;
                 check (bad == 0 && playing == 9, juce::String (world->getCurrentValueAsText() + " orchestra plays in every section").toRawUTF8());
             }
-            for (int i = 0; i <= 20; ++i) if (v1->getText ((float) i / 20.0f, 64).equalsIgnoreCase ("pipa")) v1->setValueNotifyingHost ((float) i / 20.0f);
+            for (int i = 0; i <= 50; ++i) if (v1->getText ((float) i / 50.0f, 64).equalsIgnoreCase ("pipa")) v1->setValueNotifyingHost ((float) i / 50.0f);
             std::printf ("  violins i are now %s\n", v1->getCurrentValueAsText().toRawUTF8());
             quiet(); play (1.0, chord, rms); const double struck = rms[1];
             play (5.0, [] (int, juce::MidiBuffer&) {}, rms); play (1.0, [] (int, juce::MidiBuffer&) {}, rms);
@@ -275,6 +276,75 @@ int main (int argc, char** argv)
             check (db (struck) > -45.0 && db (rms[1]) < db (struck) - 25.0, "a plucked string rings out");
             v1->setValueNotifyingHost (0.0f); world->setValueNotifyingHost (0.0f); size->setValueNotifyingHost (size0); quiet();
         }
+    }
+
+    // tuning: a maqam by name, then a scale from a Scala file through the saved state; both measured in what comes out
+    std::printf ("tuning:\n");
+    {
+        auto set = [&] (const char* id, const char* text) { setText (id, text); };
+        for (const char* still : { "vibrato", "drift", "detune", "humanise", "breath", "hall mix", "bleed", "scoop", "playing style" }) if (auto* p = findParam (still)) p->setValueNotifyingHost (0.0f);
+        set ("arranger", "off"); set ("zones", "unison"); set ("orchestra", "strings");
+        auto pitch = [&] (int note, double cents)
+        {   // how strongly the sound repeats at the wanted period, against a little to either side
+            std::vector<float> x;
+            for (int b = 0; b < 150; ++b)
+            {
+                juce::MidiBuffer m; if (b == 4) m.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), 0);
+                buf.clear(); plugin->processBlock (buf, m);
+                if (b > 80) for (int i = 0; i < 512; ++i) x.push_back (buf.getSample (2, i) + buf.getSample (3, i));   // the first violins, on their own output
+            }
+            juce::MidiBuffer off; off.addEvent (juce::MidiMessage::noteOff (1, note), 0); buf.clear(); plugin->processBlock (buf, off);
+            for (int b = 0; b < 200; ++b) { juce::MidiBuffer none; buf.clear(); plugin->processBlock (buf, none); }
+            const double want = 440.0 * std::pow (2.0, ((note - 69) + cents / 100.0) / 12.0);
+            double best = -1.0e9, at = 0.0;
+            for (double c = -60.0; c <= 60.0; c += 1.0)
+            {   // power at the first partials of the candidate
+                const double f = want * std::pow (2.0, c / 1200.0); double sum = 0.0;
+                for (int h = 1; h <= 3; ++h)
+                {
+                    double re = 0.0, im = 0.0; const double w = 2.0 * juce::MathConstants<double>::pi * f * h / 48000.0;
+                    for (size_t i = 0; i < x.size(); ++i) { const double win = 0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * (double) i / (double) x.size()); re += win * x[i] * std::cos (w * (double) i); im += win * x[i] * std::sin (w * (double) i); }
+                    sum += std::sqrt (re * re + im * im);
+                }
+                if (sum > best) { best = sum; at = c; }
+            }
+            std::printf ("  key %d: %+.0f cents from the wanted pitch\n", note, at);
+            return std::fabs (at) < 4.0;
+        };
+        set ("tuning scale", "maqam rast"); set ("tuning root", "c");
+        check (pitch (64, -45.0), "e is half flat in rast");
+        check (pitch (67, 2.0), "g stays a fifth");
+        juce::MemoryBlock st; plugin->getStateInformation (st);
+        auto x2 = pluginState (st);
+        auto extra = juce::JSON::parse (x2->getStringAttribute ("extra")); if (! extra.isObject()) extra = juce::var (new juce::DynamicObject());
+        juce::var scale (new juce::DynamicObject()); juce::Array<juce::var> cents; for (int i = 1; i <= 24; ++i) cents.add (50.0 * i);
+        scale.getDynamicObject()->setProperty ("name", "quarter tones"); scale.getDynamicObject()->setProperty ("cents", cents);
+        extra.getDynamicObject()->setProperty ("scala", scale); x2->setAttribute ("extra", juce::JSON::toString (extra, true));
+        const auto withScale = withPluginState (st, *x2); plugin->setStateInformation (withScale.getData(), (int) withScale.getSize());
+        set ("tuning scale", "scala file");
+        check (pitch (61, -50.0), "a scala file with 24 notes: the key above c is a quarter tone up");
+        plugin->setStateInformation (state.getData(), (int) state.getSize());
+    }
+
+    // a session from 1.6: instruments are kept by their place in the list, which has grown since
+    std::printf ("session from 1.6:\n");
+    {
+        auto old = pluginState (state);
+        for (auto* c : old->getChildIterator())
+        {
+            const auto id = c->getStringAttribute ("id");
+            if (id == "world") c->setAttribute ("value", 2.0);
+            if (id == "in_v1") c->setAttribute ("value", 6.0);
+            if (id == "im_lb") c->setAttribute ("value", 20.0);
+        }
+        old->setAttribute ("version", "1.6.0");
+        const auto oldState = withPluginState (state, *old);
+        plugin->setStateInformation (oldState.getData(), (int) oldState.getSize());
+        auto text = [&] (const char* n) { auto* p = findParam (n); return p != nullptr ? p->getCurrentValueAsText() : juce::String ("missing"); };
+        std::printf ("  %s, violins i %s, low brass morphs to %s\n", text ("instruments").toRawUTF8(), text ("violins i instrument").toRawUTF8(), text ("low brass morphs to").toRawUTF8());
+        check (text ("instruments") == "mongolian" && text ("violins i instrument") == "pipa" && text ("low brass morphs to") == "long song", "older sessions keep their instruments");
+        check (text ("tuning scale") == "equal", "and stay in equal tuning");
+        plugin->setStateInformation (state.getData(), (int) state.getSize());
     }
 
     // a session from 1.1: one brass section. Horns, trumpets and low brass all take its settings.

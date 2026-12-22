@@ -359,6 +359,28 @@ int main (int argc, char** argv)
         setP ("t_lb", 1);   // the plucked players roll
         len = 13.0;
     }
+    if (scen == "choir" || scen == "balkan" || scen == "north" || scen == "indian" || scen == "mideast")
+    {
+        const int w = scen == "choir" ? 3 : scen == "balkan" ? 4 : scen == "north" ? 5 : scen == "indian" ? 6 : 7;
+        setP ("world", (float) w); setP ("size", 0.9f); setP ("dyn", 0.65f); setP ("idiom", 0.7f);
+        if (w == 5) setP ("tscale", 9); if (w == 6) setP ("tscale", 23); if (w == 7) setP ("tscale", 12);
+        setP ("troot", 2);
+        chord (0.2, 3.2, { 38, 45, 50, 57, 62, 66, 69 });
+        lines (3.2, { { 74, 69 }, { 76, 71 }, { 78, 74 }, { 81, 78 }, { 78, 74 }, { 76, 71 }, { 74, 69 } }, 0.55);
+        chord (3.2, 7.0, { 43, 50, 59 });
+        chord (7.1, 10.0, { 38, 50, 57, 62, 66, 74 }, 118);
+        setP ("t_lb", 1);
+        len = 13.0;
+    }
+    if (scen == "tuning")
+    {   // scales that aren't twelve notes, a change of tuning under a held chord, ringing and buzzing on everything
+        setP ("tscale", 31); setP ("ringing", 1.0f); setP ("buzz", 1.0f); setP ("in_lb", 6);
+        chord (0.2, 2.6, { 57, 58, 64, 65, 71 }); chord (2.6, 5.0, { 55, 59, 60, 66, 73 });
+        chord (5.0, 9.0, { 50, 57, 62, 69 });
+        for (int i = 0; i < 8; ++i) chord (5.0 + i * 0.5, 5.0 + (i + 1) * 0.5 + 0.04, { 74 + i });
+        ev.push_back ({ 6.4, 0xF4, 11, 0 }); ev.push_back ({ 7.4, 0xF4, 0, 0 }); ev.push_back ({ 8.2, 0xF4, 29, 0 });
+        len = 12.0;
+    }
     if (scen == "worldmorph")
     {   // from the symphony orchestra to the Chinese one and back while a chord sounds, then sudden changes
         setP ("size", 0.85f); setP ("world2", 1);
@@ -406,6 +428,11 @@ int main (int argc, char** argv)
             a = b + 1;
         }
     }
+    if (const char* sc = std::getenv ("SCL"))
+    {   // SCL="100,200,...,1200": the notes of a Scala file, in cents
+        tuning::Scale t; for (const char* q = sc; *q && t.n < tuning::kScaleMax; ) { char* end; t.cents[t.n++] = std::strtof (q, &end); q = *end == ',' ? end + 1 : end; if (q == end && *q) break; }
+        e.pushScale (t);
+    }
     if (morph.valid) e.pushMorph (morph);
     e.pushFigures (figs);
     if (std::getenv ("WARMUP"))
@@ -442,6 +469,7 @@ int main (int argc, char** argv)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }
             if (ev[ei].s == 0xF2) { e.setParam (paramIndex ("wmorph"), ev[ei].a / 127.0f); ++ei; continue; }
+            if (ev[ei].s == 0xF4) { e.setParam (paramIndex ("tscale"), ev[ei].a); ++ei; continue; }
             if (ev[ei].s == 0xF3) { e.setParam (paramIndex ("world"), ev[ei].a); ++ei; continue; }
             if (ev[ei].s == 0xF1)
             {   // synth pluck: pulse wave, low cutoff opened by a fast filter envelope, eighth-note pulse figures

@@ -42,7 +42,7 @@ What the five dimensions do:
 | Strike | velocity | the start of each note (bite, accent, attack) |
 | Press | pressure | dynamics of that note (or swell, or vibrato: Settings → Press) |
 | Glide | pitch bend | bends that note only; held notes around it stay in tune |
-| Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, vibrato, or blends into each section's technique: Settings → Slide) |
+| Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, vibrato, or blends into each section's technique: Settings → Slide). With a choir on stage it opens and closes the vowel of that note, from oo through ah to ee |
 | Lift | release velocity | a fast lift shortens the release |
 
 Every MPE source can also be routed anywhere on the **mod** page.
@@ -143,11 +143,45 @@ and low brass alike.
 **Morph** in the header blends what you hear towards the other A/B slot. Automate it in Ableton to
 move between two sounds during a piece.
 
+## Tuning
+
+The **tuning** page retunes the whole plugin: every section, slides, trills, ornaments, plucked and
+ringing strings, and the overtones of the throat singers.
+
+- **Scale**: equal; just, Pythagorean, meantone and baroque tunings; an old Norwegian one; the natural
+  overtones; Arab, Turkish and Persian scales with their neutral seconds and thirds; Indian ones; and
+  5, 7, 17, 19, 22, 24, 31 or 53 equal steps to the octave.
+- **Root**: the note the scale is built on. It keeps its usual pitch, so you stay in tune with the rest
+  of your set. In the maqam and Persian scales the half-flat notes are on the white keys: bayati on D is
+  the white keys with B flat.
+- **Amount**: how far the notes move towards the scale. It can be modulated.
+- **Your own offsets**: drag a note in the graph up or down, up to 100 cents, on top of any scale.
+  Double-click takes it back.
+- **Scala files**: load a `.scl` or `.ascl` file with the button, or drop it on the plugin. It is saved
+  with your project and your presets. With twelve notes to the octave every key keeps its place; with any
+  other number, neighbouring keys play neighbouring notes.
+- Right-click the tuning tab to lock it: presets then leave your tuning alone.
+
+Live 12 has tuning systems of its own, and syntkiestra follows them too when the track sends it MPE with a
+bend range of ±48. Use one or the other, not both at once.
+
+The numbers in the regional scales are averages. Neutral intervals differ from country to country and from
+player to player, which is what your own offsets are for.
+
 ## The pages
 
-- **players**: who sits on the stage. **Orchestra** seats the symphony orchestra, a Chinese one (erhu,
-  zhonghu, gehu, pipa, dizi, sheng, suona) or a Mongolian one (morin khuur, ikh khuur, yatga, limbe,
-  throat singers, long song). The list below it shows every seat: click a name on the left to give
+- **players**: who sits on the stage. **Orchestra** seats one of eight:
+  - *symphony*;
+  - *chinese*: erhu, zhonghu, gehu, pipa, dizi, sheng, suona (also gaohu, guzheng, ruan, xiao, guan);
+  - *mongolian*: morin khuur, ikh khuur, yatga, limbe, throat singers, long song (also ever buree);
+  - *choir*: sopranos, altos, tenors, basses, trebles;
+  - *balkan choir*: Bulgarian women's voices, over a bass drone in the two lowest seats;
+  - *old north*: Hardanger fiddle, nyckelharpa, tagelharpa, viola da gamba, willow flute, goat horn, lur, kantele;
+  - *indian*: sarangi, esraj, bansuri, harmonium, shehnai, sitar, and a tanpura that keeps its drone turning
+    for as long as you hold a note (also sarod);
+  - *middle east*: kemenche, kamancheh, yayli tanbur, ney, duduk, qanun, oud (also zurna).
+
+  The list below it shows every seat: click a name on the left to give
   that seat another instrument, or on the right to choose what it morphs to. **Morph** slides every
   player from the first instrument to the second, harmonic by harmonic. **Style** sets how strongly
   the instruments follow their own habits (slides, grace notes, trills). **Loose unison** lets players
@@ -170,14 +204,18 @@ move between two sounds during a piece.
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
   settles as chords are held, weight, and **intensity**: a multiplier (×1 to ×4) on all of them plus
   timing, detune and colour wander, for players far more restless than real ones.
-- **tone**: colour, body resonance, air, bite, detune, octave.
+- **tone**: colour, body resonance, air, bite, detune, octave. **Vowel** is what the choirs sing, from
+  humming through oo, oh, ah and eh to ee; every section can lean its own way with *vowel* on the tech page.
+  **Ringing** is the second set of strings under Hardanger fiddle, nyckelharpa, sarangi and sitar, which
+  nobody plays; its upper half gives them to every instrument, the symphony orchestra included.
+  **Buzz** is the curved bridge of sitar and tanpura; its upper half adds it to other plucked strings.
 - **synth**: **character** goes from orchestra (left: more body, air, articulation and spread) to
   synth (right: each player becomes a synth voice, without bow or breath noise, body or articulated
   starts). **Wave**: saw, square, pulse, triangle, organ or glass. A resonant 24 dB lowpass
   **filter** on every player with key and velocity tracking, a **filter envelope** that opens it at
   every note and figure stroke, **chorus** (string-machine ensemble) and **drive**. Everything that
   makes it an orchestra (seating, room, legato, techniques, life) still applies to the synth voices.
-- **technique**: per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
+- **tech**: technique, per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
   half- and whole-step trills, measured rebowing, bow position (sul tasto ↔ sul ponticello), con
   sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, embouchure. Horns, trumpets
   and low brass (each on their own): flutter tongue, growl, fall, cuivré, trills, rip, and straight,
@@ -195,6 +233,7 @@ move between two sounds during a piece.
   alternations (a slur over and back), glides (slow slides) or harmonics now and then above the
   chord. Density and wander per section, speed for all, and Trills: smart (trill techniques go to a
   chord note) or fixed (half and whole steps).
+- **tuning**: see [Tuning](#tuning) below.
 - **shape**: attack, swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
   brass notes blat, strings catch with a short scrape).
@@ -246,13 +285,29 @@ explained in the line at the bottom as you hover it.
   directions of vibration, a loss filter set from two decay times, allpass filters for the stiffness,
   and a pluck as wide as the distance from the plucking point to the bridge. Decay and stiffness of the
   guzheng are fitted to a CC0 recording.
+- **The choirs** are computed from the vocal tract: five resonances for the vowel, four more for the rest of
+  the tube, a little different for every singer, and a voice source whose brightness follows the dynamics.
+  The lowest resonance follows the pitch: high voices open their mouths so that it never falls below the
+  note (after Joliveau, Garnier and Wolfe), Bulgarian voices keep it near the second harmonic, which gives
+  the open, piercing sound (Henrich and others, 2007). Checked against a recorded choir on ah and ooh.
+- **The old north, Indian and Middle Eastern instruments** work like the ones above. Viol, harmonium, shehnai,
+  sitar, tanpura, oud and kantele were compared with recordings; the duduk follows Maugeais and Dalmont (2024). Hardanger
+  fiddle, nyckelharpa, sarangi, esraj, bansuri, ney, kemenche, kamancheh, yayli tanbur, sarod, qanun, zurna, lur,
+  goat horn and willow flute are modelled from descriptions and from related instruments.
+- **Ringing strings** (`Source/engine/Ringing.h`): up to 24 string loops per section, one to a semitone, fed by
+  the section itself through its bridge. What rings, and for how long, follows from what is played.
+- **The buzzing bridge**: the string of a sitar or tanpura lies down on its curved bridge with every swing. The
+  length of the string loop follows its own motion, which keeps moving energy up into the high harmonics.
+- **Scales** of twelve notes bend the pitch axis itself, so whatever happens between two keys ends on the
+  tuned note.
 - **Morphing** blends two instruments harmonic by harmonic on a decibel scale, so the resonances of one
   turn into those of the other instead of two sounds crossfading.
 - **The room**: direct sound and early reflections come from an image-source model of a shoebox
   room, computed for each section's seat and heard through an ORTF microphone pair. Moving a section
   crossfades to the new reflections. The tail is **CloudSeedCore** (Ghost Note Audio), run in fixed
   64-sample blocks; its latency is taken off the pre-delay.
-- **Tuning**: held chords drift towards just intonation relative to the bass, as real players adjust.
+- **Tuning on the life page**: held chords drift towards just intonation relative to the bass, as real players
+  adjust. With a scale of your own chosen on the tuning page, they stay on that scale instead.
 - **Articulation**: notes scoop into pitch, brass blats when struck hard, strings scrape, and every
   release ends with the sound of the bow leaving the string or the breath stopping.
 - A no-lookahead safety limiter keeps playing immediate (no added latency).

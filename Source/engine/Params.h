@@ -68,9 +68,12 @@ enum P : int
     CM8, CD8, CW8,
     CMSPEED, TRILLS,
     // instruments: which orchestra, a second one to morph to, and exceptions for single sections
-    WORLD, WORLD2, WMORPH, IDIOM, HETERO, OVERTONE,
+    WORLD, WORLD2, WMORPH, IDIOM, HETERO, OVERTONE, VOWEL, RINGING, BUZZ,
     IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8,
     IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8,
+    // tuning: a scale, its root, how much of it, and twelve offsets of your own
+    TSCALE, TROOT, TUNEMIX,
+    TU0, TU1, TU2, TU3, TU4, TU5, TU6, TU7, TU8, TU9, TU10, TU11,
     // hall
     ROOM, DECAY, PREDELAY, DISTANCE, WIDTH, BLEED, MIX,
     // mix: section levels
@@ -139,6 +142,8 @@ constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, C
 constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8 };
 constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8 };   // 0: as the orchestra, then world::Id + 1
 constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8 };
+
+constexpr float tuneCents (float v) { return (v - 0.5f) * 200.0f; }   // own offsets, -100 .. +100
 
 template <size_t N>
 constexpr bool inList (int i, const int (&list)[N]) { for (size_t k = 0; k < N; ++k) if (list[k] == i) return true; return false; }

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat
+  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning
 
 jobs:
   windows:

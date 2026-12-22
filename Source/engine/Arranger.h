@@ -34,10 +34,10 @@ inline bool familyOn (int family, float size, int style)
     return size > (style == 1 ? 0.55f : style == 2 ? 0.92f : style == 3 ? 0.95f : 0.7f);
 }
 // Brass joins section by section as the orchestra grows: horns, then low brass, then trumpets.
-// early > 0: the seat is taken by an instrument that joins at this size already (plucked ones, singers)
+// early > 0: the seat is taken by an instrument that joins at this size at the latest (plucked ones, singers)
 inline bool sectionOn (int s, float size, int style, float early = 0.0f)
 {
-    if (early > 0.0f) return size > early;
+    if (early > 0.0f && size > early) return true;
     if (! familyOn (kSections[s].family, size, style)) return false;
     if (s == LB) return size > (style == 1 ? 0.59f : style == 2 ? 0.95f : style == 3 ? 0.97f : 0.74f);
     if (s == TP) return size > (style == 1 ? 0.63f : style == 2 ? 0.97f : style == 3 ? 0.99f : 0.79f);

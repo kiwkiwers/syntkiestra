@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.7.0
+
+Choirs
+- Two choirs: sopranos, altos, tenors, basses and trebles, and a Bulgarian women's choir with open
+  throats, hardly any vibrato, catches in the voice and shouts at the ends of phrases.
+- Vowel on the tone page goes from humming through oo, oh, ah and eh to ee. On an MPE keyboard, Slide
+  moves the vowel of every note on its own.
+- Singers keep to the range of their voice. Their mouths follow the pitch as real ones do.
+
+Three more orchestras
+- Old north: Hardanger fiddle, nyckelharpa, tagelharpa, viola da gamba, willow flute, goat horn, lur, kantele.
+- Indian: sarangi, esraj, bansuri, shehnai, harmonium, sitar, sarod, and a tanpura whose four strings
+  keep going round while you hold a note.
+- Middle Eastern: ney, duduk, zurna, kemenche, kamancheh, yayli tanbur, oud, qanun.
+- Each family has its own ornaments: Norwegian turns, gamaks, maqam trills.
+- Ringing: the strings nobody plays, under Hardanger fiddle, nyckelharpa, sarangi and sitar. Turned up past the
+  middle, every instrument gets them.
+- Buzz: the curved bridge of sitar and tanpura. Past the middle, other plucked strings get it as well.
+
+Tuning
+- A new tuning page for the whole plugin: 25 historical and regional scales, eight equal divisions of the
+  octave, Scala files, a root, an amount you can modulate, and your own offset for each of the twelve notes.
+- Slides, trills, ornaments and chord motion land on the tuned notes.
+- Lock the tuning tab (right-click) to keep your tuning when you change presets.
+
+Also
+- 20 new presets.
+- Plucked instruments and singers in the string seats play in small orchestras too. They used to stay silent
+  until Size was high enough.
+- A brass fall that is caught by a new legato note returns to pitch.
+- The technique page is now called tech, to make room for tuning.
+
 ## 1.6.0
 
 Poly legato

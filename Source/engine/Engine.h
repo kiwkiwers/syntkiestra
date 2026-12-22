@@ -7,6 +7,7 @@
 #include "Params.h"
 #include "Modulation.h"
 #include "Stage.h"
+#include "Tuning.h"
 
 namespace sk
 {
@@ -103,6 +104,7 @@ public:
     void pushRoutes (const Routes& r);
     void pushFigures (const FigurePatterns& f);
     void pushMorph (const MorphTarget& m);
+    void pushScale (const tuning::Scale& s);   // the notes of a Scala file
     void uiNote (int note, int velocity);   // on-screen keyboard; velocity 0 = note off
     void panic();
     bool readSnapshot (Snapshot& out) const;

@@ -89,6 +89,21 @@ sk::FigurePatterns toFigures (const juce::var& v)
     return f;
 }
 
+// the notes of a Scala file: {"name": "...", "cents": [...]}
+sk::tuning::Scale toScale (const juce::var& v)
+{
+    sk::tuning::Scale s {};
+    if (auto* a = v["cents"].getArray())
+        for (const auto& c : *a)
+        {
+            const float x = num (c, -1.0f);
+            if (s.n >= sk::tuning::kScaleMax || ! std::isfinite (x) || std::fabs (x) > 20000.0f) return {};
+            s.cents[s.n++] = x;
+        }
+    if (s.n > 0 && s.cents[s.n - 1] < 1.0f) return {};   // the last note is the octave, or whatever repeats
+    return s;
+}
+
 // the other preset of the A/B morph: {"<param id>": value, ...}
 sk::MorphTarget toMorph (const juce::var& v)
 {
@@ -302,6 +317,7 @@ void SyntkiestraProcessor::setExtra (const juce::String& key, const juce::var& v
     else if (key == "routes") engine.pushRoutes (toRoutes (value));
     else if (key == "figures") engine.pushFigures (toFigures (value));
     else if (key == "morphB") engine.pushMorph (toMorph (value));
+    else if (key == "scala") engine.pushScale (toScale (value));
     else if (key == "midimap")
     {
         clearMidiMap();
@@ -331,7 +347,7 @@ void SyntkiestraProcessor::clearMidiMap() { for (auto& m : ccMap) m.store (-1); 
 
 void SyntkiestraProcessor::pushExtraToEngine()
 {
-    for (auto key : { "stage", "settings", "routes", "midimap", "figures", "morphB" })
+    for (auto key : { "stage", "settings", "routes", "midimap", "figures", "morphB", "scala" })
         setExtra (key, getExtra (key));
 }
 

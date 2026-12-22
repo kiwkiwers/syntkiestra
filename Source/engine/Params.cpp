@@ -1,5 +1,6 @@
 #include "Params.h"
 #include "World.h"
+#include "Tuning.h"
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
@@ -141,7 +142,8 @@ static std::vector<ParamDef> build()
     H (TRILLS, "trills", "Trills", 0, { "Smart", "Fixed" });
 
     // instruments
-    const std::vector<std::string> worlds { "Symphony", "Chinese", "Mongolian" };
+    std::vector<std::string> worlds;
+    for (const char* w : world::kOrchestraNames) worlds.push_back (w);
     H (WORLD, "world", "Instruments", 0, worlds);
     H (WORLD2, "world2", "Morph to", 1, worlds);
     C (WMORPH, "wmorph", "Instrument morph", 0.0f);
@@ -156,6 +158,18 @@ static std::vector<ParamDef> build()
         H (kInIndex[s], "in_" + id, nm + " instrument", 0, instr);
         H (kImIndex[s], "im_" + id, nm + " morphs to", 0, instr);
     }
+    C (VOWEL, "vowel", "Vowel", 0.6f);
+    C (RINGING, "ringing", "Ringing strings", 0.5f);
+    C (BUZZ, "buzz", "Buzzing bridge", 0.5f);
+
+    std::vector<std::string> scales;
+    for (const auto& t : tuning::presets()) scales.push_back (t.name);
+    H (TSCALE, "tscale", "Tuning scale", 0, scales);
+    H (TROOT, "troot", "Tuning root", 0, { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" });
+    C (TUNEMIX, "tunemix", "Tuning amount", 1.0f);
+    static const char* noteNames[12] = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+    for (int i = 0; i < 12; ++i) C (TU0 + i, "tu_" + std::to_string (i), std::string ("Tune ") + noteNames[i], 0.5f);
+
     C (FSWING, "fswing", "Swing", 0.0f);
     C (FACCENT, "faccent", "Accent", 0.5f);
     C (FDYN, "fdyn", "Figures follow dynamics", 0.0f);
@@ -267,6 +281,14 @@ std::string formatParam (int i, float v)
         case DECAY: std::snprintf (b, sizeof b, "%.1f s", conv::decayS (v)); return b;
         case PREDELAY: std::snprintf (b, sizeof b, "%.0f ms", conv::predelayMs (v)); return b;
         case DISTANCE: std::snprintf (b, sizeof b, "%.0f m", conv::distanceM (v)); return b;
+        case VOWEL:
+        {
+            static const char* vw[6] = { "mm", "oo", "oh", "ah", "eh", "ee" };
+            const float x = v * 5.0f; const int a = std::min (4, (int) x), pc = (int) std::lround ((x - (float) a) * 100.0f);
+            if (pc < 8) return vw[a];
+            if (pc > 92) return vw[a + 1];
+            return std::string (vw[a]) + " to " + vw[a + 1] + " " + std::to_string (pc) + "%";
+        }
         case COLOR:
             if (v < 0.48f) std::snprintf (b, sizeof b, "Dark %d", (int) std::lround ((0.5f - v) * 200));
             else if (v > 0.52f) std::snprintf (b, sizeof b, "Bright %d", (int) std::lround ((v - 0.5f) * 200));
@@ -285,6 +307,7 @@ std::string formatParam (int i, float v)
         if (v <= 0.001f) return "-inf dB";
         std::snprintf (b, sizeof b, "%+.1f dB", 40.0f * std::log10 (v / 0.8f)); return b;
     }
+    if (i >= TU0 && i <= TU11) { std::snprintf (b, sizeof b, "%+.0f cents", tuneCents (v)); return b; }
     if (inList (i, kTrateIndex)) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v)); return b; }
     if (i == TPOS0 || i == TPOS1 || i == TPOS2 || i == TPOS3 || i == TPOS4)
     {

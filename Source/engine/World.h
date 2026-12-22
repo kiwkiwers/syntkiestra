@@ -21,7 +21,12 @@
 //    1 to 2 kHz (Bergevin et al., eLife 2020);
 //  - long song: vibrato 5.1 Hz, trill 6.1 Hz and 3.7 semitones wide with pitch and loudness in
 //    opposite phase (Pillot-Loiseau et al.);
-//  - suona, guan, sheng, xiao, limbe, ever buree: from descriptions and related instruments.
+//  - suona, guan, sheng, xiao, limbe, ever buree: from descriptions and related instruments;
+//  - viol, harmonium, shehnai: resonance curves measured from recordings of single notes;
+//  - singers: computed from the resonances of the vocal tract (see Tract below);
+//  - duduk: harmonics as measured by Maugeais and Dalmont (Acta Acustica 2024);
+//  - Hardanger fiddle, nyckelharpa, tagelharpa, sarangi, esraj, bansuri, ney, zurna, kemenche, kamancheh,
+//    yayli tanbur, lur, goat horn, willow flute: from descriptions and related instruments.
 // No recordings are included or played back.
 #pragma once
 #include "Timbre.h"
@@ -31,16 +36,26 @@
 namespace sk::world
 {
 enum Id { SYMPHONIC, GAOHU, ERHU, ZHONGHU, GEHU, PIPA, GUZHENG, RUAN, DIZI, XIAO, SHENG, SUONA, GUAN,
-          MORIN, IKH, YATGA, LIMBE, EVER, THROAT, LONGSONG, kInstruments };
-enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, kOrchestras };
+          MORIN, IKH, YATGA, LIMBE, EVER, THROAT, LONGSONG,
+          SOPRANO, ALTO, TENOR, BASS, TREBLE, BALKAN,
+          HARDANGER, NYCKELHARPA, TAGELHARPA, GAMBA, WILLOW, GOATHORN, LUR, KANTELE,
+          SARANGI, ESRAJ, BANSURI, SHEHNAI, HARMONIUM, SITAR, SAROD, TANPURA,
+          NEY, DUDUK, ZURNA, KEMENCHE, KAMANCHEH, YAYLI, OUD, QANUN, kInstruments };
+enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, W_CHOIR, W_BALKAN, W_NORTH, W_INDIAN, W_MIDEAST, kOrchestras };
 enum Kind { K_ORCH, K_BOWED, K_PLUCKED, K_FLUTE, K_REED, K_FREEREED, K_VOICE };
-enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE };   // which decorations it likes
+enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE, O_BALKAN, O_NORDIC, O_INDIAN, O_MAQAM, kOrns };   // which decorations it likes
 
 // Which instrument sits where, for each orchestra: V1 V2 VA VC CB WW HN TP LB
+constexpr const char* kOrchestraNames[kOrchestras] = { "Symphony", "Chinese", "Mongolian", "Choir", "Balkan choir", "Old North", "Indian", "Middle East" };
 constexpr int kSeats[kOrchestras][kNumSections] = {
     { SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC },
     { ERHU, ERHU, ZHONGHU, GEHU, GEHU, DIZI, SHENG, SUONA, PIPA },
     { MORIN, MORIN, MORIN, IKH, IKH, LIMBE, THROAT, LONGSONG, YATGA },
+    { SOPRANO, ALTO, TENOR, BASS, BASS, TREBLE, TENOR, SOPRANO, BASS },
+    { BALKAN, BALKAN, BALKAN, BALKAN, BASS, BALKAN, BALKAN, BALKAN, BASS },
+    { HARDANGER, NYCKELHARPA, TAGELHARPA, GAMBA, GAMBA, WILLOW, GOATHORN, LUR, KANTELE },
+    { SARANGI, SARANGI, ESRAJ, ESRAJ, TANPURA, BANSURI, HARMONIUM, SHEHNAI, SITAR },
+    { KEMENCHE, KAMANCHEH, YAYLI, YAYLI, YAYLI, NEY, DUDUK, QANUN, OUD },
 };
 
 struct Pt { float hz, db; };
@@ -70,6 +85,10 @@ struct Def
     float breaths;         // how often the bow turns or the player breathes (0: circular breathing)
     std::vector<Pt> curve; // response, dB
     std::vector<Pt> loud;  // what ff adds, dB
+    int bottom = 0;        // singers: notes below this are taken an octave higher
+    int tract = -1;        // singers with a computed vocal tract: which one
+    float ringing = 0.0f;  // sympathetic strings, or open strings that ring along
+    float spread = 1.0f;   // how far apart the players are in tune
 };
 
 inline const std::array<Def, kInstruments>& defs()
@@ -105,6 +124,40 @@ inline const std::array<Def, kInstruments>& defs()
     // long song, open "a" moving to "o": 700, 1150 Hz and a strong singer's band near 3 kHz
     static const std::vector<Pt> lon = { { 100, -5 }, { 250, 0 }, { 420, 3 }, { 600, 7 }, { 760, 8 }, { 930, 4 }, { 1130, 7 }, { 1350, 1 }, { 1700, -7 }, { 2200, -4 }, { 2700, 5 }, { 3100, 8 }, { 3500, 5 }, { 4200, -5 }, { 5500, -12 }, { 8000, -22 }, { 14000, -40 } };
 
+    // ---- choirs: the colour comes from the vocal tract below, so these have no curve
+    static const std::vector<Pt> voiLoud = { { 400, 0 }, { 1200, 2 }, { 2800, 7 }, { 5000, 8 } };
+    // ---- the old north
+    static const std::vector<Pt> hdg = { { 150, -16 }, { 200, -9 }, { 262, 1 }, { 330, -4 }, { 430, 2.5f }, { 530, 4 }, { 690, -2 }, { 900, 1.5f }, { 1200, -1 }, { 1700, -2 }, { 2200, 2 }, { 2700, 4 }, { 3300, 2 }, { 4000, -2 },
+        { 5000, -8 }, { 7000, -16 }, { 12000, -32 }, { 16000, -44 } };
+    static const std::vector<Pt> nyc = { { 120, -11 }, { 160, -5 }, { 205, 2 }, { 300, 0 }, { 410, 4 }, { 580, 3 }, { 800, 1 }, { 1100, 0 }, { 1500, -2 }, { 2100, 1 }, { 2700, 0 }, { 3500, -5 }, { 5200, -13 }, { 9000, -27 }, { 16000, -44 } };
+    static const std::vector<Pt> tag = { { 60, -11 }, { 110, -3 }, { 175, 1 }, { 260, 2 }, { 380, 0 }, { 520, 1 }, { 700, -3 }, { 950, -1 }, { 1300, -5 }, { 1800, -8 }, { 2500, -10 }, { 3500, -15 }, { 5000, -21 }, { 8000, -31 }, { 16000, -48 } };
+    // viol: measured (22 notes), relative to a 1/k source; the far end eased a little, the recording was close and soft
+    static const std::vector<Pt> gam = { { 60, -6 }, { 90, -3 }, { 135, -1 }, { 190, 0 }, { 270, 1.5f }, { 390, 2 }, { 460, 1.5f }, { 540, -3 }, { 640, -9 }, { 800, -12 }, { 1000, -13.5f }, { 1280, -13 }, { 1520, -17 }, { 1810, -23 }, { 2150, -17 },
+        { 2600, -19 }, { 3100, -21 }, { 3700, -27 }, { 4300, -30 }, { 5100, -31 }, { 6100, -37 }, { 8600, -48 }, { 14000, -58 } };
+    static const std::vector<Pt> wil = { { 200, -3 }, { 500, 0 }, { 1200, 1 }, { 2400, 0 }, { 3600, -3 }, { 5200, -7 }, { 8000, -14 }, { 14000, -28 } };
+    static const std::vector<Pt> goa = { { 150, -6 }, { 300, 0 }, { 480, 3 }, { 700, 3 }, { 1000, 0 }, { 1400, -3 }, { 2000, -7 }, { 3000, -14 }, { 5000, -25 }, { 10000, -44 } };
+    static const std::vector<Pt> lur = { { 120, -9 }, { 250, -2 }, { 450, 2 }, { 700, 4 }, { 1000, 3 }, { 1400, 2 }, { 1900, 0 }, { 2600, -3 }, { 3600, -8 }, { 5200, -17 }, { 8000, -29 }, { 14000, -46 } };
+    static const std::vector<Pt> lurLoud = { { 300, 0 }, { 900, 6 }, { 2000, 12 }, { 5000, 17 } };
+    // ---- india
+    static const std::vector<Pt> srg = { { 90, -17 }, { 140, -11 }, { 220, -4 }, { 300, 0 }, { 400, 3 }, { 540, 4 }, { 700, 1 }, { 900, 3 }, { 1150, 4.5f }, { 1450, 0 }, { 1800, -3 }, { 2300, 1 }, { 2900, 2 }, { 3500, -3 }, { 5000, -11 }, { 8000, -23 }, { 15000, -44 } };
+    static const std::vector<Pt> esr = { { 60, -9 }, { 110, -3 }, { 180, 0 }, { 270, 2 }, { 380, 3 }, { 540, 1 }, { 760, 1 }, { 1000, 0 }, { 1300, -3 }, { 1800, -7 }, { 2400, -5 }, { 3100, -7 }, { 4200, -14 }, { 6500, -25 }, { 14000, -46 } };
+    static const std::vector<Pt> ban = { { 150, -1 }, { 350, 1 }, { 700, 1 }, { 1200, 0 }, { 2000, -2 }, { 3000, -3 }, { 4500, -6 }, { 7000, -12 }, { 14000, -28 } };
+    // shehnai: measured; one strong band near 1.6 kHz, little above 2.5 kHz
+    static const std::vector<Pt> shn = { { 150, -21 }, { 250, -15 }, { 400, -10 }, { 600, -8 }, { 850, -4 }, { 1100, -1 }, { 1350, 2 }, { 1600, 7 }, { 1800, 7 }, { 2100, 0 }, { 2500, -8 }, { 3100, -12 }, { 3700, -16 }, { 4700, -23 }, { 6500, -34 }, { 10000, -44 } };
+    // harmonium: measured (seven notes, two sets of reeds): even up to 2.5 kHz, then falling
+    static const std::vector<Pt> har = { { 90, -10 }, { 160, -5 }, { 230, -2 }, { 330, -7 }, { 450, -1 }, { 560, 2.5f }, { 760, 2.5f }, { 900, 0 }, { 1080, 0 }, { 1300, -3 }, { 1550, -1 }, { 1810, -5 }, { 2150, -2 }, { 2560, -3 }, { 3050, -7 }, { 3620, -11 },
+        { 4300, -14 }, { 5100, -16 }, { 6100, -21 }, { 7250, -33 }, { 10000, -45 } };
+    // ---- the middle east
+    static const std::vector<Pt> ney = { { 150, -9 }, { 260, -5 }, { 420, 0 }, { 650, 3 }, { 950, 3 }, { 1300, 1 }, { 1800, 0 }, { 2600, -2 }, { 3800, -6 }, { 6000, -12 }, { 12000, -26 } };
+    // duduk: the fundamental always leads; low notes have a strong third harmonic and a weak second, high ones the
+    // reverse, and there is almost nothing further up (Maugeais and Dalmont 2024)
+    static const std::vector<Pt> dud = { { 90, -4 }, { 180, 0 }, { 300, 1 }, { 440, 0 }, { 560, 3 }, { 680, 1 }, { 800, 0 }, { 1000, -4 }, { 1300, -9 }, { 1800, -15 }, { 2600, -21 }, { 3600, -26 }, { 5500, -36 }, { 11000, -52 } };
+    static const std::vector<Pt> dudLoud = { { 400, 0 }, { 700, 6 }, { 1500, 9 }, { 4000, 12 } };
+    static const std::vector<Pt> zur = { { 200, -20 }, { 400, -12 }, { 650, -6 }, { 900, 0 }, { 1200, 4 }, { 1500, 6 }, { 1900, 5 }, { 2400, 2 }, { 2900, 6 }, { 3500, 7 }, { 4200, 2 }, { 5200, -6 }, { 7000, -18 }, { 11000, -36 } };
+    static const std::vector<Pt> kem = { { 130, -13 }, { 200, -6 }, { 290, 0 }, { 400, 4 }, { 540, 3 }, { 720, 0 }, { 900, 3 }, { 1150, 1 }, { 1500, -4 }, { 2000, -1 }, { 2500, 0 }, { 3100, -5 }, { 4200, -12 }, { 6500, -23 }, { 14000, -45 } };
+    static const std::vector<Pt> kmc = { { 110, -14 }, { 180, -6 }, { 260, 0 }, { 360, 3 }, { 480, 4 }, { 640, 1 }, { 830, 2 }, { 1050, -2 }, { 1400, 0 }, { 1900, -5 }, { 2600, -4 }, { 3300, -7 }, { 4600, -15 }, { 7000, -26 }, { 14000, -46 } };
+    static const std::vector<Pt> yay = { { 50, -7 }, { 90, 0 }, { 150, 2 }, { 230, 3 }, { 330, 0 }, { 470, 2 }, { 650, -2 }, { 900, 0 }, { 1300, -4 }, { 1800, -5 }, { 2500, -9 }, { 3500, -14 }, { 5000, -21 }, { 9000, -36 }, { 16000, -50 } };
+
     static const std::array<Def, kInstruments> d = { {
         // name, kind, family, ornaments, top | level | tilt soft even beta ripple | noise hz q | vib: cents hz var am delay | attack glide scoop rough breaths | curves
         { "Symphonic", K_ORCH, STRINGS, O_PLAIN, 127, 0, -6, 3, 0, 0, 0, 1, 3500, 0.7f, 24, 5.5f, 0, 0, 1, 1, 1, 0, 0, 1, {}, {} },
@@ -127,6 +180,40 @@ inline const std::array<Def, kInstruments>& defs()
         { "Ever buree", K_REED, WINDS, O_REED, 76, 5.0f, -6.5f, 3.4f, -3.0f, 0, 2.5f, 0.5f, 1500, 0.7f, 28, 5.0f, 0.4f, 1.5f, 1.0f, 0.9f, 1.4f, 0.5f, 2.0f, 0.8f, eve, eveLoud },
         { "Throat singers", K_VOICE, WINDS, O_VOICE, 64, 6.5f, -7.5f, 1.6f, 0, 0, 2.5f, 0.55f, 1700, 0.5f, 12, 5.0f, 0.4f, 0.8f, 1.5f, 1.3f, 1.8f, 0.5f, 5.5f, 0.8f, thr, thrLoud },
         { "Long song", K_VOICE, WINDS, O_VOICE, 84, 5.0f, -7.8f, 2.6f, 0, 0, 2.0f, 0.5f, 2600, 0.5f, 140, 5.1f, 0.4f, 3.2f, 1.0f, 1.1f, 2.0f, 0.8f, 5.0f, 0.8f, lon, thrLoud },
+        // choirs: tract picks the vocal tract
+        { "Sopranos", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -5.2f, 3.6f, 0, 0, 1.2f, 0.75f, 2400, 0.5f, 34, 5.7f, 0.3f, 0, 0.9f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 59, 0, 0, 1.5f },
+        { "Altos", K_VOICE, WINDS, O_PLAIN, 74, 1.0f, -5.3f, 3.4f, 0, 0, 1.2f, 0.7f, 2200, 0.5f, 32, 5.5f, 0.3f, 0, 0.95f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 53, 1, 0, 1.5f },
+        { "Tenors", K_VOICE, WINDS, O_PLAIN, 69, -1.0f, -5.6f, 3.2f, 0, 0, 1.2f, 0.5f, 2000, 0.5f, 34, 5.5f, 0.3f, 0, 1.0f, 1.1f, 1.35f, 0.12f, 5.5f, 1.0f, {}, voiLoud, 46, 2, 0, 1.4f },
+        { "Basses", K_VOICE, WINDS, O_PLAIN, 62, -1.5f, -5.7f, 3.0f, 0, 0, 1.2f, 0.45f, 1600, 0.5f, 28, 5.2f, 0.3f, 0, 1.1f, 1.2f, 1.3f, 0.10f, 5.5f, 1.0f, {}, voiLoud, 38, 3, 0, 1.4f },
+        { "Trebles", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -6.1f, 3.4f, 0, 0, 1.2f, 0.95f, 2800, 0.5f, 9, 5.6f, 0.3f, 0, 1.2f, 1.1f, 1.2f, 0.08f, 5.5f, 1.1f, {}, voiLoud, 57, 4, 0, 1.6f },
+        { "Balkan voices", K_VOICE, WINDS, O_BALKAN, 76, 0.5f, -4.6f, 2.2f, 0, 0, 1.4f, 0.4f, 3000, 0.5f, 7, 5.6f, 0.4f, 0, 1.4f, 0.75f, 1.0f, 0.55f, 6.0f, 1.0f, {}, voiLoud, 53, 5, 0, 1.1f },
+        // the old north
+        { "Hardanger fiddle", K_BOWED, STRINGS, O_NORDIC, 127, 0.5f, -5.7f, 2.8f, 0, 0.09f, 6.5f, 3.2f, 3200, 0.7f, 12, 5.6f, 0.5f, 0.3f, 1.3f, 0.8f, 0.9f, 0.35f, 2.2f, 1.2f, hdg, bowLoud, 0, -1, 1.0f, 1 },
+        { "Nyckelharpa", K_BOWED, STRINGS, O_NORDIC, 127, 1.0f, -6.0f, 2.8f, 0, 0.10f, 6.0f, 2.8f, 2600, 0.7f, 8, 5.3f, 0.5f, 0.3f, 1.4f, 0.85f, 0.45f, 0.10f, 1.8f, 1.1f, nyc, bowLoud, 0, -1, 1.2f, 1 },
+        { "Tagelharpa", K_BOWED, STRINGS, O_STEPPE, 127, 1.5f, -6.0f, 2.4f, 0, 0.14f, 7.0f, 6.0f, 1500, 0.5f, 10, 4.8f, 0.5f, 0.4f, 1.4f, 1.0f, 1.2f, 0.45f, 5.6f, 1.3f, tag, bowLoud, 0, -1, 0.15f, 1 },
+        { "Viola da gamba", K_BOWED, STRINGS, O_PLAIN, 127, 2.0f, -6.0f, 2.8f, 0, 0.10f, 5.5f, 2.6f, 1900, 0.6f, 11, 5.1f, 0.4f, 0.4f, 1.3f, 1.05f, 0.9f, 0.10f, 2.0f, 1.0f, gam, bowLoud, 0, -1, 0.3f, 1 },
+        { "Willow flute", K_FLUTE, WINDS, O_NORDIC, 127, 1.5f, -10.0f, 3.6f, -2.0f, 0, 2.5f, 1.9f, 4200, 0.6f, 8, 5.0f, 0.5f, 2.0f, 1.2f, 0.6f, 0.5f, 0.30f, 2.8f, 1.0f, wil, dizLoud, 0, -1, 0, 1 },
+        { "Goat horn", K_REED, WINDS, O_NORDIC, 81, 6.0f, -7.0f, 3.2f, -1.0f, 0, 2.5f, 0.8f, 1700, 0.6f, 12, 5.0f, 0.4f, 1.0f, 1.2f, 0.9f, 1.1f, 0.45f, 3.2f, 0.9f, goa, guaLoud, 0, -1, 0, 1 },
+        { "Lur", K_REED, WINDS, O_NORDIC, 79, 7.0f, -6.5f, 3.4f, 0, 0, 2.5f, 0.45f, 1800, 0.6f, 8, 5.0f, 0.4f, 0.8f, 1.3f, 0.9f, 0.7f, 0.40f, 2.8f, 0.8f, lur, lurLoud, 0, -1, 0, 1 },
+        { "Kantele", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 6, 5.0f, 0.4f, 0, 1.2f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
+        // india
+        { "Sarangi", K_BOWED, STRINGS, O_INDIAN, 127, 0.5f, -5.6f, 3.0f, 0, 0.11f, 7.5f, 3.6f, 2300, 0.7f, 34, 5.4f, 0.6f, 0.6f, 1.1f, 0.95f, 2.1f, 0.90f, 3.0f, 1.0f, srg, bowLoud, 0, -1, 1.4f, 1 },
+        { "Esraj", K_BOWED, STRINGS, O_INDIAN, 127, 1.5f, -6.2f, 3.0f, 0, 0.12f, 6.5f, 2.8f, 1700, 0.7f, 26, 5.2f, 0.5f, 0.5f, 1.1f, 1.05f, 1.7f, 0.70f, 2.6f, 1.0f, esr, bowLoud, 0, -1, 1.1f, 1 },
+        { "Bansuri", K_FLUTE, WINDS, O_INDIAN, 127, 2.0f, -12.0f, 4.0f, -2.5f, 0, 2.5f, 2.3f, 3000, 0.5f, 24, 5.0f, 0.5f, 3.5f, 1.0f, 0.95f, 2.4f, 0.80f, 2.8f, 1.0f, ban, xiaLoud, 0, -1, 0, 1 },
+        { "Shehnai", K_REED, WINDS, O_INDIAN, 127, 2.5f, -4.2f, 3.0f, 0, 0, 3.0f, 0.5f, 2600, 0.8f, 30, 5.6f, 0.5f, 1.2f, 0.9f, 0.45f, 1.9f, 0.80f, 2.8f, 0.4f, shn, suoLoud, 0, -1, 0, 1 },
+        { "Harmonium", K_FREEREED, WINDS, O_PLAIN, 127, 3.0f, -4.5f, 1.8f, 2.0f, 0, 5.0f, 0.22f, 2500, 0.6f, 1.0f, 5.0f, 0.2f, 0.4f, 1.5f, 0.8f, 0.25f, 0, 0.6f, 0.5f, har, sheLoud, 0, -1, 0, 1.3f },
+        { "Sitar", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 38, 5.2f, 0.6f, 0, 1.2f, 1, 1.4f, 0.4f, 0, 0, {}, {}, 0, -1, 1.0f, 1 },
+        { "Sarod", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 22, 5.2f, 0.5f, 0, 1.2f, 1, 1.6f, 0.5f, 0, 0, {}, {}, 0, -1, 0.9f, 1 },
+        { "Tanpura", K_PLUCKED, STRINGS, O_PLAIN, 60, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 45, -1, 0, 0.35f },
+        // the middle east
+        { "Ney", K_FLUTE, WINDS, O_MAQAM, 127, 1.5f, -9.0f, 3.8f, 0, 0, 3.0f, 4.2f, 2300, 0.45f, 26, 5.2f, 0.5f, 4.0f, 0.9f, 1.05f, 1.6f, 0.65f, 3.6f, 1.0f, ney, xiaLoud, 0, -1, 0, 1 },
+        { "Duduk", K_REED, WINDS, O_MAQAM, 79, 7.5f, -6.0f, 3.0f, -9.0f, 0, 1.6f, 1.0f, 1700, 0.6f, 40, 4.9f, 0.5f, 1.8f, 0.9f, 1.0f, 1.6f, 0.75f, 2.6f, 0.7f, dud, dudLoud, 0, -1, 0, 1 },
+        { "Zurna", K_REED, WINDS, O_REED, 127, 2.5f, -3.8f, 2.6f, 0, 0, 3.0f, 0.5f, 3300, 0.8f, 26, 5.6f, 0.5f, 1.0f, 1.0f, 0.3f, 1.0f, 0.55f, 3.0f, 0.2f, zur, suoLoud, 0, -1, 0, 1 },
+        { "Kemenche", K_BOWED, STRINGS, O_MAQAM, 127, 0.5f, -5.9f, 3.0f, 0, 0.11f, 6.5f, 3.4f, 2300, 0.7f, 30, 5.5f, 0.6f, 0.6f, 1.0f, 0.95f, 1.6f, 0.75f, 2.8f, 1.0f, kem, bowLoud, 0, -1, 0, 1 },
+        { "Kamancheh", K_BOWED, STRINGS, O_MAQAM, 127, 0.5f, -5.9f, 3.0f, 0, 0.12f, 7.0f, 4.2f, 2000, 0.6f, 26, 5.6f, 0.6f, 0.6f, 1.0f, 0.95f, 1.5f, 0.70f, 3.2f, 1.1f, kmc, bowLoud, 0, -1, 0, 1 },
+        { "Yayli tanbur", K_BOWED, STRINGS, O_MAQAM, 127, 2.0f, -6.0f, 2.8f, 0, 0.12f, 6.0f, 3.0f, 1500, 0.6f, 24, 5.0f, 0.5f, 0.5f, 1.1f, 1.1f, 1.7f, 0.65f, 2.4f, 1.0f, yay, bowLoud, 0, -1, 0.5f, 1 },
+        { "Oud", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 26, 5.4f, 0.5f, 0, 1.0f, 1, 1.2f, 0.45f, 0, 0, {}, {}, 0, -1, 0, 1 },
+        { "Qanun", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 8, 5.4f, 0.5f, 0, 1.0f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.4f, 1 },
     } };
     return d;
 }
@@ -189,6 +276,75 @@ inline float look (const float* t, float pos)
     return t[i] + (x - (float) i) * (t[i + 1] - t[i]);
 }
 
+
+// ---------------------------------------------------------------- the vocal tract
+// Singers are computed the other way round from the instruments above: not from a measured curve, but
+// from the resonances of the throat and mouth themselves. Five of them make the vowel, four more
+// above stand for the rest of the tube. What makes singing sound like singing is that the first one follows
+// the pitch: a trained soprano opens her mouth as she goes up, so that it never falls below the note
+// (Joliveau, Garnier, Wolfe); a Bulgarian village singer keeps it on the second harmonic, which gives the
+// open, piercing chest voice (Henrich et al. 2007).
+constexpr int kTracts = 6, kVowels = 6;   // mm oo oh ah eh ee
+struct Tract { float f[kVowels][5]; float bw, upper, h1, twang; };
+inline const Tract& tract (int i)
+{
+    static const Tract t[kTracts] = {
+        { { { 270, 950, 2300, 3500, 4700 }, { 350, 780, 2650, 3750, 4900 }, { 470, 860, 2780, 3780, 4900 }, { 780, 1180, 2880, 3850, 4950 }, { 530, 1880, 2820, 3800, 4950 }, { 310, 2250, 2980, 3950, 5000 } }, 1.15f, 1080, 3.0f, 0 },   // sopranos
+        { { { 260, 900, 2200, 3300, 4500 }, { 340, 750, 2500, 3500, 4700 }, { 450, 820, 2650, 3500, 4700 }, { 730, 1120, 2720, 3550, 4700 }, { 500, 1720, 2680, 3500, 4700 }, { 300, 2050, 2780, 3700, 4800 } }, 1.10f, 1050, 2.5f, 0 },   // altos
+        { { { 240, 850, 2050, 2900, 3700 }, { 335, 690, 2420, 2850, 3400 }, { 430, 790, 2520, 2860, 3350 }, { 640, 1070, 2580, 2900, 3350 }, { 480, 1620, 2540, 2950, 3500 }, { 290, 1880, 2600, 3080, 3600 } }, 1.00f, 980, 0, 1.5f },   // tenors
+        { { { 220, 800, 1950, 2750, 3500 }, { 310, 600, 2280, 2680, 3150 }, { 400, 730, 2340, 2660, 3100 }, { 590, 1000, 2360, 2660, 3080 }, { 440, 1500, 2360, 2750, 3200 }, { 260, 1720, 2420, 2880, 3350 } }, 1.00f, 930, 0, 1.0f },   // basses
+        { { { 300, 1050, 2600, 3900, 5200 }, { 380, 830, 3000, 4200, 5500 }, { 520, 980, 3130, 4230, 5500 }, { 870, 1320, 3220, 4300, 5550 }, { 590, 2080, 3160, 4250, 5550 }, { 340, 2500, 3340, 4400, 5600 } }, 1.20f, 1200, 4.0f, 0 },   // trebles
+        { { { 290, 980, 2450, 3400, 4500 }, { 420, 860, 2850, 3550, 4500 }, { 580, 1020, 2920, 3560, 4500 }, { 850, 1360, 2960, 3580, 4500 }, { 640, 1880, 2940, 3580, 4500 }, { 370, 2300, 3080, 3750, 4600 } }, 0.90f, 1080, -5.0f, 3.5f },   // balkan
+    };
+    return t[i];
+}
+// power response of the tract at every harmonic, as 10 log10
+inline void tractResponse (int ti, float vowel, float f0, float scale, uint32_t who, int K, float* db, float& level, float& noiseHz)
+{
+    const Tract& T = tract (ti);
+    vowel = clampf (vowel, 0.0f, (float) kVowels - 1.0f);
+    const int v0 = std::min ((int) vowel, kVowels - 2); const float x = vowel - (float) v0;
+    static const float vowelDb[kVowels] = { -11.0f, -4.5f, -2.0f, 0.0f, -1.0f, -4.0f };
+    level = lerpf (vowelDb[v0], vowelDb[v0 + 1], x);
+    const float hum = clamp01 (1.0f - vowel);
+    float F[9], Q[9];
+    for (int i = 0; i < 5; ++i)
+        F[i] = lerpf (T.f[v0][i], T.f[v0 + 1][i], x) * scale * (1.0f + (i < 2 ? 0.045f : 0.03f) * (hashUnit (who + (uint32_t) i * 37u) * 2.0f - 1.0f));
+    const float open = clamp01 (vowel * 0.5f);   // a closed mouth can't follow
+    if (ti == 5) F[0] = lerpf (F[0], clampf (2.0f * f0, 480.0f, 1050.0f), 0.82f * open);
+    else
+    {
+        const float follow = clampf (f0 * (ti == 2 || ti == 3 ? 1.0f : 1.04f), 0.0f, ti == 2 || ti == 3 ? 700.0f : 1080.0f);
+        const float d = (follow - F[0]) / 60.0f;   // a soft maximum
+        F[0] += 60.0f * (d > 8.0f ? d : std::log1p (fastExp (d))) * open;
+    }
+    F[1] = std::max (F[1], F[0] + 170.0f * scale);
+    F[2] = std::max (F[2], F[1] + 350.0f * scale);
+    const float bw[5] = { (55.0f + 40.0f * F[0] / 1000.0f * F[0] / 1000.0f) * T.bw, (85.0f + 160.0f * hum) * T.bw, (125.0f + 200.0f * hum) * T.bw, (170.0f + 200.0f * hum) * T.bw, 230.0f * T.bw };
+    for (int i = 0; i < 5; ++i) Q[i] = F[i] / bw[i];
+    for (int i = 5; i < 9; ++i) { F[i] = F[4] + T.upper * scale * (float) (i - 4); Q[i] = F[i] / ((260.0f + 90.0f * (float) (i - 4)) * T.bw); }
+    float a2[9], b[9];
+    for (int i = 0; i < 9; ++i) { a2[i] = (f0 / F[i]) * (f0 / F[i]); b[i] = 1.0f / (Q[i] * Q[i]) - 2.0f; }
+    alignas (32) float den[kMaxPartials];
+    for (int k = 0; k < K; ++k)
+    {
+        const float n2 = (float) ((k + 1) * (k + 1));
+        float p = 1.0f;
+        for (int i = 0; i < 9; ++i) { const float r = n2 * a2[i]; p *= 1.0f + r * (b[i] + r); }   // (1 - r)^2 + r / Q^2
+        den[k] = p;
+    }
+    for (int k = 0; k < K; ++k)
+    {
+        const float hz = f0 * (float) (k + 1);
+        db[k] = -3.0103f * fastLog2 (std::max (den[k], 1.0e-12f));
+        if (hum > 0.0f) db[k] -= hum * 13.0f * clamp01 ((hz - 330.0f) / 700.0f);            // lips closed: only the nose speaks
+        if (T.twang > 0.0f) { const float z = (hz - 3000.0f * scale) / 520.0f; db[k] += T.twang * fastExp (-z * z); }
+        if (hz > 7000.0f) db[k] -= (hz - 7000.0f) * 0.0022f;
+    }
+    db[0] += T.h1;
+    noiseHz = clampf (F[1] * 1.25f, 700.0f, 3200.0f);
+}
+
 // What a player's spectrum depends on besides SpecIn
 struct Player
 {
@@ -196,6 +352,8 @@ struct Player
     float shift = 0.0f;     // its size, in table bins
     float jitter = 0.0f;    // momentary change of colour, dB per octave
     float focusHz = 0.0f, focus = 0.0f;   // throat singing: the lifted overtone and how far it is lifted, 0..1
+    float vowel = 3.0f;     // singers: 0 mm, 1 oo, 2 oh, 3 ah, 4 eh, 5 ee
+    uint32_t who = 0;       // this singer
 };
 
 // The size of the body follows the register within a family: a low erhu note is played on a zhonghu.
@@ -207,6 +365,9 @@ inline float bodyShift (int id, float f0)
     if (id == GAOHU || id == ERHU) oct += clampf (std::log2 (f0 / 293.7f), -1.0f, 0.0f) * 0.38f;
     if (id == GEHU || id == IKH) oct += clampf (std::log2 (f0 / 65.4f), -1.0f, 0.0f) * 0.4f;
     if (id == MORIN) oct += clampf (std::log2 (f0 / 174.6f), -1.0f, 0.0f) * 0.35f + clampf (std::log2 (f0 / 700.0f), 0.0f, 1.0f) * 0.25f;
+    if (id == GAMBA || id == YAYLI || id == ESRAJ || id == TAGELHARPA) oct += clampf (std::log2 (f0 / 130.8f), -1.6f, 0.0f) * 0.42f + clampf (std::log2 (f0 / 400.0f), 0.0f, 1.5f) * 0.35f;
+    if (id == HARDANGER || id == NYCKELHARPA || id == SARANGI || id == KEMENCHE || id == KAMANCHEH) oct += clampf (std::log2 (f0 / 246.9f), -1.5f, 0.0f) * 0.4f;
+    if (id == BANSURI || id == NEY || id == DUDUK) oct += clampf (std::log2 (f0 / 440.0f), -1.0f, 1.0f) * 0.2f;
     if (id == DIZI) oct += clampf (std::log2 (f0 / 1200.0f), 0.0f, 1.0f) * 0.12f;
     return oct * kBinsPerOct;
 }
@@ -246,7 +407,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     }
     else
     {
-        tilt += (in.pos - 0.5f) * 5.0f;
+        if (d.tract < 0) tilt += (in.pos - 0.5f) * 5.0f;   // (singers change their vowel instead)
         switch (in.tech)
         {
             case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
@@ -259,6 +420,14 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     const float base = std::log2 (std::max (in.f0, 1.0f) / 20.0f) * kBinsPerOct - pl.shift - bodyShift (id, in.f0);
     const float* resp = T.resp[id][pl.variant % kVariants]; const float* loud = T.loud[id];
     const float loudAmt = in.dyn - 0.5f + 0.5f * in.bite;
+    alignas (32) float sung[kMaxPartials];
+    const bool sings = d.tract >= 0;
+    if (sings)
+    {
+        float lv = 0.0f, nz = 2000.0f;
+        tractResponse (d.tract, pl.vowel, in.f0, std::exp2 (pl.shift / (float) kBinsPerOct), pl.who, K, sung, lv, nz);
+        o.levelDb += lv; o.noiseHz = nz;
+    }
     const float cb = 2.0f * std::cos (kPi * beta);
     float sm2 = 0.0f, sm1 = std::sin (kPi * beta);
     const float lpInv = tasto > 0.0f ? 1.0f / lp : 0.0f;
@@ -268,7 +437,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     for (int k = 1; k <= K; ++k)
     {
         const float pos = base + L.log2k[k] * kBinsPerOct;
-        float db = tilt * L.log2k[k] + look (resp, pos) * respScale + look (loud, pos) * loudAmt;
+        float db = tilt * L.log2k[k] + (sings ? sung[k - 1] : look (resp, pos)) * respScale + look (loud, pos) * loudAmt;
         if ((k & 1) == 0 && k <= 12) db += even * (1.0f - k / 14.0f);
         if (focusW > 0.0f)
         {   // the merged formants: one harmonic stands out, everything above and beside it is held back

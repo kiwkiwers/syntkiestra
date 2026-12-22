@@ -6,6 +6,11 @@
 //  - a delay line for the travelling wave, read with third-order interpolation so bends stay smooth;
 //  - a loss filter fitted to two measured decay times, one at the fundamental and one at 4 kHz;
 //  - four allpass filters that stretch the upper partials the way a stiff string does.
+// Sitar and tanpura have a wide, gently curved bridge. The string lies down on it a little further with
+// every swing, so its length changes with its own motion. That is modelled as a delay that depends on
+// the string's displacement: it keeps moving energy from the low harmonics up into the high ones, which
+// is the buzzing, slowly opening sound called jawari.
+//
 // The nail lifts the string and lets go: the force on the bridge is then a pulse as wide as the
 // distance from the plucking point to the bridge, which is what is written into the loops, together
 // with a short scrape of the nail. The body is on the section bus (modes below).
@@ -29,19 +34,39 @@ struct Def
     float level;             // dB
     float ring;              // how long it keeps ringing after the key is released (1: until it fades)
     float rollHz;            // speed of the roll
+    float jaw;               // how far the string buzzes along its bridge
 };
 inline const Def& def (int id)
 {
-    static const Def d[4] = {
+    static const Def d[] = {
         // pipa: wood, frets, plucked with nails close to the bridge
-        { 3.0f, 0.55f, 0.50f, 1.3e-4f, 0.11f, 0.30f, 0.055f, 0.60f, 3.2f, 0.30f, 0.9f, 0.0f, 0.12f, 12.5f },
+        { 3.0f, 0.55f, 0.50f, 1.3e-4f, 0.11f, 0.30f, 0.055f, 0.60f, 3.2f, 0.30f, 0.9f, 0.0f, 0.12f, 12.5f, 0 },
         // guzheng: long steel strings over a big box, measured 5 s at 150 Hz, 1 s at 2 kHz
-        { 5.2f, 0.62f, 0.75f, 9.0e-5f, 0.145f, 0.32f, 0.06f, 0.46f, 4.4f, 0.38f, 0.7f, -1.0f, 0.85f, 11.0f },
+        { 5.2f, 0.62f, 0.75f, 9.0e-5f, 0.145f, 0.32f, 0.06f, 0.46f, 4.4f, 0.38f, 0.7f, -1.0f, 0.85f, 11.0f, 0 },
         // ruan: round body, softer plectrum, warm
-        { 3.4f, 0.5f, 0.34f, 8.0e-5f, 0.17f, 0.60f, 0.16f, 0.28f, 2.6f, 0.32f, 0.8f, 0.0f, 0.2f, 11.5f },
+        { 3.4f, 0.5f, 0.34f, 8.0e-5f, 0.17f, 0.60f, 0.16f, 0.28f, 2.6f, 0.32f, 0.8f, 0.0f, 0.2f, 11.5f, 0 },
         // yatga: gut and nylon as well as steel, played with the fingertips as well as nails
-        { 4.2f, 0.6f, 0.44f, 7.0e-5f, 0.17f, 0.55f, 0.13f, 0.26f, 2.8f, 0.34f, 0.8f, -1.0f, 0.75f, 9.5f } };
-    return d[id == world::PIPA ? 0 : id == world::GUZHENG ? 1 : id == world::RUAN ? 2 : 3];
+        { 4.2f, 0.6f, 0.44f, 7.0e-5f, 0.17f, 0.55f, 0.13f, 0.26f, 2.8f, 0.34f, 0.8f, -1.0f, 0.75f, 9.5f, 0 },
+        // kantele: long, thin strings straight on the soundboard, plucked with the fingertips. Measured on a
+        // concert kantele: it rings for more than ten seconds, and nearly only the first partials last
+        { 18.0f, 0.42f, 3.2f, 7.5e-5f, 0.23f, 0.75f, 0.26f, 0.12f, 2.0f, 0.45f, 0.5f, -3.0f, 1.0f, 9.0f, 0 },
+        // sitar: thin steel, a wire plectrum near a wide bridge
+        { 6.5f, 0.45f, 6.5f, 1.5e-5f, 0.09f, 0.22f, 0.05f, 0.36f, 1.25f, 0.40f, 0.6f, 0.0f, 0.55f, 10.0f, 0.6f },
+        // sarod: steel over a metal fingerboard and a skin, struck with a piece of coconut shell
+        { 2.6f, 0.5f, 0.95f, 3.0e-5f, 0.10f, 0.19f, 0.045f, 0.55f, 3.0f, 0.34f, 0.7f, 0.0f, 0.3f, 11.0f, 0.06f },
+        // tanpura: open strings plucked in the middle with the flesh of the finger, a thread under each on the bridge
+        { 11.0f, 0.35f, 8.0f, 1.0e-5f, 0.38f, 1.2f, 0.5f, 0.03f, 1.2f, 0.5f, 0.4f, 2.0f, 1.0f, 2.0f, 1.2f },
+        // oud: pairs of gut and wound strings, no frets. Measured: 2.7 s at 130 Hz, 0.8 s at 4 kHz
+        { 2.7f, 0.5f, 1.0f, 6.0e-5f, 0.135f, 0.32f, 0.08f, 0.30f, 2.1f, 0.62f, 2.6f, 2.5f, 0.2f, 12.0f, 0 },
+        // qanun: three strings to every note over a skin, picks on both index fingers
+        { 3.2f, 0.62f, 0.95f, 7.0e-5f, 0.10f, 0.30f, 0.07f, 0.50f, 2.2f, 0.72f, 2.0f, -2.5f, 0.5f, 12.5f, 0 } };
+    switch (id)
+    {
+        case world::PIPA: return d[0];    case world::GUZHENG: return d[1]; case world::RUAN: return d[2];
+        case world::KANTELE: return d[4]; case world::SITAR: return d[5];   case world::SAROD: return d[6];
+        case world::TANPURA: return d[7]; case world::OUD: return d[8];     case world::QANUN: return d[9];
+        default: return d[3];
+    }
 }
 // Bodies, for the section bus
 inline const Mode* body (int id)
@@ -50,7 +75,19 @@ inline const Mode* body (int id)
     static const Mode zheng[kBodyModes] = { { 95, -7, 1.3f }, { 185, 3, 4 }, { 300, 2, 6 }, { 440, 3, 6 }, { 620, 1, 5 }, { 800, 2, 6 }, { 1500, -6, 1.0f }, { 2500, 2, 1.6f }, { 5200, 3, 1.0f }, { 9500, 8, 0.7f } };
     static const Mode ruan[kBodyModes] = { { 110, 3, 4 }, { 205, 6, 5 }, { 330, 4, 6 }, { 520, 3, 6 }, { 760, -1, 5 }, { 1150, 0, 4 }, { 1800, -5, 2 }, { 2700, -4, 2 }, { 4200, -5, 1.2f }, { 8000, -4, 0.7f } };
     static const Mode yat[kBodyModes] = { { 90, -5, 1.4f }, { 170, 4, 4 }, { 270, 4, 6 }, { 410, 4, 6 }, { 640, 2, 5 }, { 860, 1, 6 }, { 1500, -8, 1.0f }, { 2600, -6, 1.5f }, { 5000, -1, 1.0f }, { 9000, 3, 0.7f } };
-    return id == world::PIPA ? pipa : id == world::GUZHENG ? zheng : id == world::RUAN ? ruan : yat;
+    static const Mode kan[kBodyModes] = { { 95, 0, 2 }, { 165, 4, 4 }, { 260, 3, 5 }, { 390, 3, 6 }, { 540, 1, 6 }, { 820, 0, 5 }, { 1250, -4, 3 }, { 2100, -5, 1.5f }, { 4200, -4, 1.0f }, { 9000, -2, 0.7f } };
+    static const Mode sit[kBodyModes] = { { 95, -4, 1.4f }, { 180, 2, 4 }, { 270, 3, 5 }, { 410, 2, 6 }, { 620, 3, 6 }, { 950, 3, 4 }, { 1500, 3, 2.5f }, { 2300, 3, 2 }, { 3700, 2, 1.4f }, { 9000, -2, 0.7f } };
+    static const Mode sar[kBodyModes] = { { 90, -8, 1.3f }, { 185, 2, 3 }, { 300, 6, 5 }, { 430, 5, 5 }, { 640, 4, 5 }, { 920, 2, 5 }, { 1350, 2, 3 }, { 2200, -1, 2 }, { 3800, 0, 1.3f }, { 9000, -2, 0.7f } };
+    static const Mode tan[kBodyModes] = { { 90, -11, 0.6f }, { 190, -7, 0.9f }, { 300, -4, 2 }, { 420, 2, 5 }, { 560, 2, 5 }, { 790, 8, 1.8f }, { 1250, 3, 1.6f }, { 2000, 0, 1.6f }, { 3400, -2, 1.2f }, { 8000, -6, 0.7f } };
+    static const Mode oud[kBodyModes] = { { 98, 2, 4 }, { 180, 5, 6 }, { 255, 3, 6 }, { 370, 4, 6 }, { 510, 2, 6 }, { 760, 3, 4 }, { 1150, -2, 3 }, { 1900, -5, 1.8f }, { 3400, -5, 1.3f }, { 8000, -5, 0.7f } };
+    static const Mode qan[kBodyModes] = { { 110, -6, 1.4f }, { 235, 3, 4 }, { 360, 4, 5 }, { 520, 5, 6 }, { 720, 4, 5 }, { 1050, 3, 5 }, { 1600, 1, 3 }, { 2600, 1, 2 }, { 4300, 2, 1.2f }, { 9000, 1, 0.7f } };
+    switch (id)
+    {
+        case world::PIPA: return pipa;   case world::GUZHENG: return zheng; case world::RUAN: return ruan;
+        case world::KANTELE: return kan; case world::SITAR: return sit;     case world::SAROD: return sar;
+        case world::TANPURA: return tan; case world::OUD: return oud;       case world::QANUN: return qan;
+        default: return yat;
+    }
 }
 
 constexpr int kStages = 4;
@@ -61,7 +98,7 @@ struct Loop
     float g = 0.0f, a = 0.0f, lp = 0.0f, c = 0.0f, apx[kStages] {}, apy[kStages] {};
     float D = 100.0f, dD = 0.0f, fixed = 0.0f;   // delay length, its change per sample, delay of the filters
     void prepare (int size) { int n = 1; while (n < size) n <<= 1; buf.assign ((size_t) n, 0.0f); mask = n - 1; w = 0; }
-    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); lp = 0.0f; for (int i = 0; i < kStages; ++i) apx[i] = apy[i] = 0.0f; }
+    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); lp = contact = contactMean = 0.0f; for (int i = 0; i < kStages; ++i) apx[i] = apy[i] = 0.0f; }
 
     static float apDelay (float c, float w0) { return 1.0f - 2.0f / w0 * std::atan2 (c * std::sin (w0), 1.0f + c * std::cos (w0)); }
     static float lpDelay (float a, float w0) { return std::atan2 (a * std::sin (w0), 1.0f - a * std::cos (w0)) / w0; }
@@ -98,6 +135,23 @@ struct Loop
         if (kStages * apDelay (c, w0) + lpDelay (a, w0) > N - 4.0f) c = 0.0f;
         fixed = lpDelay (a, w0) + kStages * apDelay (c, w0);
     }
+    // the curved bridge: how far the string lies on it (0..1, eased), its running mean, and how much that shortens it
+    float contact = 0.0f, contactMean = 0.0f, jawDepth = 0.0f, jawScale = 1.0f, jawEase = 0.5f, jawMean = 0.001f;
+    void buzz (float amount, float amp, float sr, float f0)
+    {
+        jawDepth = amount * std::min (0.034f * sr / f0, 0.00026f * sr);   // samples
+        jawScale = 1.0f / std::max (amp, 1.0e-4f);
+        jawEase = 1.0f - std::exp (-kTwoPi * std::min (6500.0f, 0.3f * sr) / sr); jawMean = 1.0f - std::exp (-1.0f / (0.012f * sr));
+    }
+    inline float tickBuzz (float x, float loss)
+    {
+        const float u = lp * jawScale, on = u > 0.0f ? u / (0.25f + u) : 0.0f;   // it lies down quickly, then has nowhere to go
+        contact += (on - contact) * jawEase; contactMean += (contact - contactMean) * jawMean;
+        const float keep = D; D = std::max (2.0f, D - jawDepth * (contact - contactMean));
+        const float y = tick (x, loss);
+        D = keep + dD;
+        return y;
+    }
     inline float tick (float x, float loss)
     {
         const float d = std::max (2.0f, D);
@@ -125,7 +179,7 @@ struct String
     float relight = 1.0f; int relightN = 0;             // what is left of the old vibration when the nail lands on it
     float nailAmp = 0.0f, nailDecay = 0.0f; SVF nailF; Rng rng;
     float knock = 0.0f, knockDecay = 0.0f; OnePoleLP knockLp;
-    float loss = 1.0f, second = 0.3f, detune = 1.0f;
+    float loss = 1.0f, second = 0.3f, detune = 1.0f, jaw = 0.0f;
     float gL = 0.0f, gR = 0.0f;                         // output gain at the end of the last block
     float peak = 0.0f; int quiet = 0;
     float hpX = 0.0f, hpY = 0.0f;
@@ -145,7 +199,7 @@ struct String
         hz = clampf (hz, 26.0f, 0.08f * sr);
         const bool sameNote = active && f0 > 0.0f && std::fabs (hz / f0 - 1.0f) < 0.02f;
         const float oct = std::log2 (hz / 220.0f);
-        float t0 = d.t60 * std::exp2 (-d.t60Pitch * oct); t0 = clampf (t0, 0.25f, 12.0f);
+        float t0 = d.t60 * std::exp2 (-d.t60Pitch * oct); t0 = clampf (t0, 0.25f, std::max (12.0f, d.t60));
         float th = d.t60Hf * (hz > 1000.0f ? 0.8f : 1.0f);
         if (muted > 0.0f) { t0 = lerpf (t0, 0.16f, muted); th = lerpf (th, 0.05f, muted); }
         const float B = d.stiff * std::exp2 (0.9f * oct);   // short strings are stiffer
@@ -165,6 +219,8 @@ struct String
         excPos = 0;
         nailAmp = amp * d.nail * (0.15f + 0.85f * vel * vel); nailDecay = std::exp (-1.0f / ((0.0014f + 0.0012f * rng.unit()) * sr));
         nailF.set (3600.0f + 1500.0f * vel, 0.8f, sr);
+        jaw = muted > 0.5f ? 0.0f : d.jaw;
+        if (jaw > 0.0f) { v.buzz (jaw, amp, sr, hz); h.buzz (jaw * 0.8f, amp, sr, hz); }
         knock = amp * 0.5f * (0.3f + 0.7f * vel); knockDecay = std::exp (-1.0f / (0.007f * sr)); knockLp.setCutoff (320.0f, sr);
         loss = 1.0f; active = true; quiet = 0; f0 = hz;
     }
@@ -190,7 +246,7 @@ struct String
             float extra = 0.0f;
             if (nailAmp > 1.0e-6f) { nailF.tick (rng.bipolar() * nailAmp); extra = nailF.bandNorm(); nailAmp *= nailDecay; }
             if (knock > 1.0e-6f) { extra += 2.0f * knockLp.process (rng.bipolar() * knock); knock *= knockDecay; }
-            const float a = v.tick (x + 0.25f * extra, keep), b = h.tick (x * 0.8f, keep);
+            const float a = jaw > 0.0f ? v.tickBuzz (x + 0.25f * extra, keep) : v.tick (x + 0.25f * extra, keep), b = jaw > 0.0f ? h.tickBuzz (x * 0.8f, keep) : h.tick (x * 0.8f, keep);
             float y = a * (1.0f - 0.35f * second) + b * second + extra;
             const float hp = y - hpX + 0.9985f * hpY; hpX = y; hpY = hp; y = hp;
             pk = std::max (pk, std::fabs (y));
