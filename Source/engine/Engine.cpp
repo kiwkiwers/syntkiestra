@@ -139,11 +139,11 @@ struct Engine::Impl
         double pressMs = 0.0;
         // legato: the note this one continues from (its order), and whether it has been taken over
         bool chain = false; uint32_t linkOrder = 0;
-        bool takenOver = false; double takenAt = 0.0;
+        bool takenOver = false; double takenAt = 0.0; uint32_t takenBy = 0;
         double rejoinUntil = -1.0;   // a note that came back (it was a chord note after all): sections may pick it up again
         bool live() const { return on || sustained; }
     };
-    struct Gone { int note = -1; uint32_t order = 0; double atMs = -1.0e18; bool used = true; };
+    struct Gone { int note = -1; uint32_t order = 0; double atMs = -1.0e18, pressMs = -1.0e18; bool used = true, chain = false; uint32_t takenBy = 0; };
     Held held[kHeldMax];
     Gone gone[kGoneMax]; int goneW = 0;
     uint32_t orderCounter = 1;
@@ -158,6 +158,8 @@ struct Engine::Impl
     float dynLive = 0.55f, dynTarget = 0.55f, lastDynParam = -1.0f;
     bool needRearrange = false;
     double nextRearrangeMs = 1.0e18;
+    // notes pressed together are one hand movement; it waits a moment for the rest of its notes when several lines move
+    double groupStart = -1.0e9, lastNoteOnMs = -1.0e9, holdUntil = -1.0e9; uint32_t groupFirst = 0;
     int pedalNote = -1;
     double lastOnsetMs = -1.0e9; float playFast = 0.0f;   // how quickly notes follow each other
     double silentSinceMs = -1.0e9;                         // when the orchestra last fell silent
@@ -183,6 +185,7 @@ struct Engine::Impl
     {
         int state = V_FREE;
         int target = 60, src = -1; uint32_t srcOrder = 0, id = 0;
+        uint32_t prevOrder = 0; double movedMs = -1.0e9;   // the note this line came from, while that can still turn out to be another line's
         int figTarget = -1;   // arpeggio note while a figure is running
         int entry = ENTRY_ATTACK, lgKind = LG_LEGATO;
         float zoneG = 1.0f;     // level of this note in this section (zone crossfades, arranger off)
@@ -407,6 +410,7 @@ struct Engine::Impl
         bodies.reset();
         stage.reset(); reverb.clear();
         sustain = false; pedalNote = -1; nextRearrangeMs = 1.0e18;
+        groupStart = lastNoteOnMs = holdUntil = -1.0e9; groupFirst = 0;
         ctrLine.reset();
         for (float& g : limGain) g = 1.0f;
     }
@@ -497,40 +501,108 @@ struct Engine::Impl
     void noteGone (const Held& h)
     {
         Gone& g = gone[goneW]; goneW = (goneW + 1) % kGoneMax;
-        g.note = h.note; g.order = h.order; g.atMs = nowMs; g.used = h.takenOver;   // a note already taken over can't be taken again
+        g.note = h.note; g.order = h.order; g.atMs = nowMs; g.used = h.takenOver; g.takenBy = h.takenBy;   // a note already taken over can't be taken again
+        g.pressMs = h.pressMs; g.chain = h.chain;
     }
 
-    // Is the new note a legato continuation of another? Returns the order of that note, or 0.
-    uint32_t findPredecessor (int note, int c, bool& overlap)
+    // Which earlier note does each new note continue? Notes pressed together form one group, and the whole
+    // group is matched to the notes before it at once: lines never cross, and each earlier note is
+    // continued by one new note at most. Runs again as more notes of the group arrive, and when an
+    // earlier note is released (that is the proof of which line moved).
+    static constexpr double kGroupGapMs = 45.0, kGroupMaxMs = 70.0, kGroupHoldMs = 26.0, kRelinkMs = 160.0;
+    void linkGroup()
     {
-        overlap = false;
-        if (! legatoOn()) return 0;
-        // a note that ended within the gap, nearest in pitch
-        const double gap = gapMs();
-        int best = -1; int bestD = 99;
-        for (int i = 0; i < kGoneMax; ++i)
+        int g[kHeldMax], ng = 0;
+        for (int i = 0; i < kHeldMax; ++i) if (held[i].on && held[i].order >= groupFirst) g[ng++] = i;
+        if (ng == 0) return;
+        auto inGroup = [&] (uint32_t order) { return order >= groupFirst; };
+        // forget what this group took before
+        for (auto& h : held) if (h.takenOver && inGroup (h.takenBy)) { h.takenOver = false; h.takenBy = 0; }
+        for (auto& x : gone) if (x.used && x.takenBy != 0 && inGroup (x.takenBy)) { x.used = false; x.takenBy = 0; }
+        struct Src { int note, held, gone; uint32_t order; double pressMs; bool chain; int limit; float cost; };
+        Src src[kHeldMax + kGoneMax]; int ns = 0;
+        if (legatoOn())
         {
-            const Gone& g = gone[i];
-            if (g.used || g.note < 0 || nowMs - g.atMs > gap + 0.5) continue;
-            const int d = std::abs (g.note - note);
-            if (d <= 14 && (d < bestD || (d == bestD && best >= 0 && g.atMs > gone[best].atMs))) { best = i; bestD = d; }
+            const double gap = gapMs();
+            for (int i = 0; i < kGoneMax; ++i)
+            {   // ended within the gap before the group, or since it began
+                const Gone& x = gone[i];
+                if (x.used || x.note < 0 || inGroup (x.order) || groupStart - x.atMs > gap + 0.5) continue;
+                src[ns++] = { x.note, -1, i, x.order, x.pressMs, x.chain, 14, -4.0f };
+            }
+            for (int i = 0; i < kHeldMax; ++i)
+            {   // still held: not a note from the same roll, nor one held under everything for a while
+                const Held& h = held[i];
+                if (! h.on || h.takenOver || inGroup (h.order)) continue;
+                const double age = groupStart - h.pressMs;
+                if (age < (h.chain ? 25.0 : 70.0) || (age > 2500.0 && ! h.chain)) continue;
+                src[ns++] = { h.note, i, -1, h.order, h.pressMs, h.chain, 12, 0.0f };
+            }
         }
-        if (best >= 0) { gone[best].used = true; return gone[best].order; }
-        // overlap: the newest held note, if it isn't part of a chord with this one, is close in pitch,
-        // and is part of a line (not a note held under everything for a while)
-        int a = -1; uint32_t ao = 0;
-        for (int i = 0; i < kHeldMax; ++i)
-            if (held[i].on && ! held[i].takenOver && held[i].order > ao && ! (held[i].ch == c && held[i].note == note)) { a = i; ao = held[i].order; }
-        if (a < 0) return 0;
-        const Held& A = held[a];
-        const double age = nowMs - A.pressMs;
-        if (age < 45.0 || std::abs (A.note - note) > 12 || (age > 2500.0 && ! A.chain)) return 0;
-        if (! A.chain)
-            for (int i = 0; i < kHeldMax; ++i)   // a note played together with others is part of a chord: adding a note isn't legato
-                if (i != a && held[i].on && std::fabs (held[i].pressMs - A.pressMs) < 70.0) return 0;
-        overlap = true;
-        held[a].takenOver = true; held[a].takenAt = nowMs;
-        return A.order;
+        double newest = -1.0e18; bool anyChain = false; int together = 1;
+        for (int i = 0; i < ns; ++i) { newest = std::max (newest, src[i].pressMs); anyChain = anyChain || src[i].chain; }
+        for (int i = 0; i < ns; ++i)
+        {
+            Src& q = src[i];
+            int mates = 0;
+            for (int k = 0; k < ns; ++k) if (std::fabs (src[k].pressMs - q.pressMs) < 70.0) ++mates;
+            for (const Held& h : held)   // including notes too new to be continued yet: a slowly rolled chord
+                if (h.on && ! inGroup (h.order) && ! h.takenOver && ! h.chain && groupStart - h.pressMs < 70.0 && std::fabs (h.pressMs - q.pressMs) < 70.0) ++mates;
+            together = std::max (together, mates);
+            // part of a chord while fewer notes move: a step is a moving line, a wider interval is a note added to the chord
+            if (q.held >= 0 && ! q.chain && mates > ng) q.limit = mates == 2 ? 5 : 2;
+            if (anyChain && ! q.chain) q.cost += 3.0f;
+            if (newest - q.pressMs > 400.0) q.cost += 3.0f;
+        }
+        std::sort (src, src + ns, [] (const Src& a, const Src& b) { return a.note != b.note ? a.note < b.note : a.order < b.order; });
+        std::sort (g, g + ng, [&] (int a, int b) { return held[a].note != held[b].note ? held[a].note < held[b].note : held[a].order < held[b].order; });
+        // cheapest matching that keeps the lines in order
+        static constexpr float kNone = 24.0f;   // a new note that continues nothing
+        float f[kHeldMax + kGoneMax + 1][kHeldMax + 1]; uint8_t from[kHeldMax + kGoneMax + 1][kHeldMax + 1];
+        for (int a = 0; a <= ns; ++a)
+            for (int b = 0; b <= ng; ++b)
+            {
+                if (a == 0 && b == 0) { f[0][0] = 0.0f; from[0][0] = 0; continue; }
+                float best = 1.0e9f; uint8_t w = 0;
+                if (a > 0) { best = f[a - 1][b]; w = 1; }
+                if (b > 0 && f[a][b - 1] + kNone < best) { best = f[a][b - 1] + kNone; w = 2; }
+                if (a > 0 && b > 0)
+                {
+                    const int d = std::abs (src[a - 1].note - held[g[b - 1]].note);
+                    const float c = f[a - 1][b - 1] + (float) d + src[a - 1].cost;
+                    if (d <= src[a - 1].limit && c < best) { best = c; w = 3; }
+                }
+                f[a][b] = best; from[a][b] = w;
+            }
+        int link[kHeldMax]; for (int& l : link) l = -1;
+        for (int a = ns, b = ng; a > 0 || b > 0;)
+        {
+            const uint8_t w = from[a][b];
+            if (w == 3) { link[b - 1] = a - 1; --a; --b; }
+            else if (w == 2) --b;
+            else --a;
+        }
+        bool any = false;
+        for (int b = 0; b < ng; ++b)
+        {
+            Held& h = held[g[b]];
+            const uint32_t was = h.linkOrder;
+            h.chain = link[b] >= 0; h.linkOrder = link[b] >= 0 ? src[link[b]].order : 0;
+            SKT ("%8.1f  link %d(%u) <- %d(%u)\n", nowMs, h.note, h.order, link[b] >= 0 ? src[link[b]].note : -1, h.linkOrder);
+            if (link[b] < 0) { needRearrange = needRearrange || was != 0; continue; }
+            any = true;
+            const Src& q = src[link[b]];
+            if (q.gone >= 0) { gone[q.gone].used = true; gone[q.gone].takenBy = h.order; }
+            else
+            {
+                held[q.held].takenOver = true; held[q.held].takenAt = nowMs; held[q.held].takenBy = h.order;
+                nextRearrangeMs = std::min (nextRearrangeMs, nowMs + kOverlapConfirmMs + 1.0);
+            }
+            if (was != h.linkOrder) needRearrange = true;
+        }
+        // several lines are moving and not all their notes are here yet: wait for them a moment.
+        // The earlier notes keep sounding meanwhile, so nothing is heard of it.
+        holdUntil = any && ng < together && nowMs - groupStart < kGroupHoldMs ? groupStart + kGroupHoldMs : -1.0e9;
     }
 
     void noteOn (int c, int note, int vel)
@@ -547,15 +619,14 @@ struct Engine::Impl
                 noteGone (held[i]);
             }
         }
-        bool overlap = false;
-        const uint32_t pred = findPredecessor (note, c, overlap);
         Held& h = held[i];
         h = Held();
         h.on = true; h.note = note; h.ch = c; h.order = orderCounter++;
         h.vel = velCurve (vel / 127.0f);
         h.pressMs = nowMs;
-        h.chain = pred != 0; h.linkOrder = pred;
-        if (overlap) nextRearrangeMs = std::min (nextRearrangeMs, nowMs + kOverlapConfirmMs + 1.0);
+        if (nowMs - lastNoteOnMs > kGroupGapMs || nowMs - groupStart > kGroupMaxMs) { groupStart = nowMs; groupFirst = h.order; }
+        lastNoteOnMs = nowMs;
+        linkGroup();
         if (mpeOn() && ! isMaster (c))
         {   // MPE sends per-note expression on the channel just before the note: keep it
             h.bend = h.bendS = chanBendPending[c];
@@ -584,7 +655,11 @@ struct Engine::Impl
         h.on = false;
         h.lift = vel / 127.0f; lastLift = h.lift;
         h.sustained = sustain;
-        if (! h.sustained) noteGone (h);
+        if (! h.sustained)
+        {
+            noteGone (h);
+            if (h.order < groupFirst && ! h.takenOver && nowMs - groupStart < kRelinkMs) linkGroup();   // this is the line that moved
+        }
         needRearrange = true;
     }
 
@@ -929,13 +1004,29 @@ struct Engine::Impl
                 if (! taken) want[j].midi = cur;
             }
 
-        bool used[kMaxVoices] {}, kept[kVoiceRec] {};
+        bool used[kMaxVoices] {}, kept[kVoiceRec] {}, undone[kVoiceRec] {};
+        // 0. a line that has only just moved, to a note that turned out to continue another line, goes back a step
+        for (int vi = 0; vi < kVoiceRec; ++vi)
+        {
+            Voice& v = S.v[vi];
+            if (! v.active() || v.prevOrder == 0 || nowMs - v.movedMs > kRelinkMs + 20.0 || v.src < 0 || v.src >= kHeldMax) continue;
+            const Held& h = held[v.src];
+            if (h.order == v.srcOrder && h.linkOrder != v.prevOrder) { v.srcOrder = v.prevOrder; v.prevOrder = 0; undone[vi] = true; }
+        }
+        for (int j = 0; j < m; ++j)   // its own note is still held after all
+            for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
+                if (undone[vi] && ! kept[vi] && S.v[vi].srcOrder == held[want[j].src].order)
+                {
+                    Voice& v = S.v[vi];
+                    v.target = want[j].midi; v.susTo = -1; v.src = want[j].src; v.lgKind = LG_LEGATO; v.zoneG = want[j].g;
+                    used[j] = true; kept[vi] = true;
+                }
         // 1. the same note is still wanted: the line simply continues
         for (int j = 0; j < m; ++j)
             for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
             {
                 Voice& v = S.v[vi];
-                if (! v.active() || kept[vi] || v.resolved() != want[j].midi) continue;
+                if (! v.active() || kept[vi] || undone[vi] || v.resolved() != want[j].midi) continue;
                 if (pluck && held[want[j].src].order != v.srcOrder && nowMs - held[want[j].src].pressMs <= kFreshMs) continue;   // a new pluck
                 used[j] = true; kept[vi] = true;
                 v.src = want[j].src; v.srcOrder = held[want[j].src].order; v.zoneG = want[j].g;
@@ -1023,12 +1114,20 @@ struct Engine::Impl
                             if (sl >= 0 && slots[sl].active && slots[sl].released && slots[sl].voice == vi && slots[sl].voiceId == v.id) catchSlot (sl);
                         }
                     }
+                    v.prevOrder = v.srcOrder; v.movedMs = nowMs;
                     v.target = w.midi; v.susTo = -1; v.src = w.src; v.srcOrder = held[w.src].order;
                     v.lgKind = LG_LEGATO; v.vel = held[w.src].vel; v.zoneG = w.g;
                     used[wj[i]] = true; kept[vi] = true;
                 }
             }
         }
+        for (int vi = 0; vi < kVoiceRec; ++vi)   // nothing better for a line that went back: it stays where it is
+            for (int j = 0; j < m && undone[vi] && ! kept[vi]; ++j)
+                if (! used[j] && S.v[vi].resolved() == want[j].midi)
+                {
+                    S.v[vi].src = want[j].src; S.v[vi].srcOrder = held[want[j].src].order; S.v[vi].zoneG = want[j].g;
+                    used[j] = true; kept[vi] = true;
+                }
         // 4. lines this section no longer plays end (and wait out the gap for a legato note)
         bool ended = false;
         for (int vi = 0; vi < kVoiceRec; ++vi)
@@ -1478,7 +1577,7 @@ struct Engine::Impl
 
         // an overlapped note still held after a moment was part of a chord, not legato: it comes back
         for (auto& h : held)
-            if (h.takenOver && h.live() && nowMs - h.takenAt > kOverlapConfirmMs) { h.takenOver = false; h.rejoinUntil = nowMs + 30.0; needRearrange = true; }
+            if (h.takenOver && h.live() && nowMs - h.takenAt > kOverlapConfirmMs) { h.takenOver = false; h.takenBy = 0; h.rejoinUntil = nowMs + 30.0; needRearrange = true; }
         if (nowMs >= nextRearrangeMs) { nextRearrangeMs = 1.0e18; needRearrange = true; }
 
         // arrangement: notes changed or an arranging control moved
@@ -1489,7 +1588,7 @@ struct Engine::Impl
         for (int i = 0; i < kArrKeys; ++i)
             if (std::fabs (arrNow[i] - lastArr[i]) > 1.0e-5f) { lastArr[i] = arrNow[i]; arrChange = true; }
         for (int s = 0; s < kNumSections; ++s) { const int nS = seatedFor (s); if (nS != sec[s].seated) { sec[s].seated = nS; arrChange = true; } }
-        if (needRearrange || arrChange) rearrange (arrChange);
+        if ((needRearrange && nowMs >= holdUntil) || arrChange) rearrange (arrChange);
 
         updateSectionState (dt);
         updateFigures();

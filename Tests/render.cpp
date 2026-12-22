@@ -342,6 +342,19 @@ int main (int argc, char** argv)
         chord (0.2, 4.9, { 48 });
         len = 7.0;
     }
+    if (scen == "file")
+    {   // NOTES=<file>, one event per line: n <on> <off> <midi> <vel> | b <time> <semitones> | c <time> <cc> <value>
+        std::FILE* nf = std::fopen (std::getenv ("NOTES") ? std::getenv ("NOTES") : "", "r"); char k; double a1, a2; float a3 = 0, a4 = 90; char line[256]; len = 4.0;
+        while (nf && std::fgets (line, sizeof line, nf))
+        {
+            if (std::sscanf (line, "%c %lf %lf %f %f", &k, &a1, &a2, &a3, &a4) < 3) continue;
+            if (k == 'n') { chord (a1, a2, { (int) a3 }, (int) a4); len = std::max (len, a2 + 3.0); }
+            else if (k == 'b') { const int v = (int) std::clamp (8192.0 + a2 / 2.0 * 8191.0, 0.0, 16383.0); ev.push_back ({ a1, 0xE0, (uint8_t) (v & 127), (uint8_t) (v >> 7) }); }
+            else if (k == 'c') ev.push_back ({ a1, 0xB0, (uint8_t) a2, (uint8_t) a3 });
+        }
+        if (nf) std::fclose (nf);
+        if (const char* l = std::getenv ("LEN")) len = std::atof (l);
+    }
     if (const char* sp = std::getenv ("SETP"))
     {   // SETP="mix=0,space=0.2": set any parameter by id
         std::string all = sp; size_t a = 0;
