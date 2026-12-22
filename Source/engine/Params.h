@@ -67,6 +67,10 @@ enum P : int
     CM7, CD7, CW7,
     CM8, CD8, CW8,
     CMSPEED, TRILLS,
+    // instruments: which orchestra, a second one to morph to, and exceptions for single sections
+    WORLD, WORLD2, WMORPH, IDIOM, HETERO, OVERTONE,
+    IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8,
+    IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8,
     // hall
     ROOM, DECAY, PREDELAY, DISTANCE, WIDTH, BLEED, MIX,
     // mix: section levels
@@ -133,6 +137,8 @@ constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3,
 constexpr int kCmIndex[kNumSections]    = { CM0, CM1, CM2, CM3, CM4, CM5, CM6, CM7, CM8 };
 constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, CD7, CD8 };
 constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8 };
+constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8 };   // 0: as the orchestra, then world::Id + 1
+constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8 };
 
 template <size_t N>
 constexpr bool inList (int i, const int (&list)[N]) { for (size_t k = 0; k < N; ++k) if (list[k] == i) return true; return false; }
@@ -185,6 +191,8 @@ namespace texture
     enum { OFF, TRILL, FLUTTER, ALTERNATE, GLIDE, HARMONICS };
     enum Trills { SMART, FIXED };
 }
+
+namespace overtone { enum { PLAYED, WANDER, OFF }; }   // where the throat singers' melody comes from
 
 namespace figure
 {

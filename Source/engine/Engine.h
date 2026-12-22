@@ -67,6 +67,8 @@ struct Snapshot
     uint8_t playersSounding = 0;
     int8_t keyswitch = -1;         // last keyswitch slot used
     int8_t motionKeyswitch = -1;   // last chord-motion keyswitch used
+    int8_t instrument[kNumSections] {};   // who sits in each seat (world::Id), the main one while morphing
+    int8_t overtone = 0, drone = -1;      // throat singing: the harmonic sung above the drone (0: none)
     uint16_t routedSections = 0;   // bit s: section s is on its own output
     float cpu = 0.0f;              // fraction of the block time used
 };

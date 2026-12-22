@@ -34,8 +34,10 @@ inline bool familyOn (int family, float size, int style)
     return size > (style == 1 ? 0.55f : style == 2 ? 0.92f : style == 3 ? 0.95f : 0.7f);
 }
 // Brass joins section by section as the orchestra grows: horns, then low brass, then trumpets.
-inline bool sectionOn (int s, float size, int style)
+// early > 0: the seat is taken by an instrument that joins at this size already (plucked ones, singers)
+inline bool sectionOn (int s, float size, int style, float early = 0.0f)
 {
+    if (early > 0.0f) return size > early;
     if (! familyOn (kSections[s].family, size, style)) return false;
     if (s == LB) return size > (style == 1 ? 0.59f : style == 2 ? 0.95f : style == 3 ? 0.97f : 0.74f);
     if (s == TP) return size > (style == 1 ? 0.63f : style == 2 ? 0.97f : style == 3 ? 0.99f : 0.79f);
@@ -65,6 +67,7 @@ struct ArrangeSettings
 {
     int mode = 0, style = 0, voicing = 1; float dbl = 0.4f, size = 0.6f;
     int seated[kNumSections] { 10, 8, 7, 6, 5, 6, 4, 3, 4 };   // players seated per section
+    float early[kNumSections] {};
     int cap (int s) const { return std::max (1, std::min (kDivisiCap[s], seated[s])); }
 };
 
@@ -84,7 +87,7 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     const int hiSrc = notes[k - 1].src;
     auto add = [&] (int s, int n, int src)
     {
-        if (! sectionOn (s, a.size, a.style)) return;
+        if (! sectionOn (s, a.size, a.style, a.early[s])) return;
         const int m = fitRange (s, n);
         if (m < 0) return;
         for (int i = 0; i < out.count[s]; ++i) if (out.n[s][i].midi == m) return;

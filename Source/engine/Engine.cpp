@@ -18,6 +18,8 @@
 #include "Arranger.h"
 #include "Harmony.h"
 #include "Timbre.h"
+#include "World.h"
+#include "Pluck.h"
 #include "Reverb.h"
 #include "Render.h"
 #include <chrono>
@@ -181,6 +183,11 @@ struct Engine::Impl
     double freeBeats = 0.0;   // musical time when the host isn't playing
 
     // orchestra
+    struct InstrumentMix { int n = 1; int id[4] {}; float w[4] { 1.0f, 0.0f, 0.0f, 0.0f }; };
+    struct Habits
+    {   // how the instruments of a section play, blended by their shares
+        float vibCents = 0, vibHz = 5, vibVar = 0, vibAm = 0, vibDelay = 1, attack = 1, glide = 1, scoop = 0, rough = 0, breaths = 1, noise = 0.09f, boost = 0, tongue = 1;
+    };
     struct Voice
     {
         int state = V_FREE;
@@ -225,6 +232,13 @@ struct Engine::Impl
         // ostinato figure
         int64_t figLastStep = INT64_MIN; int figStep = -1; bool figOn = false; float figGate = 1.0f;
         double gestAt = -1.0e9; float gestDelay = 0.0f;   // the entry gesture this section is part of
+        // who sits here: up to four instruments at once while morphing or changing, with their shares
+        InstrumentMix mix; int insA = 0, insB = 0, oldA = 0, oldB = 0; float insX = 1.0f, insM = 0.0f, oldM = 0.0f;
+        int dom = 0, fam = 0;                  // the one with the largest share decides how the section behaves
+        float wEth = 0.0f, wPl = 0.0f;         // share of instruments with their own resonances, and of plucked ones
+        Habits hab;
+        // throat singing
+        int otHeld = -1, otHarm = 0; uint32_t otDrone = 0; float otFocus = 0.0f, otX = 0.0f; double otNext = 0.0, otSeen = -1.0e9; int otStep = 2, otShift = 0;
     };
     Section sec[kNumSections];
     uint32_t voiceIdCounter = 1;
@@ -271,6 +285,13 @@ struct Engine::Impl
         float lastGain = 0.0f, gainAtRelease = 0.0f, shortness = 0.0f;
         // figure strokes
         double strikeMs = 0.0, strikeAt = -1.0, pizzStart = 0.0; float strikeAcc = 0.0f, curAcc = 0.0f;
+        // the player's own instrument and habits
+        int variant = 0; float size = 0.0f; SmoothNoise jitN;
+        uint32_t noteKey = 0; double noteMs = 0.0;           // the note being played now, and since when
+        int ornN = 0; float ornSeg[8] {}, ornDur[8] {}, ornS = 0.0f; double ornT0 = 0.0, ornNext = -1.0; uint32_t ornCount = 0;
+        double songT0 = -1.0; float songLen = 0.0f;          // a long-song trill
+        // plucked string
+        bool strNew = false; int strTarget = -1000; double strStrike = -1.0, rollAt = -1.0, extraAt = -1.0; uint32_t rollN = 0; float strDb = 0.0f, strL = 0.0f, strR = 0.0f;
         // cached spectrum (recomputed every few blocks, or every block when it moves fast)
         float spec[kMaxPartials]; int specK = 0, specAge = 1000; float specF0 = 0.0f;
         float specLevelDb = 0.0f, specNoise = 1.0f, specVibScale = 1.0f;
@@ -286,6 +307,8 @@ struct Engine::Impl
     float envT[2][3] {}; float randHzBlock = 1.0f;
     float shaped[kMaxPartials];
     BodySimd bodies;
+    SpecOut specMix, specMix2; Rng rngOt; bool insSnap = true; int blockN = kCtl;
+    pluck::String strings[kSlots];   // one string per player, for plucked instruments
     SpecOut specTmp, specOld;
 
     // buses
@@ -300,15 +323,31 @@ struct Engine::Impl
 
     // ------------------------------------------------------------ helpers
     int ch (int i) const { return (int) std::lround (p[i]); }
-    int techOf (int s) const { return ch (kTechIndex[s]); }
-    bool isPizz (int s) const { return kSections[s].family == STRINGS && techOf (s) == tech::S_PIZZ; }
-    bool isLegno (int s) const { return kSections[s].family == STRINGS && techOf (s) == tech::S_COLLEGNO; }
-    bool isPluck (int s) const { return isPizz (s) || isLegno (s); }   // struck or plucked: every note sounds anew
+    // The technique control of a seat lists the techniques of its symphonic section. Another kind of
+    // instrument in that seat plays the closest one of its own (the same pairs as the keyswitches).
+    int techFor (int s, int fam) const
+    {
+        const int t = ch (kTechIndex[s]), seat = kSections[s].family;
+        if (fam == seat) return t;
+        for (const auto& slot : tech::kKeyswitchMap) if (slot[seat] == t) return slot[fam];
+        return 0;
+    }
+    int techOf (int s) const { return techFor (s, sec[s].fam); }
+    bool isPlucked (int s) const { return world::plucked (sec[s].dom); }
+    bool isPizz (int s) const { return sec[s].fam == STRINGS && techOf (s) == tech::S_PIZZ; }
+    bool isLegno (int s) const { return sec[s].fam == STRINGS && techOf (s) == tech::S_COLLEGNO; }
+    float earlyFor (int s) const
+    {   // plucked players and singers sit in from a small orchestra on, not only at the big tuttis
+        const int k = world::def (sec[s].dom).kind;
+        return k == world::K_PLUCKED ? 0.3f : k == world::K_VOICE ? 0.42f : 0.0f;
+    }
+    bool seatOn (int s, float size, int style) const { return sectionOn (s, size, style, earlyFor (s)); }
+    bool isPluck (int s) const { return isPizz (s) || isLegno (s) || isPlucked (s); }   // struck or plucked: every note sounds anew
     bool mpeOn() const { return settings.mpe == 1 || (settings.mpe == 0 && (mcmSeen || rotationSeen)); }
     bool legatoOn() const { return ch (LEGATO) == 1; }
     bool directOn() const { return ch (ARRANGER) == direct::OFF; }
     // which sections play: chosen by Size and Style with the arranger, by Orchestra without it
-    bool secActive (int s) const { return directOn() ? inOrchestra (s, ch (ORCH)) : sectionOn (s, pe[SIZE], ch (STYLE)); }
+    bool secActive (int s) const { return directOn() ? inOrchestra (s, ch (ORCH)) : seatOn (s, pe[SIZE], ch (STYLE)); }
     float gapMs() const { return conv::gapMs (pe[LGAP]); }
     float velCurve (float v) const { return settings.velCurve == 0 ? std::pow (v, 0.6f) : (settings.velCurve == 2 ? std::pow (v, 1.6f) : v); }
     int kCap() const { return offline ? 64 : settings.quality == 0 ? 24 : (settings.quality == 2 ? 64 : 40); }
@@ -388,7 +427,9 @@ struct Engine::Impl
         stage.prepare (sr);
         reverb.prepare (sr);
         for (auto& o : dc) { o[0].setup (sr); o[1].setup (sr); }
-        resetVoices();
+        for (int i = 0; i < kSlots; ++i) strings[i].prepare (sr, 0x51A7u + (uint32_t) i * 977u);
+        world::tables();
+        resetVoices(); insSnap = true;
     }
     void resetVoices()
     {
@@ -404,6 +445,7 @@ struct Engine::Impl
             S.energy = 0.0f; S.figLastStep = INT64_MIN; S.figStep = -1;
         }
         for (auto& sl : slots) sl = Slot();
+        for (auto& st : strings) st.reset();
         std::memset (ampPrev, 0, sizeof (ampPrev)); std::memset (ampDelta, 0, sizeof (ampDelta));
         for (int g = 0; g < kGroups; ++g) groupK[g] = 0;
         for (int i = 0; i < kSlots; ++i) laneK[i] = laneUse[i] = 0;
@@ -425,7 +467,7 @@ struct Engine::Impl
     // An export starts from the same state every time: whatever was played live before doesn't leak in.
     void restart()
     {
-        resetVoices(); reseed();
+        resetVoices(); reseed(); insSnap = true; rngOt.seed (0x07u);
         nowMs = 0.0; sampleCount = 0;
         wheel = wheelS = 0.0f; expr = exprS = 1.0f; breathCC = breathS = 0.0f;
         chPress = chPressS = 0.0f; chSlide = chSlideS = 0.5f; chBend = chBendS = 0.0f; chHasPress = chHasSlide = false;
@@ -443,7 +485,7 @@ struct Engine::Impl
             S.lastSpecNoiseHz = 3000.0f; S.lastSpecNoiseQ = 0.7f;
             S.techCur = S.techPrev = techOf (s); S.techX = 1.0f; S.pluckMode = isPluck (s);
             S.sordX = kSections[s].family == STRINGS && ch (kMuteIndex[s]) == 1 ? 1.0f : 0.0f;
-            S.muteCur = kSections[s].family == BRASS ? ch (kMuteIndex[s]) : 0; S.muteX = 1.0f;
+            S.muteCur = brassMute (s); S.muteX = 1.0f;
             S.figOn = false; S.figGate = 1.0f;
         }
         for (int i = 0; i < kSlots; ++i) { oc[i] = 1.0f; os[i] = 0.0f; rc[i] = 1.0f; rs[i] = 0.0f; }
@@ -884,7 +926,7 @@ struct Engine::Impl
         Arrangement arr;
         ArrangeSettings as;
         as.mode = ch (MODE); as.style = ch (STYLE); as.voicing = ch (VOICING); as.dbl = pe[DOUBLE]; as.size = pe[SIZE];
-        for (int s = 0; s < kNumSections; ++s) as.seated[s] = sec[s].seated;
+        for (int s = 0; s < kNumSections; ++s) { as.seated[s] = sec[s].seated; as.early[s] = earlyFor (s); }
         if (dir)
         {   // arranger off: what you play is what sounds, each note by the sections whose zone covers it
             DirectSettings ds;
@@ -900,13 +942,13 @@ struct Engine::Impl
         if (! dir && k > 0 && ch (PEDAL) == 1)
         {
             if (pedalNote < 0) pedalNote = fitRange (CB, notes[0].midi);
-            if (pedalNote >= 0 && sectionOn (CB, as.size, as.style)) { arr.count[CB] = 1; arr.n[CB][0] = { pedalNote, notes[0].src }; }
+            if (pedalNote >= 0 && seatOn (CB, as.size, as.style)) { arr.count[CB] = 1; arr.n[CB][0] = { pedalNote, notes[0].src }; }
         }
         if (k == 0) pedalNote = -1;
 
         // counter-line: its section plays one moving line instead of its share of the chord
         ctrSec = dir ? -1 : harmony::kCounterSection[std::clamp (ch (CTR), 0, harmony::kCounterSections - 1)];
-        if (ctrSec >= 0 && ! sectionOn (ctrSec, as.size, as.style)) ctrSec = -1;
+        if (ctrSec >= 0 && ! seatOn (ctrSec, as.size, as.style)) ctrSec = -1;
         if (ctrSec >= 0 && k > 0)
         {
             const auto& si = kSections[ctrSec];
@@ -915,6 +957,8 @@ struct Engine::Impl
             arr.count[ctrSec] = 1; arr.n[ctrSec][0] = { ctrLine.note, ctrSrc };
         }
         if (k == 0) ctrLine.reset();
+
+        singers (arr, notes, k);
 
         // a chord starting after a real silence is a new phrase: it gets the entry gesture
         const bool silent = ! anyVoice();
@@ -951,6 +995,76 @@ struct Engine::Impl
         }
         for (int s = 0; s < kNumSections; ++s) assignChairs (s);
         if (anyVoice()) silentSinceMs = 1.0e18; else if (silentSinceMs > nowMs) silentSinceMs = nowMs;
+    }
+
+    // Singers and low horns keep to their range. Throat singers hold the lowest note as their drone while
+    // the highest key picks which overtone they sing above it.
+    void singers (Arrangement& arr, const ArrNote* notes, int k)
+    {
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            auto& S = sec[s];
+            const auto& d = world::def (S.dom);
+            const int was = S.otHeld;
+            S.otHeld = -1;
+            if (S.dom == world::THROAT && k > 0 && ch (OVERTONE) != overtone::OFF && secActive (s))
+            {
+                const bool wander = ch (OVERTONE) == overtone::WANDER;
+                const Held& low = held[notes[0].src];
+                if (k == 1 && ! wander && was >= 0 && low.order != S.otDrone && nowMs - low.pressMs > kFreshMs) { arr.count[s] = 0; S.otHeld = -1; continue; }   // only a melody key is left: they wait for a drone
+                if (k >= 2 || wander)
+                {
+                    int m = notes[0].midi; while (m > 55) m -= 12; while (m < 41) m += 12;
+                    arr.count[s] = 1; arr.n[s][0] = { m, notes[0].src };
+                    S.otHeld = notes[k - 1].src; S.otDrone = low.order;
+                    continue;
+                }
+            }
+            if (d.top < 127 && ! directOn())
+            {
+                int w = 0;
+                for (int i = 0; i < arr.count[s]; ++i)
+                {
+                    ArrNote n = arr.n[s][i]; while (n.midi > d.top) n.midi -= 12;
+                    bool dup = false; for (int q = 0; q < w; ++q) dup = dup || arr.n[s][q].midi == n.midi;
+                    if (! dup) arr.n[s][w++] = n;
+                }
+                arr.count[s] = w;
+            }
+        }
+    }
+    void updateOvertones (float dt)
+    {
+        const int oct = (ch (OCTAVE) - 2) * 12;
+        static const int natural[7] = { 6, 8, 9, 10, 12, 10, 9 };   // the overtones singers like
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            auto& S = sec[s];
+            const Voice* V = nullptr;
+            for (const auto& v : S.v) if (v.active()) { V = &v; break; }
+            const bool on = S.dom == world::THROAT && V != nullptr && S.otHeld >= 0;
+            if (on)
+            {
+                int h = S.otHarm;
+                if (ch (OVERTONE) == overtone::WANDER)
+                {
+                    if (nowMs >= S.otNext)
+                    {
+                        S.otStep = std::clamp (S.otStep + (rngOt.unit() < 0.5f ? -1 : 1) * (rngOt.unit() < 0.25f ? 2 : 1), 0, 4);
+                        S.otNext = nowMs + (rngOt.unit() < 0.3f ? 320.0 : 700.0 + 1300.0 * rngOt.unit());
+                    }
+                    h = natural[S.otStep];
+                }
+                else if (const Held& key = held[S.otHeld]; key.live())
+                    h = world::overtoneFor (midiToHz ((float) V->target, settings.a4), midiToHz ((float) (key.note + oct) + key.bendS, settings.a4), S.otShift, S.otHarm == 0 || nowMs - S.otSeen > 1500.0);
+                S.otSeen = nowMs;
+                S.otHarm = h;
+                const float t = (float) h;
+                S.otFocus = S.otX < 0.02f ? t : S.otFocus + (t - S.otFocus) * (1.0f - std::exp (-dt / 28.0f));
+            }
+            S.otX += ((on ? 1.0f : 0.0f) - S.otX) * (1.0f - std::exp (-dt / 110.0f));
+            if (! on && S.otX < 0.01f) { S.otX = 0.0f; S.otHarm = 0; }
+        }
     }
 
     // A section changes its part only when it gets a note you just played (or one that legato
@@ -997,7 +1111,7 @@ struct Engine::Impl
         for (int j = 0; j < m && ! dir; ++j)
             for (auto& v : S.v)
             {
-                if (! v.active() || v.src != want[j].src || v.srcOrder != held[want[j].src].order) continue;
+                if (S.dom == world::THROAT || ! v.active() || v.src != want[j].src || v.srcOrder != held[want[j].src].order) continue;
                 const int cur = v.resolved();
                 if (cur == want[j].midi || (cur - want[j].midi) % 12 != 0 || cur < si.lo || cur > si.hi) continue;
                 bool taken = false; for (int q = 0; q < m; ++q) if (want[q].midi == cur) taken = true;
@@ -1021,6 +1135,10 @@ struct Engine::Impl
                     v.target = want[j].midi; v.susTo = -1; v.src = want[j].src; v.lgKind = LG_LEGATO; v.zoneG = want[j].g;
                     used[j] = true; kept[vi] = true;
                 }
+        for (int j = 0; j < m && S.dom == world::THROAT; ++j)   // the note becomes a drone (or stops being one): same key, another octave
+            for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
+                if (Voice& v = S.v[vi]; v.active() && ! kept[vi] && v.srcOrder == held[want[j].src].order)
+                { v.target = want[j].midi; v.susTo = -1; v.lgKind = LG_LEGATO; used[j] = true; kept[vi] = true; }
         // 1. the same note is still wanted: the line simply continues
         for (int j = 0; j < m; ++j)
             for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
@@ -1297,6 +1415,7 @@ struct Engine::Impl
         P.chorusPh[0] = hashUnit (P.seed + 26); P.chorusPh[1] = hashUnit (P.seed + 27);
         P.vibPhase = hashUnit (P.seed + 8); P.tremPhase = hashUnit (P.seed + 9); P.trillPhase = 0.25 + 0.5 * hashUnit (P.seed + 14);
         P.vibRate = 1.0f + 0.07f * (hashUnit (chairSeed + 10) * 2.0f - 1.0f);
+        P.variant = (int) (hashUnit (chairSeed + 40) * (float) world::kVariants); P.size = (hashUnit (chairSeed + 41) * 2.0f - 1.0f) * 2.2f; P.jitN.seed (P.seed + 42);
         P.rebowJit = (hashUnit (chairSeed + 15) - 0.5f) * 0.04f;
         P.bowNext = 1500.0f + 4500.0f * hashUnit (P.seed + 11);
         for (int l = 0; l < 3; ++l) P.lfoOff[l] = hashUnit (chairSeed + 20 + (uint32_t) l);
@@ -1315,6 +1434,8 @@ struct Engine::Impl
             const float weight = pe[WEIGHT];
             const float lm = lifeMul() * (1.0f + 0.5f * orchAmt()) * (1.0f - 0.8f * synthAmt());
             P.delayMs = (fresh ? V.delayMs : 0.0f) + hashUnit (P.seed + 12) * human * 45.0f * lm * (1.0f - 0.7f * playFast) + weight * lm * (lowness * 35.0f + chordF * 25.0f);
+            // loose unison: every desk has its own idea of when the note begins
+            P.delayMs += pe[HETERO] * 85.0f * hashUnit (hash32 (V.srcOrder * 7919u + (uint32_t) (s * 31 + chair / 3) * 104729u)) * (1.0f - 0.8f * playFast);
             // rise gesture: the players glide up into the chord
             if (fresh && V.gesture && ch (SHAPE) == 6)
             {
@@ -1347,6 +1468,18 @@ struct Engine::Impl
     }
     void silenceLane (int idx) { writeLane (idx, nullptr, 0, 0.0f); }
 
+    // the plucked string of a section, between two instruments while morphing
+    pluck::Def pluckDef (int s) const
+    {
+        const auto& mx = sec[s].mix;
+        pluck::Def d {}; float* o = &d.t60; float sum = 0.0f;
+        for (int i = 0; i < mx.n; ++i) if (world::plucked (mx.id[i])) sum += mx.w[i];
+        if (sum <= 0.0f) return pluck::def (world::PIPA);
+        for (int i = 0; i < mx.n; ++i)
+            if (world::plucked (mx.id[i])) { const float* q = &pluck::def (mx.id[i]).t60; for (size_t k = 0; k < sizeof (pluck::Def) / sizeof (float); ++k) o[k] += q[k] * mx.w[i] / sum; }
+        return d;
+    }
+
     void releaseSlot (int idx, float overrideMs = -1.0f)
     {
         if (idx < 0) return;
@@ -1366,8 +1499,14 @@ struct Engine::Impl
         const float heldMs = (float) (nowMs - P.onsetMs);
         P.shortness = pe[SHORTS] * clamp01 ((320.0f - heldMs) / 220.0f);
         static const float strokeMs[3] = { 95.0f, 60.0f, 75.0f };
-        rel = lerpf (rel, strokeMs[kSections[P.sec].family], P.shortness);
-        if (P.pluck) rel = std::min (rel, P.legno ? 60.0f : 160.0f);
+        rel = lerpf (rel, strokeMs[sec[P.sec].fam], P.shortness);
+        if (P.pluck && ! isPlucked (P.sec)) rel = std::min (rel, P.legno ? 60.0f : 160.0f);
+        if (sec[P.sec].wPl > 0.0f)
+        {   // undamped strings ring on (guzheng, yatga); fretted ones stop with the finger
+            const float ring = pluckDef (P.sec).ring;
+            if (isPlucked (P.sec)) rel = std::max (rel * (0.35f + 4.5f * ring), 90.0f);
+            strings[idx].damp (overrideMs > 0.0f ? overrideMs : lerpf (170.0f, 5200.0f, ring) * (0.5f + rel / 4000.0f));
+        }
         if (overrideMs > 0.0f) rel = std::min (rel, overrideMs);
         P.relMs = std::max (rel, 8.0f);
         // legato: the sound leans on for a moment, so a note played within the gap connects smoothly
@@ -1433,7 +1572,8 @@ struct Engine::Impl
         P.trFrom = from; P.trTo = to; P.trOver = 0.0f; ++P.trCount;
         if (d < 1.0e-3f) { P.trOn = false; P.pitch = to; return; }
         P.trOn = true;
-        const int fam = kSections[s].family;
+        const int fam = sec[s].fam;
+        const Habits& H = sec[s].hab;
         const float jit = hashUnit (P.seed * 7u + P.trCount * 131u);
         const float jit2 = hashUnit (P.seed * 13u + P.trCount * 71u);
         const float velF = 1.25f - 0.5f * V.vel;
@@ -1484,6 +1624,20 @@ struct Engine::Impl
             }
             delay = jit * 8.0f;
         }
+        if (sec[s].dom != world::SYMPHONIC && V.lgKind != LG_FAST)
+        {   // the finger slides on the string (huqin, horsehead fiddle), the lip bends the reed, the voice glides:
+            // often, but not on every note, and the whole section agrees on when
+            const uint32_t nk = hash32 (V.srcOrder * 193u + (uint32_t) s * 31u);
+            const float often = clamp01 ((H.glide - 1.0f) * 2.2f) * (0.15f + 0.75f * pe[IDIOM]) * (1.0f - 0.7f * playFast);
+            if (d <= 12.5f && hashUnit (nk) < often)
+            {
+                const float full = (45.0f + 0.95f * T) * (0.5f + 0.5f * std::sqrt (d / 7.0f)) * (0.6f + 0.6f * D) * H.glide * velF * (0.75f + 0.6f * hashUnit (nk + 1));
+                dur = std::max (dur, full * (0.88f + 0.24f * jit2)); curve = C_SMOOTHER; dip = std::min (dip, 0.12f); dark = 0.08f; dipDur = dur;
+            }
+            else if (fam != STRINGS) { dur = std::max (4.0f, dur * std::min (1.0f, H.glide)); }
+        }
+        // loose unison: the desks move at different moments
+        if (V.lgKind != LG_FAST) delay += pe[HETERO] * 120.0f * hashUnit (hash32 (V.srcOrder * 7919u + (uint32_t) (s * 31 + P.chair / 3) * 104729u)) * (1.0f - 0.8f * playFast);
         SKT ("%8.1f  %-3s chair %d  move   %.0f -> %.0f  (%.0f ms)\n", nowMs, kSections[s].id, P.chair, from, to, dur);
         P.trStart = nowMs + delay; P.trDur = std::max (dur, 4.0f); P.trDip = dip; P.trDark = dark;
         P.trDipDur = std::max (dipDur, 4.0f); P.trCurve = curve;
@@ -1580,6 +1734,8 @@ struct Engine::Impl
             if (h.takenOver && h.live() && nowMs - h.takenAt > kOverlapConfirmMs) { h.takenOver = false; h.takenBy = 0; h.rejoinUntil = nowMs + 30.0; needRearrange = true; }
         if (nowMs >= nextRearrangeMs) { nextRearrangeMs = 1.0e18; needRearrange = true; }
 
+        updateInstruments (dt, insSnap); insSnap = false;
+
         // arrangement: notes changed or an arranging control moved
         // arrangement controls: any change rearranges (each compared on its own, so none can hide another)
         const float arrNow[kArrKeys] = { p[MODE], p[STYLE], p[VOICING], p[LEGATO], p[OCTAVE], p[PEDAL], p[HARM], p[KEY], p[SCALE], p[CTR],
@@ -1591,6 +1747,7 @@ struct Engine::Impl
         if ((needRearrange && nowMs >= holdUntil) || arrChange) rearrange (arrChange);
 
         updateSectionState (dt);
+        updateOvertones (dt);
         updateFigures();
         updateCounter();
 
@@ -1611,6 +1768,7 @@ struct Engine::Impl
                 v.ji += (jiT - v.ji) * aJi;
             }
 
+        blockN = n;
         updatePlayers (dt);
         updateSectionFilters();
     }
@@ -1618,12 +1776,107 @@ struct Engine::Impl
     float lastArr[kArrKeys] = { -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f };
 
     // technique, mute and pluck/bow changes, before the players read them
+    int brassMute (int s) const { return kSections[s].family == BRASS && sec[s].dom == world::SYMPHONIC ? ch (kMuteIndex[s]) : 0; }
+
+    // Which instruments sit in each seat now, and in what proportion. Changing one fades over a
+    // quarter of a second; the morph control slides between two.
+    void updateInstruments (float dt, bool snap)
+    {
+        const int w1 = std::clamp (ch (WORLD), 0, world::kOrchestras - 1), w2 = std::clamp (ch (WORLD2), 0, world::kOrchestras - 1);
+        const float m = pe[WMORPH];
+        for (int s = 0; s < kNumSections; ++s)
+        {
+            auto& S = sec[s];
+            const int a = ch (kInIndex[s]) > 0 ? std::clamp (ch (kInIndex[s]) - 1, 0, world::kInstruments - 1) : world::kSeats[w1][s];
+            const int b = ch (kImIndex[s]) > 0 ? std::clamp (ch (kImIndex[s]) - 1, 0, world::kInstruments - 1) : world::kSeats[w2][s];
+            if (snap) { S.insA = S.oldA = a; S.insB = S.oldB = b; S.insX = 1.0f; S.insM = S.oldM = m; S.otX = 0.0f; S.otHeld = -1; S.otHarm = 0; S.otNext = 0.0; S.otStep = 2; }
+            if (a != S.insA || (b != S.insB && m > 0.001f))
+            {   // fade from what sounds now; a change during a fade starts from its nearer end
+                if (S.insX >= 0.5f) { S.oldA = S.insA; S.oldB = S.insB; S.oldM = S.insM; }
+                S.insX = 0.0f;
+            }
+            S.insA = a; S.insB = b; S.insM = m;
+            S.insX = std::min (1.0f, S.insX + dt / 250.0f);
+            const float x = smoothstep (S.insX);
+            InstrumentMix& mx = S.mix; mx.n = 0;
+            auto add = [&] (int id, float w)
+            {
+                if (w < 0.0005f) return;
+                for (int i = 0; i < mx.n; ++i) if (mx.id[i] == id) { mx.w[i] += w; return; }
+                mx.id[mx.n] = id; mx.w[mx.n++] = w;
+            };
+            add (a, x * (1.0f - m)); add (b, x * m);
+            if (x < 1.0f) { add (S.oldA, (1.0f - x) * (1.0f - S.oldM)); add (S.oldB, (1.0f - x) * S.oldM); }
+            float sum = 0.0f, best = -1.0f; int dom = S.dom;
+            for (int i = 0; i < mx.n; ++i) sum += mx.w[i];
+            S.wEth = S.wPl = 0.0f;
+            Habits h; float* hv = &h.vibCents; for (size_t i = 0; i < sizeof (Habits) / sizeof (float); ++i) hv[i] = 0.0f;
+            const int seat = kSections[s].family;
+            static const float vc[3] = { 24.0f, 14.0f, 9.0f }, vh[3] = { 5.5f, 5.0f, 4.7f }, fn[3] = { 0.09f, 0.12f, 0.045f }, dbst[3] = { 0.0f, 2.0f, 9.0f };
+            for (int i = 0; i < mx.n; ++i)
+            {
+                mx.w[i] /= sum; const float w = mx.w[i]; const auto& d = world::def (mx.id[i]);
+                const bool eth = d.kind != world::K_ORCH;
+                if (w > best + (mx.id[i] == S.dom ? -0.02f : 0.0f)) { best = w; dom = mx.id[i]; }   // a little reluctance, so it can't flicker
+                if (eth) S.wEth += w;
+                if (d.kind == world::K_PLUCKED) S.wPl += w;
+                h.vibCents += w * (eth ? d.vibCents : vc[seat]); h.vibHz += w * (eth ? d.vibHz : vh[seat]); h.vibVar += w * d.vibVar; h.vibAm += w * d.vibAm;
+                h.vibDelay += w * d.vibDelay; h.attack += w * d.attack; h.glide += w * d.glide; h.scoop += w * d.scoop; h.rough += w * d.rough;
+                h.breaths += w * (eth ? d.breaths : 1.0f);
+                h.noise += w * (eth ? (d.family == STRINGS ? 0.09f : 0.12f) : fn[seat]); h.boost += w * (eth ? (d.kind == world::K_REED ? 4.0f : d.kind == world::K_BOWED ? 1.0f : 2.0f) : dbst[seat]);
+                h.tongue += w * (d.kind == world::K_VOICE ? 0.0f : d.kind == world::K_FREEREED ? 0.35f : 1.0f);
+            }
+            S.hab = h;
+            const int fam = dom == world::SYMPHONIC ? seat : world::def (dom).family;
+            if (dom != S.dom || fam != S.fam)
+            {
+                S.dom = dom;
+                if (fam != S.fam) { S.fam = fam; S.techCur = S.techPrev = techOf (s); S.techX = 1.0f; }
+                needRearrange = true;
+            }
+            if (snap)
+            {
+                S.techCur = S.techPrev = techOf (s); S.techX = 1.0f; S.pluckMode = isPluck (s);
+                S.muteCur = brassMute (s); S.muteX = 1.0f;
+            }
+        }
+    }
+
+    // The harmonic series of one player: its instrument, or a blend of several. Blending happens
+    // harmonic by harmonic on a decibel scale, so resonances move from one instrument to the other.
+    void playerSpectrum (const SpecIn& in, int s, const world::Player& pl, float bodyAmt, SpecOut& o)
+    {
+        const auto& S = sec[s]; const auto& mx = S.mix;
+        auto one = [&] (int id, SpecOut& out)
+        {
+            SpecIn q = in;
+            if (id == world::SYMPHONIC)
+            {
+                if (S.fam != kSections[s].family) { q.family = kSections[s].family; q.tech = 0; }
+                computeSpectrum (q, out);
+            }
+            else { if (world::def (id).family != in.family) q.tech = 0; world::spectrum (id, q, pl, bodyAmt, out); }
+        };
+        int id[4]; float w[4], sum = 0.0f; int n = 0;
+        for (int i = 0; i < mx.n; ++i) if (! world::plucked (mx.id[i])) { id[n] = mx.id[i]; w[n] = mx.w[i]; sum += mx.w[i]; ++n; }
+        if (n == 0) { o.K = 1; o.a[0] = 0.0f; o.levelDb = 0.0f; o.noise = 0.0f; o.vibScale = 1.0f; return; }
+        one (id[0], o);
+        float acc = w[0];
+        for (int i = 1; i < n; ++i)
+        {
+            one (id[i], specMix);
+            acc += w[i];
+            world::morphSpectra (o, specMix, w[i] / acc, specMix2);
+            o = specMix2;
+        }
+    }
+
     void updateSectionState (float dt)
     {
         for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
-            const int fam = kSections[s].family;
+            const int fam = kSections[s].family;   // the seat's own mute control
             const int t = techOf (s);
             if (t != S.techCur) { if (S.techX >= 0.5f) S.techPrev = S.techCur; S.techCur = t; S.techX = 0.0f; }
             S.techX = std::min (1.0f, S.techX + dt / kTechFadeMs);
@@ -1633,7 +1886,7 @@ struct Engine::Impl
             S.sordX = approach (S.sordX, sordT, dt / 100.0f);
             if (fam == BRASS)
             {
-                const int m = ch (kMuteIndex[s]);
+                const int m = brassMute (s);
                 if (m != S.muteCur)
                 {   // the old mute keeps ringing while the new one fades in
                     S.muteOld = S.mute; S.mute.reset(); S.mute.key = -1.0f;
@@ -2050,6 +2303,148 @@ struct Engine::Impl
         return o;
     }
 
+    // The next note of the scale above or below; the ethnic orchestras decorate with their five-note scale.
+    int neighbour (int note, int dir, bool five) const
+    {
+        const auto k = keyNow();
+        const bool minor = k.scale == harmony::MINOR || k.scale == harmony::DORIAN || k.scale == harmony::HARMONIC_MINOR;
+        for (int i = 1; i <= 4; ++i)
+        {
+            const int deg = harmony::degreeOf (harmony::pcOf (note + dir * i), k);
+            if (deg < 0) continue;
+            if (five && (minor ? (deg == 1 || deg == 5) : (deg == 3 || deg == 6))) continue;
+            return dir * i;
+        }
+        return 2 * dir;
+    }
+
+    // Ornaments. An instrument's own habits (Playing style) are shared by its whole section; loose unison
+    // gives every desk its own version of the melody. Returns the momentary offset in semitones.
+    float ornament (Slot& P, int s, const Voice& V, float dt, bool allowed, float& db)
+    {
+        auto& S = sec[s];
+        const auto& d = world::def (S.dom);
+        const bool eth = S.dom != world::SYMPHONIC;
+        const float het = pe[HETERO], idiom = eth ? pe[IDIOM] : 0.0f;
+        const int kind = eth ? d.orn : (S.fam == STRINGS ? world::O_HUQIN : S.fam == WINDS ? world::O_FLUTE : world::O_REED);
+        static const float ownWay[7] = { 0.0f, 0.30f, 0.42f, 0.34f, 0.0f, 0.30f, 0.40f };   // how readily each kind decorates by itself
+        static const float smooth[7] = { 10.0f, 15.0f, 6.0f, 11.0f, 5.0f, 24.0f, 12.0f }, graceMs[7] = { 60.0f, 72.0f, 46.0f, 62.0f, 50.0f, 110.0f, 58.0f };
+        const uint32_t key = hash32 (V.srcOrder * 2654435761u + (uint32_t) V.target * 131u) | 1u;
+        const int desk = P.chair / 3;
+        const uint32_t kS = hash32 (key + (uint32_t) s * 71u), kD = hash32 (kS + (uint32_t) desk * 977u + 13u);
+        const float calm = 1.0f - 0.85f * playFast;
+        const int note = V.target;
+        auto step = [&] (float semis, float ms) { if (P.ornN < 8) { P.ornSeg[P.ornN] = semis; P.ornDur[P.ornN++] = ms; } };
+        auto figureOf = [&] (uint32_t k, bool start)
+        {   // which decoration, and at what pace
+            const float up = (float) neighbour (note, 1, eth), dn = (float) neighbour (note, -1, eth);
+            const float g = graceMs[kind] * (0.8f + 0.5f * hashUnit (k + 3)), r = hashUnit (k + 2);
+            P.ornN = 0; P.ornT0 = nowMs; ++P.ornCount;
+            if (start && r < 0.36f) step (up, g);
+            else if (start && r < 0.62f) step (dn, g);
+            else if (r < 0.80f) { if (start) step (0.0f, g * 0.7f); step (up, g * 0.8f); step (0.0f, g * 0.8f); if (kind == world::O_STEPPE || kind == world::O_FLUTE) { step (up, g * 0.8f); step (0.0f, g * 0.6f); } }
+            else { step (up, g); step (0.0f, g * 0.9f); step (dn, g); }
+        };
+        if (allowed && key != P.noteKey)
+        {
+            const bool first = P.noteKey == 0;
+            P.noteKey = key; P.noteMs = first ? P.onsetMs : nowMs; P.ornN = 0; P.ornNext = -1.0; P.songT0 = -1.0;
+            if (! (first && P.soft))
+            {
+                if (hashUnit (kS) < idiom * 1.5f * ownWay[kind] * calm) figureOf (kS + 1u, true);
+                else if (hashUnit (kD) < 0.8f * het * calm) figureOf (kD + 1u, true);
+            }
+        }
+        // on held notes: a turn now and then
+        const float tNote = (float) (nowMs - P.noteMs);
+        if (allowed && P.ornN == 0 && P.songT0 < 0.0 && tNote > 450.0f)
+        {
+            if (P.ornNext < 0.0)
+            {
+                const uint32_t c = P.ornCount * 4099u;
+                double at = 1.0e18;
+                if (idiom > 0.0f && ownWay[kind] > 0.0f) at = 900.0 + (1.0 - 0.6 * idiom) * 4500.0 * (0.3 + 1.4 * hashUnit (kS + c + 5u)) / (2.5 * ownWay[kind]);
+                if (het > 0.0f) at = std::min (at, 350.0 + (3400.0 - 2700.0 * het) * (0.25 + 1.5 * hashUnit (kD + c + 9u)));
+                P.ornNext = nowMs + (at > 1.0e17 ? 1.0e18 : at - (P.ornCount == 0 ? 450.0 : 0.0));
+            }
+            if (nowMs >= P.ornNext)
+            {
+                P.ornNext = -1.0;
+                if (S.dom == world::LONGSONG && hashUnit (kS + P.ornCount + 21u) < 0.7f) { P.songT0 = nowMs; P.songLen = (4.0f + 5.0f * hashUnit (kS + P.ornCount + 22u)) / 6.1f * 1000.0f; ++P.ornCount; }
+                else figureOf ((het > 0.0f ? kD : kS) + P.ornCount * 31u + 40u, false);
+            }
+        }
+        float target = 0.0f;
+        if (P.ornN > 0)
+        {
+            float t = (float) (nowMs - P.ornT0); int i = 0;
+            while (i < P.ornN && t >= P.ornDur[i]) t -= P.ornDur[i++];
+            if (i >= P.ornN) P.ornN = 0; else target = P.ornSeg[i];
+        }
+        if (P.released) { target = 0.0f; P.ornN = 0; }
+        P.ornS += (target - P.ornS) * (1.0f - std::exp (-dt / smooth[kind]));
+        if (std::fabs (P.ornS) < 1.0e-3f && target == 0.0f) P.ornS = 0.0f;
+        float o = P.ornS;
+        if (P.songT0 >= 0.0)
+        {   // the Mongolian trill: 6.1 a second, 3.7 semitones wide, loudest where the pitch is lowest
+            const float t = (float) (nowMs - P.songT0);
+            if (t > P.songLen || P.released) P.songT0 = -1.0;
+            else
+            {
+                const float w = smoothstep (t / 160.0f) * smoothstep ((P.songLen - t) / 160.0f) * (0.6f + 0.4f * hashUnit (P.seed + 61));
+                const float x = 0.5f - 0.5f * fastSinCycles (std::fmod (t * 0.001f * 6.1f * (0.98f + 0.04f * hashUnit (P.seed + 60)) + 0.25f, 1.0f));
+                o += 3.7f * x * w; db -= 5.0f * x * w;
+            }
+        }
+        return o;
+    }
+
+    // The string of one plucked player: when it is struck, how hard, and how loud it comes out.
+    void pluckPlayer (int idx, Slot& P, Section& S, const Voice& V, bool live, bool fig, float tStroke, float f0, float dyn, int tIdx, float tAmt, float tPos, float rateN, float db, float side, int n)
+    {
+        auto& st = strings[idx];
+        const int s = P.sec;
+        const bool own = isPlucked (s);
+        bool hit = false; float force = 1.0f;
+        const auto d = pluckDef (s);
+        const bool roll = own && live && (tIdx == tech::S_TREMOLO || tIdx == tech::S_REBOW);
+        if (P.strNew) { hit = ! P.soft; P.strNew = false; P.strTarget = V.sounding(); P.strStrike = P.strikeMs; P.rollN = 0; P.rollAt = nowMs + 90.0;
+                        // loose unison: some players answer with an extra note
+                        P.extraAt = own && live && ! roll && hashUnit (P.seed + 71) < pe[HETERO] * 0.75f ? nowMs + 140.0 + 260.0 * hashUnit (P.seed + 72) : -1.0; }
+        if (live && V.sounding() != P.strTarget) { hit = true; P.strTarget = V.sounding(); P.pizzStart = nowMs; }
+        if (fig && P.strikeMs != P.strStrike) { hit = tStroke < 60.0f; P.strStrike = P.strikeMs; force = 0.85f + 0.35f * P.curAcc; }
+        if (roll && ! hit && nowMs >= P.rollAt)
+        {   // the wheel of the fingers: quick, nearly even, the thumb a little stronger
+            static const float finger[5] = { 0.95f, 0.72f, 0.80f, 0.70f, 0.76f };
+            hit = true; force = finger[P.rollN % 5] * (0.9f + 0.2f * hashUnit (P.seed + P.rollN)) * lerpf (0.6f, 1.0f, tAmt); ++P.rollN;
+            P.pizzStart = nowMs;
+        }
+        if (roll && hit) P.rollAt = nowMs + 1000.0f / (d.rollHz * (0.6f + 0.8f * rateN)) * (0.93f + 0.14f * hashUnit (P.seed * 3u + P.rollN));
+        float hz = f0;
+        if (P.extraAt >= 0.0 && nowMs >= P.extraAt)
+        {
+            P.extraAt = live && hashUnit (P.seed + (uint32_t) (nowMs * 0.01)) < pe[HETERO] * 0.6f ? nowMs + 170.0 + 500.0 * hashUnit (P.seed + (uint32_t) nowMs) : -1.0;
+            hit = true; force *= 0.7f; P.pizzStart = nowMs;
+        }
+        if (hit && S.wPl > 0.0f)
+        {
+            const bool harm = tIdx == tech::S_HARMONICS && own;
+            const float muted = own && tIdx == tech::S_PIZZ ? 0.35f + 0.65f * tAmt : own && tIdx == tech::S_COLLEGNO ? 1.0f : 0.0f;
+            const float soft = own && tIdx == tech::S_FLAUTANDO ? 0.6f * tAmt : 0.0f;
+            const float vel = clamp01 ((0.15f + 0.75f * dyn + 0.5f * (P.velocity - 0.6f)) * force * (1.0f - soft));
+            const float point = clamp01 (tPos - 0.4f * soft);
+            if (harm) hz *= 2.0f;
+            st.strike (d, hz, vel, force * (harm ? 0.6f : 1.0f), point, muted);
+            P.strDb = db;
+        }
+        else if (! st.active) return;
+        else st.setPitch (st.f0 > f0 * 1.7f ? f0 * 2.0f : f0, n);
+        const float rel = P.released ? P.env / std::max (P.envAtRelease, 1.0e-6f) : 1.0f;
+        // a struck string can't get louder by itself: the level is the one it was struck with
+        const float g = side * 2.1f * fastDbToGain (P.strDb + d.level) * std::sqrt (S.wPl) * rel;
+        P.strL = g * P.gainLT; P.strR = g * P.gainRT;
+    }
+
     void updatePlayers (float dt)
     {
         const float motionAmt = 0.4f + 1.2f * pe[MOTION];
@@ -2078,7 +2473,9 @@ struct Engine::Impl
             auto& S = sec[P.sec];
             ++S.activeSlots;
             const int s = P.sec;
-            const int fam = kSections[s].family;
+            const int fam = S.fam;
+            const Habits& H = S.hab;
+            const bool str = isPlucked (s);   // a plucked instrument: its strings are modelled in Pluck.h
             Voice& V = S.v[P.voice];
             const bool live = ! P.released && V.active() && V.id == P.voiceId;
 
@@ -2087,7 +2484,7 @@ struct Engine::Impl
             {
                 P.delayMs -= dt;
                 if (P.delayMs > 0.0f) { silenceLane (idx); continue; }
-                P.started = true; P.onsetMs = nowMs; P.strikeMs = nowMs; P.pizzStart = nowMs;
+                P.started = true; P.onsetMs = nowMs; P.strikeMs = nowMs; P.pizzStart = nowMs; P.strNew = true;
                 for (int q = 0; q < 3; ++q) P.lfoRetrig[q] = lfoPhase[q] + pe[LFO0_SHAPE + q * 6 + 3] * P.lfoOff[q];
                 P.me[0].trigger(); P.me[1].trigger(); envG[0].trigger(); envG[1].trigger();
                 P.clickT = P.soft ? 1.0e9f : 0.0f;
@@ -2107,18 +2504,29 @@ struct Engine::Impl
                     const float velAcc = pe[VEL] * (P.velocity - 0.6f) * 2.0f;
                     atk *= clampf (1.0f - 0.45f * velAcc, 0.4f, 1.6f);
                     atk *= 1.0f - pe[SHORTS] * playFast * 0.85f;   // fast playing: detached strokes
+                    atk *= H.attack;
                     P.attackMs = P.pluck ? (P.legno ? 0.8f : 1.5f) : std::max (2.0f, atk);
                     P.accentDb = pe[VEL] * (P.velocity - 0.6f) * 12.0f + pe[SHORTS] * clamp01 ((P.velocity - 0.75f) / 0.25f) * 4.0f;
                     // how the note speaks: brass and winds lip or tongue up into pitch, strings catch the string
                     static const float scoopBase[3] = { 3.0f, 8.0f, 12.0f }, scoopVel[3] = { 7.0f, 18.0f, 30.0f }, scoopTau[3] = { 22.0f, 28.0f, 32.0f };
                     P.scoop0 = -(scoopBase[fam] + scoopVel[fam] * P.velocity) * scoop * 2.0f;
                     P.scoopTau = scoopTau[fam];
+                    if (S.dom != world::SYMPHONIC && H.scoop > 0.0f)
+                    {   // now and then the whole section comes up into a note from well below
+                        const uint32_t nk = hash32 (V.srcOrder * 389u + (uint32_t) s * 57u);
+                        if (hashUnit (nk) < H.scoop * pe[IDIOM] * (1.0f - 0.8f * playFast))
+                        {
+                            P.scoop0 = -(60.0f + 190.0f * hashUnit (nk + 1)) * (0.85f + 0.3f * hashUnit (P.seed + 44)) * (0.5f + H.scoop * 0.6f);
+                            P.scoopTau = (38.0f + 50.0f * hashUnit (nk + 2)) * (0.9f + 0.2f * hashUnit (P.seed + 45));
+                        }
+                    }
                     P.blat = fam == BRASS ? clamp01 ((P.velocity - 0.55f) / 0.45f) * std::min (1.5f, scoop * 2.0f) : 0.0f;
                     P.scrape = fam == STRINGS && ! P.pluck ? clamp01 ((P.velocity - 0.45f) / 0.55f) : 0.0f;
-                    P.tongue = fam != STRINGS ? (0.3f + 0.5f * P.velocity) * (fam == BRASS ? 1.0f : 0.7f) : 0.0f;
+                    P.tongue = fam != STRINGS ? (0.3f + 0.5f * P.velocity) * (fam == BRASS ? 1.0f : 0.7f) * H.tongue : 0.0f;
                 }
                 P.pizzTau = P.legno ? clampf (70.0f * std::pow (220.0f / f0, 0.3f), 35.0f, 150.0f)
                                     : clampf (900.0f * std::pow (220.0f / f0, 0.45f), 200.0f, 2600.0f) * (0.6f + 0.4f * P.velocity);
+                if (str) { const auto d = pluckDef (s); P.pizzTau = 1.3f * 1000.0f / 6.9f * clampf (d.t60 * std::exp2 (-d.t60Pitch * std::log2 (f0 / 220.0f)), 0.25f, 12.0f); }
             }
             ++sounding;
             if (P.onsetMs > newestOnset) { newestOnset = P.onsetMs; newestStarted = idx; }
@@ -2154,7 +2562,7 @@ struct Engine::Impl
             const float ens = rt.value (ENS, p[ENS], src);
             const float drift = rt.value (DRIFT, p[DRIFT], src) * motionAmt;
             const float breath = rt.value (BREATH, p[BREATH], src) * motionAmt;
-            const float bowing = rt.value (BOWING, p[BOWING], src);
+            const float bowing = rt.value (BOWING, p[BOWING], src) * H.breaths;
             const float lift = rt.value (LIFT, p[LIFT], src);
             const float swell = rt.value (SWELL, p[SWELL], src);
             const float level = conv::levelGain (rt.value (kLevelIndex[s], p[kLevelIndex[s]], src));
@@ -2242,10 +2650,10 @@ struct Engine::Impl
                 const float tr = (float) (nowMs - P.releaseMs);
                 if (P.relHold > 0.0f) env = P.envAtRelease * (1.0f - 0.2f * std::min (1.0f, tr / P.relHold)) * fastExp (-std::max (0.0f, tr - P.relHold) / (P.relMs / 6.9f));
                 else env = P.envAtRelease * fastExp (-tr / (P.relMs / 6.9f));
-                if (env < 1.0e-4f) { P.active = false; P.gainLT = P.gainRT = 0.0f; silenceLane (idx); continue; }
+                if (env < 1.0e-4f) { P.active = false; P.gainLT = P.gainRT = 0.0f; P.strL = P.strR = 0.0f; silenceLane (idx); continue; }
             }
             P.env = env;
-            if (P.pluck && ! P.released && env < 1.0e-4f)
+            if (P.pluck && ! P.released && env < 1.0e-4f && ! strings[idx].active)
             {   // a finished pluck keeps its chair but costs nothing
                 silenceLane (idx);
                 P.loud = 0.0f; P.lastGain = 0.0f; --sounding;
@@ -2309,7 +2717,8 @@ struct Engine::Impl
                 if (P.trillPhase > 1.0e4) P.trillPhase -= 1.0e4;
             }
             const float techW = smoothstep (S.techX);
-            Motion mo = motion (P, fam, tIdx, tAmt, rateN, tOn, beats);
+            const int mIdx = str && (tIdx == tech::S_TREMOLO || tIdx == tech::S_REBOW) ? 0 : tIdx;   // plucked instruments roll instead
+            Motion mo = motion (P, fam, mIdx, tAmt, rateN, tOn, beats);
             if (techW < 1.0f)
             {
                 const Motion m0 = motion (P, fam, S.techPrev, tAmt, rateN, tOn, beats);
@@ -2372,14 +2781,19 @@ struct Engine::Impl
             }
             const float bend = (live ? V.bend : P.frozen[0]) + chBendS;
             const float ji = live ? V.ji : P.frozen[4];
-            static const float vibCents[3] = { 24.0f, 14.0f, 9.0f }, vibHz[3] = { 5.5f, 5.0f, 4.7f };
-            const float vibFade = smoothstep ((tOn - vibDelay) / 350.0f);
+            // ornaments; and on these instruments the vibrato starts afresh on every note, after a moment
+            float ornDb = 0.0f;
+            const float orn = ornament (P, s, V, dt, live && P.started && ! fig && ! P.pluck && S.otX < 0.05f, ornDb);
+            const float tNote = (float) (nowMs - P.noteMs);
+            const float noteR = hashUnit (P.noteKey + (uint32_t) s * 17u) * 1.4f - 0.7f + 0.3f * (hashUnit (P.noteKey + P.seed) * 2.0f - 1.0f);
+            const float vibFade = lerpf (smoothstep ((tOn - vibDelay) / 350.0f), smoothstep ((tNote - vibDelay * H.vibDelay) / 420.0f), S.wEth);
             const float topT = live && V.top ? 1.0f : 0.0f;
             if (P.topS < 0.0f) P.topS = topT;   // a new player starts where its line is
             P.topS += (topT - P.topS) * (1.0f - std::exp (-dt / 450.0f));
-            float vibDepth = vibCents[fam] * vibAmt * (0.3f + 0.7f * dyn) * vibFade * (1.0f + 0.6f * lift * P.topS) * trVib;
+            const float vibIn = S.wEth > 0.0f ? lerpf (vibAmt, fastPow (vibAmt, 0.6f), S.wEth) : vibAmt;   // these players use vibrato readily, and wide
+            float vibDepth = H.vibCents * vibIn * (0.3f + 0.7f * dyn) * vibFade * (1.0f + 0.6f * lift * P.topS) * trVib * (1.0f + H.vibVar * noteR) * (P.songT0 >= 0.0 ? 0.0f : 1.0f);
             vibDepth *= (1.0f + 0.6f * (LM - 1.0f)) * (1.0f + 0.25f * std::min (2.5f, LM) * P.vibN.tick (dt * 0.001f * 0.5f));
-            const float vRate = (vibHz[fam] + 0.6f * dyn) * P.vibRate;
+            const float vRate = (H.vibHz + 0.6f * dyn) * P.vibRate * (1.0f + 0.08f * H.vibVar * noteR);
             P.vibPhase += vRate * dt * 0.001f;
             if (P.vibPhase > 1.0e4) P.vibPhase -= 1.0e4;
             const float vib = fastSinCycles ((float) (P.vibPhase - std::floor (P.vibPhase)));
@@ -2414,14 +2828,18 @@ struct Engine::Impl
                 chorusC = chorus * (9.0f * fastSinCycles ((float) (P.chorusPh[0] - std::floor (P.chorusPh[0])))
                                     + 3.0f * fastSinCycles ((float) (P.chorusPh[1] - std::floor (P.chorusPh[1]))));
             }
-            const float cents = P.detune * ens * 9.0f * LM * (1.0f + 0.5f * oAmt) + driftCents + vib * vibDepth * vibScale + ji + mo.cents + artCents + chorusC;
-            const float semis = P.pitch + bend + P.fall + mo.semis + cm.semis + riseSemis + cents * 0.01f;
+            // the hand, the breath and the reed are never quite still
+            const float jitN = H.rough > 0.0f ? P.jitN.tick (dt * 0.001f * 11.0f) * std::min (2.0f, 0.4f + 0.6f * LM) * (1.0f - sAmt) : 0.0f;
+            // a plucked string can only be pressed, so its vibrato goes up from the note
+            const float vibP = S.wPl > 0.5f ? (vib + 1.0f) * vibDepth * vibScale : vib * vibDepth * vibScale;
+            const float cents = P.detune * ens * 9.0f * LM * (1.0f + 0.5f * oAmt) + driftCents + vibP + ji + mo.cents + artCents + chorusC + jitN * H.rough;
+            const float semis = P.pitch + bend + P.fall + mo.semis + cm.semis + riseSemis + orn + cents * 0.01f;
             const float f0 = fastMidiToHz (semis, settings.a4);
             const float biteEnv = tStroke < 600.0f && ! P.released && ! P.soft ? biteP * (0.6f + 0.8f * P.velocity) * fastExp (-tStroke / 70.0f) : 0.0f;
 
             // the spectrum moves slowly, so it is refreshed every few blocks unless something fast is happening
             const bool fast = tStroke < 200.0f || techW < 1.0f || (S.sordX > 0.0f && S.sordX < 1.0f) || P.pluck || riseSemis != 0.0f
-                              || mo.semis != 0.0f || cm.moving || P.trOn || std::fabs (f0 - P.specF0) > 0.02f * P.specF0
+                              || mo.semis != 0.0f || cm.moving || P.trOn || std::fabs (orn) > 0.01f || (S.otX > 0.0f && std::fabs (S.otFocus - (float) S.otHarm) > 0.02f) || S.insX < 1.0f || std::fabs (f0 - P.specF0) > 0.02f * P.specF0
                               || (pe[FENV] > 0.001f && tStroke < 5.0f * synth::decayMs (pe[FDECAY]));
             const int interval = (P.released || env < 0.2f) ? 4 : 2;
             if (fast || ++P.specAge >= interval || P.specK == 0)
@@ -2440,11 +2858,17 @@ struct Engine::Impl
                 in.bite = clamp01 ((biteEnv + artBite) * (1.0f - sAmt));
                 in.pizzT = P.pluck && ! P.legno ? (float) (nowMs - P.pizzStart) * 0.001f : 0.0f;
                 in.f0 = f0;
-                computeSpectrum (in, specTmp);
+                world::Player pl;
+                pl.variant = P.variant; pl.shift = P.size; pl.jitter = jitN * H.rough * 0.3f;
+                pl.focus = S.otX; pl.focusHz = f0 * S.otFocus;
+                if (world::def (S.dom).kind == world::K_VOICE)   // the vowel is never quite the same: it opens and closes slowly
+                    pl.shift += 3.6f * fastSinCycles ((float) std::fmod (nowMs / (4300.0 + 1900.0 * hashUnit (P.seed + 63)) + hashUnit (P.seed + 64), 1.0));
+                const float bodyAmt = pe[BODY] * (1.0f - sAmt) * (1.0f + 0.4f * oAmt);
+                playerSpectrum (in, s, pl, bodyAmt, specTmp);
                 if (techW < 1.0f && S.techPrev != tIdx && ! cm.harm)
                 {
                     SpecIn i0 = in; i0.tech = S.techPrev;
-                    computeSpectrum (i0, specOld);
+                    playerSpectrum (i0, s, pl, bodyAmt, specOld);
                     const int Kx = std::max (specTmp.K, specOld.K);
                     for (int k = 0; k < Kx; ++k) specTmp.a[k] = lerpf (specOld.a[k], specTmp.a[k], techW);
                     specTmp.K = Kx;
@@ -2460,7 +2884,7 @@ struct Engine::Impl
             }
 
             // loudness
-            float db = -rangeDb * fastPow (1.0f - dyn, 1.25f) + P.specLevelDb + breathDb + driftDb + kDynBoostDb[fam] * (dyn - 0.5f);
+            float db = -rangeDb * fastPow (1.0f - dyn, 1.25f) + P.specLevelDb + breathDb + driftDb + H.boost * (dyn - 0.5f) + ornDb;
             if (tOn < 1500.0f && ! P.soft) db += P.accentDb * fastExp (-tOn / 250.0f);
             if (fig && tStroke < 400.0f) db += P.curAcc * 6.0f * fastExp (-tStroke / 80.0f) * figGate;
             db += conv::liftDb (lift) * P.topS;
@@ -2475,9 +2899,17 @@ struct Engine::Impl
             }
             float gain = S.seatGain * fastDbToGain (db) * env * mo.am * cm.am * bowDip * level * trAmp * zoneLayer;
             gain *= 1.0f + 0.035f * vib * vibDepth / 24.0f;
+            if (H.vibAm != 0.0f && vibAmt > 0.0f) gain *= fastDbToGain (0.5f * H.vibAm * vib * std::min (1.6f, vibDepth / std::max (4.0f, H.vibCents * 0.6f)));
             gain *= exprS;
             if (! std::isfinite (gain)) gain = 0.0f;
             if (! P.released) P.lastGain = gain / std::max (env, 0.05f);
+            if (S.wPl > 0.0f || strings[idx].active)
+            {
+                const float side = S.seatGain * level * zoneLayer * exprS * cm.am * trAmp;
+                pluckPlayer (idx, P, S, V, live, fig, tStroke, f0, dyn, tIdx, tAmt, tPos, rateN, db, side, blockN);
+                gain *= std::sqrt (std::max (0.0f, 1.0f - S.wPl));   // the part that isn't plucked
+                if (S.wPl > 0.999f) gain = 0.0f;
+            }
 
             // partial amplitudes, with brass rasp and the order partials arrive in at the start of a note
             const int K = P.specK;
@@ -2515,8 +2947,7 @@ struct Engine::Impl
             P.gainLT = std::cos (ang); P.gainRT = std::sin (ang);
 
             // noise: bow, breath, tonguing, key clicks, the wood of col legno, scrapes, blats and lift-offs
-            static const float famNoise[3] = { 0.09f, 0.12f, 0.045f };
-            float na = gain * air * famNoise[fam] * P.specNoise * mo.noise * cm.noise * bowNoise * 4.0f;
+            float na = gain * air * H.noise * P.specNoise * mo.noise * cm.noise * bowNoise * 4.0f;
             if (fam == WINDS && tIdx == tech::W_CLICKS && P.clickT < 40.0f) na += gain * tAmt * 1.0f * std::exp (-P.clickT / 5.0f);
             if (P.legno && P.clickT < 30.0f) na += gain * tAmt * 1.1f * std::exp (-P.clickT / 3.0f);
             if (P.tongue > 0.0f && tStroke < 40.0f) na += gain * P.tongue * 0.6f * artK * fastExp (-tStroke / 5.0f);
@@ -2529,6 +2960,7 @@ struct Engine::Impl
                 if (tr < 160.0f) na += P.gainAtRelease * P.envAtRelease * (0.3f + air) * liftAmt[fam] * (1.0f + 2.0f * P.shortness) * fastExp (-tr / 28.0f) * 0.25f;
             }
             na *= std::sqrt (std::max (1.0f, 440.0f / f0)) * 0.6f + 0.4f;
+            if (S.wPl > 0.999f) na = 0.0f;
             na *= (1.0f - sAmt) * (1.0f + 0.3f * oAmt);   // no bow or breath on the synth side
             S.nGainLT += na * na * P.gainLT * P.gainLT;
             S.nGainRT += na * na * P.gainRT * P.gainRT;
@@ -2566,6 +2998,32 @@ struct Engine::Impl
         }
     }
 
+    // Resonances on the section bus: the symphonic part has its body there, plucked instruments theirs.
+    // The other instruments carry their resonances in every player's own spectrum.
+    void sectionBody (int s)
+    {
+        auto& S = sec[s];
+        const float amount = pe[BODY] * (1.0f - synthAmt()) * (1.0f + 0.4f * orchAmt()), sord = std::round (S.sordX * 50.0f) / 50.0f;
+        float key = amount * 10.0f + sord * 100.0f + s * 1000.0f + sr * 0.001f;
+        const auto& mx = S.mix;
+        for (int i = 0; i < mx.n; ++i) key += std::round (mx.w[i] * 200.0f) * 0.37f * (float) (mx.id[i] * mx.id[i] + 1);
+        if (key == S.body.key) return;
+        S.body.key = key;
+        Mode out[kBodyModes], m[kBodyModes]; float lg[kBodyModes] {}, q[kBodyModes] {}, db[kBodyModes] {}, sum = 0.0f;
+        for (int i = 0; i < mx.n; ++i)
+        {
+            const float w = mx.w[i];
+            if (mx.id[i] == world::SYMPHONIC) BodyBank::sectionModes (s, amount, sord, m);
+            else if (world::plucked (mx.id[i])) { const Mode* b = pluck::body (mx.id[i]); for (int k = 0; k < kBodyModes; ++k) m[k] = { b[k].hz, b[k].db * (0.4f + 1.2f * amount), b[k].q }; }
+            else continue;
+            for (int k = 0; k < kBodyModes; ++k) { lg[k] += w * std::log (m[k].hz); q[k] += w * m[k].q; db[k] += w * m[k].db; }
+            sum += w;
+        }
+        for (int k = 0; k < kBodyModes; ++k) out[k] = sum > 0.0f ? Mode { std::exp (lg[k] / sum), db[k], q[k] / sum } : Mode { 1000.0f, 0.0f, 1.0f };
+        S.body.set (out, sr);
+        bodies.load (s, S.body);
+    }
+
     void updateSectionFilters()
     {
         bool anySolo = false;
@@ -2577,12 +3035,12 @@ struct Engine::Impl
             S.levelT = audible ? 1.0f : 0.0f;
             const float hz = clampf (S.lastSpecNoiseHz * kNoiseScale[s], 300.0f, 0.4f * sr);
             S.nfL.set (hz, S.lastSpecNoiseQ, sr); S.nfR.set (hz * 1.07f, S.lastSpecNoiseQ, sr);
-            S.nhL.set (kSections[s].family == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
-            S.nhR.set (kSections[s].family == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
-            if (S.body.configure (s, pe[BODY] * (1.0f - synthAmt()) * (1.0f + 0.4f * orchAmt()), S.sordX, sr)) bodies.load (s, S.body);
+            S.nhL.set (S.fam == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
+            S.nhR.set (S.fam == STRINGS ? 180.0f * kNoiseScale[s] : 250.0f, 0.7f, sr);
+            sectionBody (s);
             if (kSections[s].family == BRASS)
             {
-                const float cuivre = S.techCur == tech::B_CUIVRE ? pe[kTamtIndex[s]] : 0.0f;
+                const float cuivre = S.fam == BRASS && S.techCur == tech::B_CUIVRE ? pe[kTamtIndex[s]] : 0.0f;
                 S.mute.configure (S.muteCur, pe[kTposIndex[s]], cuivre, sr);
             }
         }
@@ -2618,6 +3076,15 @@ struct Engine::Impl
                 R[i] += y * (r0 + dr * (float) (i + 1));
             }
             P.gainL = P.gainLT; P.gainR = P.gainRT;
+        }
+        for (int idx = 0; idx < kSlots; ++idx)
+        {
+            auto& st = strings[idx];
+            if (! st.active) continue;
+            Slot& P = slots[idx];
+            const bool on = P.active;
+            st.process (secL[P.sec], secR[P.sec], n, on ? P.strL : 0.0f, on ? P.strR : 0.0f);
+            if (! on && st.active) st.reset();   // the player has left
         }
         bool active[kNumSections], skip[kNumSections], anyLive = false;
         for (int s = 0; s < kNumSections; ++s)
@@ -2660,7 +3127,8 @@ struct Engine::Impl
             if (kSections[s].family == BRASS)
             {
                 const int tIdx = S.techCur;
-                const float drv = 1.0f + (tIdx == tech::B_CUIVRE ? 2.5f * pe[kTamtIndex[s]] : 0.0f) + (tIdx == tech::B_GROWL ? 0.8f * pe[kTamtIndex[s]] : 0.0f) + 0.15f * dynLive + 5.0f * pe[DRIVE];
+                const bool br = S.fam == BRASS;
+                const float drv = 1.0f + (br && tIdx == tech::B_CUIVRE ? 2.5f * pe[kTamtIndex[s]] : 0.0f) + (br && tIdx == tech::B_GROWL ? 0.8f * pe[kTamtIndex[s]] : 0.0f) + 0.15f * dynLive + 5.0f * pe[DRIVE];
                 const float makeup = 1.0f / std::pow (drv, 0.75f);
                 const float x0 = S.muteX;
                 for (int i = 0; i < n; ++i)
@@ -2850,6 +3318,15 @@ struct Engine::Impl
         o.motionKeyswitch = (int8_t) lastMotionKeyswitch;
         o.routedSections = routedMask;
         const auto key = keyNow();
+        for (int s = 0; s < kNumSections; ++s) o.instrument[s] = (int8_t) sec[s].dom;
+        o.overtone = 0; o.drone = -1;
+        for (const auto& S : sec)
+            if (S.dom == world::THROAT && S.otHarm > 0)
+            {
+                o.overtone = (int8_t) S.otHarm;
+                for (const auto& v : S.v) if (v.active()) { o.drone = (int8_t) v.target; break; }
+                break;
+            }
         o.keyTonic = (int8_t) key.tonic; o.keyScale = (int8_t) key.scale;
         o.cpu = cpuAvg;
         snap.write (o);

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 #if defined(__SSE__) || defined(_M_X64)
@@ -342,6 +343,45 @@ int main (int argc, char** argv)
         chord (0.2, 4.9, { 48 });
         len = 7.0;
     }
+    auto lines = [&] (double t, std::initializer_list<std::array<int, 2>> steps, double q)
+    {   // two voices, legato, hands a few milliseconds apart
+        int i = 0;
+        for (const auto& st : steps) { chord (t + 0.004 * (i % 3), t + q + 0.05, { st[0] }, 92); chord (t + 0.012 - 0.005 * (i % 4), t + q + 0.04, { st[1] }, 88); t += q; ++i; }
+    };
+    if (scen == "thirds") { lines (0.2, { { 76, 72 }, { 77, 74 }, { 79, 76 }, { 81, 77 }, { 79, 76 }, { 77, 74 }, { 76, 72 }, { 74, 71 }, { 76, 72 } }, 0.5); len = 7.0; }
+    if (scen == "chinese" || scen == "mongolian")
+    {
+        setP ("world", scen == "chinese" ? 1 : 2); setP ("size", 0.9f); setP ("dyn", 0.65f); setP ("idiom", 0.7f);
+        chord (0.2, 3.2, { 38, 45, 50, 57, 62, 66, 69 });
+        lines (3.2, { { 74, 69 }, { 76, 71 }, { 78, 74 }, { 81, 78 }, { 78, 74 }, { 76, 71 }, { 74, 69 } }, 0.55);
+        chord (3.2, 7.0, { 43, 50, 59 });
+        chord (7.1, 10.0, { 38, 50, 57, 62, 66, 74 }, 118);
+        setP ("t_lb", 1);   // the plucked players roll
+        len = 13.0;
+    }
+    if (scen == "worldmorph")
+    {   // from the symphony orchestra to the Chinese one and back while a chord sounds, then sudden changes
+        setP ("size", 0.85f); setP ("world2", 1);
+        chord (0.2, 9.0, { 45, 52, 57, 61, 64, 69, 76 });
+        for (int i = 0; i <= 127; ++i) { ev.push_back ({ 1.0 + i * 0.02, 0xF2, (uint8_t) i, 0 }); ev.push_back ({ 4.0 + i * 0.01, 0xF2, (uint8_t) (127 - i), 0 }); }
+        ev.push_back ({ 6.0, 0xF3, 2, 0 }); ev.push_back ({ 6.6, 0xF3, 1, 0 }); ev.push_back ({ 6.7, 0xF3, 2, 0 }); ev.push_back ({ 7.6, 0xF3, 0, 0 });
+        len = 11.0;
+    }
+    if (scen == "looseunison")
+    {
+        setP ("world", 1); setP ("hetero", 0.9f); setP ("size", 0.6f); setP ("arranger", 1); setP ("zones", 2);
+        const int mel[] = { 69, 71, 74, 76, 74, 71, 69, 66, 69, 71 };
+        for (int i = 0; i < 10; ++i) chord (0.2 + i * 0.7, 0.2 + (i + 1) * 0.7 + 0.04, { mel[i] });
+        len = 10.0;
+    }
+    if (scen == "throat")
+    {
+        setP ("world", 2); setP ("size", 0.7f);
+        chord (0.2, 10.0, { 50 });
+        const int mel[] = { 74, 76, 78, 81, 78, 76, 74, 76, 74 };
+        for (int i = 0; i < 9; ++i) chord (1.2 + i * 0.9, 1.2 + (i + 1) * 0.9 + 0.03, { mel[i] });
+        len = 13.0;
+    }
     if (scen == "file")
     {   // NOTES=<file>, one event per line: n <on> <off> <midi> <vel> | b <time> <semitones> | c <time> <cc> <value>
         std::FILE* nf = std::fopen (std::getenv ("NOTES") ? std::getenv ("NOTES") : "", "r"); char k; double a1, a2; float a3 = 0, a4 = 90; char line[256]; len = 4.0;
@@ -401,6 +441,8 @@ int main (int argc, char** argv)
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }
+            if (ev[ei].s == 0xF2) { e.setParam (paramIndex ("wmorph"), ev[ei].a / 127.0f); ++ei; continue; }
+            if (ev[ei].s == 0xF3) { e.setParam (paramIndex ("world"), ev[ei].a); ++ei; continue; }
             if (ev[ei].s == 0xF1)
             {   // synth pluck: pulse wave, low cutoff opened by a fast filter envelope, eighth-note pulse figures
                 for (auto kv : std::initializer_list<std::pair<const char*, float>> { { "wave", 2.0f }, { "cutoff", 0.3f }, { "fenv", 0.8f }, { "fdecay", 0.3f }, { "reso", 0.5f },

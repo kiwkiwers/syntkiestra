@@ -1,4 +1,5 @@
 #include "Params.h"
+#include "World.h"
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
@@ -138,6 +139,23 @@ static std::vector<ParamDef> build()
     }
     C (CMSPEED, "cmspeed", "Motion speed", 0.5f);
     H (TRILLS, "trills", "Trills", 0, { "Smart", "Fixed" });
+
+    // instruments
+    const std::vector<std::string> worlds { "Symphony", "Chinese", "Mongolian" };
+    H (WORLD, "world", "Instruments", 0, worlds);
+    H (WORLD2, "world2", "Morph to", 1, worlds);
+    C (WMORPH, "wmorph", "Instrument morph", 0.0f);
+    C (IDIOM, "idiom", "Playing style", 0.5f);
+    C (HETERO, "hetero", "Loose unison", 0.0f);
+    H (OVERTONE, "overtone", "Overtones", 0, { "Played", "Wandering", "Off" });
+    std::vector<std::string> instr { "As the orchestra" };
+    for (const auto& i : world::defs()) instr.push_back (i.name);
+    for (int s = 0; s < kNumSections; ++s)
+    {
+        const std::string id = kSections[s].id, nm = kSections[s].name;
+        H (kInIndex[s], "in_" + id, nm + " instrument", 0, instr);
+        H (kImIndex[s], "im_" + id, nm + " morphs to", 0, instr);
+    }
     C (FSWING, "fswing", "Swing", 0.0f);
     C (FACCENT, "faccent", "Accent", 0.5f);
     C (FDYN, "fdyn", "Figures follow dynamics", 0.0f);

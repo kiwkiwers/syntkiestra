@@ -225,13 +225,9 @@ struct BodyBank
 {
     Bell bL[kBodyModes], bR[kBodyModes];
     float key = -1;
-    // returns true when the coefficients changed
-    bool configure (int sec, float amount, float sordino, float sr)
+    // the resonances of a section of the symphony orchestra
+    static void sectionModes (int sec, float amount, float sordino, Mode* out)
     {
-        sordino = std::round (sordino * 50.0f) / 50.0f;   // re-tune in small steps while the mute moves
-        const float k = amount * 10.0f + sordino * 100.0f + sec * 1000.0f + sr * 0.001f;
-        if (k == key) return false;
-        key = k;
         const int fam = kSections[sec].family;
         const Mode* m = fam == STRINGS ? kViolinBody : (fam == WINDS ? kWindBody : kBrassBody);
         float low = 1.0f, high = 1.0f;
@@ -251,10 +247,12 @@ struct BodyBank
             float hz = m[i].hz * (m[i].hz > 1500.0f ? high : low);
             float db = m[i].db * scale;
             if (sordino > 0.0f && fam == STRINGS && m[i].hz > 1500.0f) { hz *= 1.0f - 0.28f * sordino; db -= 9.0f * sordino; }
-            bL[i].set (hz, m[i].q, db, sr);
-            bR[i].set (hz, m[i].q, db, sr);
+            out[i] = { hz, db, m[i].q };
         }
-        return true;
+    }
+    void set (const Mode* m, float sr)
+    {
+        for (int i = 0; i < kBodyModes; ++i) { bL[i].set (m[i].hz, m[i].q, m[i].db, sr); bR[i].set (m[i].hz, m[i].q, m[i].db, sr); }
     }
     inline void process (float& l, float& r)
     {
