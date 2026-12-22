@@ -55,7 +55,7 @@ inline const Def& def (int id)
         // sarod: steel over a metal fingerboard and a skin, struck with a piece of coconut shell
         { 2.6f, 0.5f, 0.95f, 3.0e-5f, 0.10f, 0.19f, 0.045f, 0.55f, 3.0f, 0.34f, 0.7f, 0.0f, 0.3f, 11.0f, 0.06f },
         // tanpura: open strings plucked in the middle with the flesh of the finger, a thread under each on the bridge
-        { 11.0f, 0.35f, 8.0f, 1.0e-5f, 0.38f, 1.2f, 0.5f, 0.03f, 1.2f, 0.5f, 0.4f, 2.0f, 1.0f, 2.0f, 1.2f },
+        { 11.0f, 0.35f, 8.0f, 1.0e-5f, 0.38f, 1.2f, 0.5f, 0.03f, 1.2f, 0.5f, 0.4f, 5.0f, 1.0f, 2.0f, 1.2f },
         // oud: pairs of gut and wound strings, no frets. Measured: 2.7 s at 130 Hz, 0.8 s at 4 kHz
         { 2.7f, 0.5f, 1.0f, 6.0e-5f, 0.135f, 0.32f, 0.08f, 0.30f, 2.1f, 0.62f, 2.6f, 2.5f, 0.2f, 12.0f, 0 },
         // qanun: three strings to every note over a skin, picks on both index fingers
