@@ -153,6 +153,8 @@ move between two sounds during a piece.
   the instruments follow their own habits (slides, grace notes, trills). **Loose unison** lets players
   decorate the same melody each in their own way. **Overtones** sets what the throat singers do: with
   *played*, the lowest key is their drone and the highest key picks the overtone they sing above it.
+  They can only sing the natural overtones of the drone, so the root, second, third and fifth of its
+  key are the best notes; a fourth or sixth lands on the nearest overtone, a little out of tune.
   In the host the orchestra is called *instruments*, because *orchestra* is the arranger-off control
   that chooses which families play.
 - **arrange**: who plays which note. Mode, style, voicing, doubling, lift for the melody. Sections

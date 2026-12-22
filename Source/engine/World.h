@@ -125,7 +125,7 @@ inline const std::array<Def, kInstruments>& defs()
         { "Yatga", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 46, 5.2f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
         { "Limbe", K_FLUTE, WINDS, O_STEPPE, 127, 1.0f, -10.5f, 3.6f, -2.5f, 0, 2.5f, 1.6f, 4600, 0.6f, 36, 5.0f, 0.5f, 4.0f, 0.7f, 0.7f, 1.4f, 0.6f, 2.6f, 0, lim, dizLoud },
         { "Ever buree", K_REED, WINDS, O_REED, 76, 5.0f, -6.5f, 3.4f, -3.0f, 0, 2.5f, 0.5f, 1500, 0.7f, 28, 5.0f, 0.4f, 1.5f, 1.0f, 0.9f, 1.4f, 0.5f, 2.0f, 0.8f, eve, eveLoud },
-        { "Throat singers", K_VOICE, WINDS, O_VOICE, 64, 4.5f, -7.5f, 1.6f, 0, 0, 2.5f, 0.55f, 1700, 0.5f, 12, 5.0f, 0.4f, 0.8f, 1.5f, 1.3f, 1.8f, 0.5f, 5.5f, 0.8f, thr, thrLoud },
+        { "Throat singers", K_VOICE, WINDS, O_VOICE, 64, 6.5f, -7.5f, 1.6f, 0, 0, 2.5f, 0.55f, 1700, 0.5f, 12, 5.0f, 0.4f, 0.8f, 1.5f, 1.3f, 1.8f, 0.5f, 5.5f, 0.8f, thr, thrLoud },
         { "Long song", K_VOICE, WINDS, O_VOICE, 84, 5.0f, -7.8f, 2.6f, 0, 0, 2.0f, 0.5f, 2600, 0.5f, 140, 5.1f, 0.4f, 3.2f, 1.0f, 1.1f, 2.0f, 0.8f, 5.0f, 0.8f, lon, thrLoud },
     } };
     return d;
@@ -273,7 +273,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
         if (focusW > 0.0f)
         {   // the merged formants: one harmonic stands out, everything above and beside it is held back
             const float x = (k * in.f0 - pl.focusHz) / in.f0;
-            db += focusW * (32.0f * fastExp (-x * x * 2.3f) - (k * in.f0 > 700.0f ? 9.0f : 5.0f));
+            db += focusW * (37.0f * fastExp (-x * x * 2.3f) - (k * in.f0 > 700.0f ? 9.0f : 5.0f));
         }
         if (pizz) db -= in.pizzT * 8.7f * 0.25f * A * (float) k / tau0;
         float a = fastExp2 (db * 0.1660964f);
@@ -331,6 +331,7 @@ inline int overtoneFor (float droneHz, float keyHz, int& shift, bool fresh)
         d += fresh ? 0.03f * std::fabs (std::log2 ((float) h / 8.5f)) : 0.3f * (float) std::abs (oct - shift);
         if (d < bestD) { bestD = d; best = h; bestOct = oct; }
     }
+    if (! fresh && bestD > 0.2f) return overtoneFor (droneHz, keyHz, shift, true);   // out of reach that way: start over
     if (fresh) shift = bestOct;
     return best;
 }
