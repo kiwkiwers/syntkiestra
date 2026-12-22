@@ -290,6 +290,10 @@ void SyntkiestraEditor::timerCallback()
     o->setProperty ("fig", fig);
     o->setProperty ("ks", (int) snap.keyswitch);
     o->setProperty ("routed", (int) snap.routedSections);
+    juce::Array<juce::var> ins;
+    for (int s = 0; s < sk::kNumSections; ++s) ins.add ((int) snap.instrument[s]);
+    o->setProperty ("ins", ins);
+    if (snap.overtone > 0 && snap.drone >= 0) o->setProperty ("ot", juce::Array<juce::var> { (int) snap.drone, (int) snap.overtone });
     browser.emitEventIfBrowserIsVisible ("engine", juce::var (o));
 }
 

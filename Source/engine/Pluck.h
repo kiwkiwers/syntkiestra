@@ -131,7 +131,7 @@ struct String
     float hpX = 0.0f, hpY = 0.0f;
 
     void prepare (float rate, uint32_t seed) { sr = rate; v.prepare ((int) (rate / 24.0f) + 8); h.prepare ((int) (rate / 24.0f) + 8); rng.seed (seed); reset(); }
-    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; }
+    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); quiet = 0; }
 
     void setPitch (float hz, int n)
     {   // glide the delay lines to the new length over the block

@@ -118,6 +118,11 @@ leave a gap shorter than **legato gap** (100 ms by default). Leave a longer gap 
 starts fresh. Each line moves on its own, so a note you hold stays exactly where it is while you play
 a melody against it, and sections whose line ends rest rather than jumping onto the held note.
 
+Several lines at once connect too: thirds, sixths, whole chords. Notes pressed together are matched to
+the notes before them as a group, upper to upper and lower to lower, without crossing. Your hands
+don't have to be exact; when two notes land a few milliseconds apart, the first waits up to 26 ms for
+the other while the old notes keep sounding. A note added to a held chord starts normally.
+
 **Transition** sets how long a move takes and **drama** how much of it you hear: low drama is a clean
 change of finger, high drama an expressive shift with the bow lightening, a dip in the breath, a horn
 smear or a trombone glissando. Strings, winds and brass each move their own way.
@@ -140,6 +145,16 @@ move between two sounds during a piece.
 
 ## The pages
 
+- **players**: who sits on the stage. **Orchestra** seats the symphony orchestra, a Chinese one (erhu,
+  zhonghu, gehu, pipa, dizi, sheng, suona) or a Mongolian one (morin khuur, ikh khuur, yatga, limbe,
+  throat singers, long song). The list below it shows every seat: click a name on the left to give
+  that seat another instrument, or on the right to choose what it morphs to. **Morph** slides every
+  player from the first instrument to the second, harmonic by harmonic. **Style** sets how strongly
+  the instruments follow their own habits (slides, grace notes, trills). **Loose unison** lets players
+  decorate the same melody each in their own way. **Overtones** sets what the throat singers do: with
+  *played*, the lowest key is their drone and the highest key picks the overtone they sing above it.
+  In the host the orchestra is called *instruments*, because *orchestra* is the arranger-off control
+  that chooses which families play.
 - **arrange**: who plays which note. Mode, style, voicing, doubling, lift for the melody. Sections
   divide into up to four parts (violins, horns, low brass), three (violas, celli, winds, trumpets) or
   two (basses), as long as enough players are seated; on the stage each part has its own shade.
@@ -218,6 +233,19 @@ explained in the line at the bottom as you hover it.
   a dip in level and brightness while the note changes, and overshoot for brass going up.
 - **Bodies** are banks of resonant filters per section (violin, viola, cello, bass, wind and brass
   formants). Brass gets an anti-aliased saturator for cuivré and loud playing.
+- **The Chinese and Mongolian instruments** (`Source/engine/World.h`) are additive too, but every player
+  carries their own resonances: a response curve with fine, narrow peaks that differ from player to
+  player, read at the frequency of every partial. Vibrato and slides move the partials across those
+  peaks, so each one shimmers its own way. The erhu's curve and noise are fitted to the CC0 recordings of
+  [sfzinstruments/aliexpress-erhu](https://github.com/sfzinstruments/aliexpress-erhu); the dizi, horsehead
+  fiddle, throat singing and long song follow published measurements; suona, guan, sheng, xiao, limbe
+  and ever buree are modelled from descriptions and related instruments. No recordings are included.
+- **Plucked instruments** (`Source/engine/Pluck.h`) are digital waveguides: two loops per string for its two
+  directions of vibration, a loss filter set from two decay times, allpass filters for the stiffness,
+  and a pluck as wide as the distance from the plucking point to the bridge. Decay and stiffness of the
+  guzheng are fitted to a CC0 recording.
+- **Morphing** blends two instruments harmonic by harmonic on a decibel scale, so the resonances of one
+  turn into those of the other instead of two sounds crossfading.
 - **The room**: direct sound and early reflections come from an image-source model of a shoebox
   room, computed for each section's seat and heard through an ORTF microphone pair. Moving a section
   crossfades to the new reflections. The tail is **CloudSeedCore** (Ghost Note Audio), run in fixed

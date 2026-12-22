@@ -468,6 +468,7 @@ struct Engine::Impl
     void restart()
     {
         resetVoices(); reseed(); insSnap = true; rngOt.seed (0x07u);
+        for (int i = 0; i < kSlots; ++i) strings[i].rng.seed (0x51A7u + (uint32_t) i * 977u);
         nowMs = 0.0; sampleCount = 0;
         wheel = wheelS = 0.0f; expr = exprS = 1.0f; breathCC = breathS = 0.0f;
         chPress = chPressS = 0.0f; chSlide = chSlideS = 0.5f; chBend = chBendS = 0.0f; chHasPress = chHasSlide = false;
@@ -2441,7 +2442,7 @@ struct Engine::Impl
         else st.setPitch (st.f0 > f0 * 1.7f ? f0 * 2.0f : f0, n);
         const float rel = P.released ? P.env / std::max (P.envAtRelease, 1.0e-6f) : 1.0f;
         // a struck string can't get louder by itself: the level is the one it was struck with
-        const float g = side * 2.1f * fastDbToGain (P.strDb + d.level) * std::sqrt (S.wPl) * rel;
+        const float g = side * 1.7f * fastDbToGain (P.strDb + d.level) * std::sqrt (S.wPl) * rel;
         P.strL = g * P.gainLT; P.strR = g * P.gainRT;
     }
 

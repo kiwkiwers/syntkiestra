@@ -250,6 +250,33 @@ int main (int argc, char** argv)
         }
     }
 
+    // the other orchestras: every section still plays, a plucked one rings out while the key is held
+    std::printf ("instruments:\n");
+    {
+        auto* world = findParam ("instruments"); auto* v1 = findParam ("violins i instrument"); auto* morph = findParam ("instrument morph"); auto* size = findParam ("size");
+        check (world != nullptr && v1 != nullptr && morph != nullptr && size != nullptr, "instrument parameters exist");
+        if (world != nullptr && v1 != nullptr && morph != nullptr && size != nullptr)
+        {
+            const float size0 = size->getValue();
+            auto quiet = [&] { play (3.0, [] (int k, juce::MidiBuffer& m) { if (k == 0) m.addEvent (juce::MidiMessage::allNotesOff (1), 0); }, rms); };
+            size->setValueNotifyingHost (1.0f);
+            for (int w = 1; w <= 2; ++w)
+            {
+                world->setValueNotifyingHost ((float) w / 2.0f);
+                quiet(); bad = play (3.0, chord, rms); printRms();
+                int playing = 0; for (int c = 1; c < 10; ++c) playing += db (rms[c]) > -60.0 ? 1 : 0;
+                check (bad == 0 && playing == 9, juce::String (world->getCurrentValueAsText() + " orchestra plays in every section").toRawUTF8());
+            }
+            for (int i = 0; i <= 20; ++i) if (v1->getText ((float) i / 20.0f, 64).equalsIgnoreCase ("pipa")) v1->setValueNotifyingHost ((float) i / 20.0f);
+            std::printf ("  violins i are now %s\n", v1->getCurrentValueAsText().toRawUTF8());
+            quiet(); play (1.0, chord, rms); const double struck = rms[1];
+            play (5.0, [] (int, juce::MidiBuffer&) {}, rms); play (1.0, [] (int, juce::MidiBuffer&) {}, rms);
+            std::printf ("  pipa %.0f dB when struck, %.0f dB after six seconds\n", db (struck), db (rms[1]));
+            check (db (struck) > -45.0 && db (rms[1]) < db (struck) - 25.0, "a plucked string rings out");
+            v1->setValueNotifyingHost (0.0f); world->setValueNotifyingHost (0.0f); size->setValueNotifyingHost (size0); quiet();
+        }
+    }
+
     // a session from 1.1: one brass section. Horns, trumpets and low brass all take its settings.
     std::printf ("session from 1.1:\n");
     {

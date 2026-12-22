@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.6.0
+
+Poly legato
+- Lines in thirds, sixths and whole chords now connect as smoothly as a single line. Notes pressed
+  together are matched to the notes before them as a group: the upper line continues the upper one,
+  the lower the lower one, and lines never cross. Before, notes that started together were taken
+  for a chord and every player started again.
+- Works with overlaps and with small gaps, and with hands that aren't quite together. Slowly rolled
+  chords and notes added to a held chord still start normally.
+
+Chinese and Mongolian orchestras
+- A new players page. Orchestra seats the symphony orchestra, a Chinese or a Mongolian one.
+- Chinese: gaohu, erhu, zhonghu, gehu, pipa, guzheng, ruan, dizi, xiao, sheng, suona, guan.
+- Mongolian: morin khuur, ikh khuur, yatga, limbe, ever buree, throat singers, long song.
+- Every seat can have its own instrument: click it in the list on the players page, or right-click a
+  section on the stage. Erhus with French horns, for example.
+- Fiddles, winds and voices have their own resonances, different for every player, so vibrato and
+  slides shimmer the way they do on real instruments. The erhu and guzheng are fitted to
+  measurements of real ones.
+- Plucked instruments are physical models of the string. Tremolo becomes the finger roll of the
+  pipa, and other techniques get their plucked counterparts.
+- Style sets how strongly the instruments follow their own habits: slides, grace notes, trills and
+  the way they start a note.
+
+Morphing
+- Morph turns every player from one instrument into another, harmonic by harmonic. Choose the second
+  orchestra with Morph to, or a second instrument for a single seat. It can be modulated.
+
+Playable overtones
+- With throat singers on stage, the lowest key is the drone and the highest key picks the overtone
+  they sing above it. Overtones can also wander by themselves.
+
+Loose unison
+- Players decorate the same melody each in their own way and at their own moment.
+
+Presets
+- A World category with 13 presets.
+
 ## 1.5.0
 
 Synth or orchestra
