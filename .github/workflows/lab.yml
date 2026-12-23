@@ -1,0 +1,23 @@
+name: lab
+on: [push]
+jobs:
+  drag:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory "$env:RUNNER_TEMP\nuget"
+      - shell: pwsh
+        run: cmake -S . -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP\nuget"
+      - run: cmake --build build --config Release --parallel --target draglab
+      - shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter draglab.exe | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          $p.WaitForExit(200000) | Out-Null
+          if (-not $p.HasExited) { $p.Kill(); Write-Host "killed" }
+          Get-Content "$env:TEMP\draglab.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: "${{ env.TEMP }}/lab*.png", if-no-files-found: ignore }
