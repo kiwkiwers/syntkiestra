@@ -57,6 +57,7 @@ sk::Settings toSettings (const juce::var& v)
     s.keyswitchStart = v.hasProperty ("ks") ? juce::jlimit (-1, 127 - (sk::tech::kKeyswitches + 6), (int) num (v["ks"], 12.0f)) : 12;
     s.keyswitchCc = v.hasProperty ("kscc") ? juce::jlimit (-1, 119, (int) num (v["kscc"], -1.0f)) : -1;
     s.outputs = i ("outs", 0, 0, 2);
+    s.readAhead = i ("ahead", 1, 0, 3);
     return s;
 }
 
@@ -160,7 +161,8 @@ SyntkiestraProcessor::SyntkiestraProcessor()
                           .withOutput ("woodwinds", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("horns", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("trumpets", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("low brass", juce::AudioChannelSet::stereo(), true)),
+                          .withOutput ("low brass", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("soloist", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, &undoManager, "syntkiestra", createLayout()),
       extra (new juce::DynamicObject())
 {
@@ -204,7 +206,14 @@ void SyntkiestraProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     engine.prepare (sampleRate, samplesPerBlock);
     monoScratch.setSize (2, juce::jmax (1, samplesPerBlock), false, true, true);
     pushExtraToEngine();
-    setLatencySamples (0);
+    updateLatency();
+}
+
+// Reading ahead delays everything; the host is told, and plays the rest of the project later to match.
+void SyntkiestraProcessor::updateLatency()
+{
+    const auto sr = getSampleRate();
+    setLatencySamples (sr > 0.0 ? sk::Engine::latencyFor (toSettings (getExtra ("settings")).readAhead, sr) : 0);
 }
 
 bool SyntkiestraProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -313,7 +322,7 @@ void SyntkiestraProcessor::setExtra (const juce::String& key, const juce::var& v
         if (auto* o = extra.getDynamicObject()) o->setProperty (key, value);
     }
     if (key == "stage") engine.pushStage (toStage (value));
-    else if (key == "settings") engine.pushSettings (toSettings (value));
+    else if (key == "settings") { engine.pushSettings (toSettings (value)); updateLatency(); }
     else if (key == "routes") engine.pushRoutes (toRoutes (value));
     else if (key == "figures") engine.pushFigures (toFigures (value));
     else if (key == "morphB") engine.pushMorph (toMorph (value));
@@ -398,6 +407,65 @@ void SyntkiestraProcessor::setStateInformation (const void* data, int sizeInByte
     }
     pushExtraToEngine();
     ++stateVersion;
+}
+
+// ---------------------------------------------------------------- the take, as a MIDI file
+juce::var SyntkiestraProcessor::takeInfo() const
+{
+    std::vector<sk::TakeNote> notes ((size_t) sk::Engine::kTakeMax);
+    sk::TakeInfo info;
+    const int n = engine.readTake (notes.data(), (int) notes.size(), info);
+    int count[sk::kNumSections] {}; double end = 0.0;
+    for (int i = 0; i < n; ++i) if (notes[(size_t) i].cc == 0) { ++count[notes[(size_t) i].section]; end = std::max (end, notes[(size_t) i].end); }
+    auto* o = new juce::DynamicObject();
+    juce::Array<juce::var> c; for (int x : count) c.add (x);
+    o->setProperty ("notes", c); o->setProperty ("beats", end); o->setProperty ("take", (int) info.take);
+    return juce::var (o);
+}
+
+// section -1: every section that played, one track each
+juce::File SyntkiestraProcessor::writeTake (int section) const
+{
+    std::vector<sk::TakeNote> notes ((size_t) sk::Engine::kTakeMax);
+    sk::TakeInfo info;
+    const int n = engine.readTake (notes.data(), (int) notes.size(), info);
+    constexpr int ppq = 960;
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote (ppq);
+    juce::MidiMessageSequence tempo;
+    tempo.addEvent (juce::MidiMessage::tempoMetaEvent ((int) std::lround (60.0e6 / std::max (20.0, info.bpm))));
+    tempo.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4));
+    if (section < 0) file.addTrack (tempo);
+    bool any = false;
+    const auto tick = [&] (double beat) { return std::max (0.0, std::round ((beat + info.barOffset) * ppq)); };
+    for (int s = 0; s < sk::kNumSections; ++s)
+    {
+        if (section >= 0 && s != section) continue;
+        juce::MidiMessageSequence seq; bool has = false;
+        if (section >= 0) seq.addSequence (tempo, 0.0);
+        seq.addEvent (juce::MidiMessage::textMetaEvent (3, lower (sk::kSections[s].name)));
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& t = notes[(size_t) i];
+            if (t.cc == 1) { seq.addEvent (juce::MidiMessage::controllerEvent (1, 1, t.vel).withTimeStamp (tick (t.start))); continue; }
+            if (t.section != s) continue;
+            has = true;
+            const double a = tick (t.start), b = std::max (a + 10.0, tick (t.end));
+            seq.addEvent (juce::MidiMessage::noteOn (1, (int) t.note, t.vel).withTimeStamp (a));
+            seq.addEvent (juce::MidiMessage::noteOff (1, (int) t.note).withTimeStamp (b));
+        }
+        if (! has) continue;
+        any = true; seq.sort(); seq.updateMatchedPairs(); file.addTrack (seq);
+    }
+    if (! any) return {};
+    const auto dir = presetFolder().getParentDirectory().getChildFile ("midi");
+    dir.createDirectory();
+    const auto name = "take " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S") + (section >= 0 ? " " + lower (sk::kSections[section].name) : juce::String()) + ".mid";
+    auto f = dir.getChildFile (name);
+    f.deleteFile();
+    if (auto out = f.createOutputStream()) { if (! file.writeTo (*out, section >= 0 ? 0 : 1)) return {}; }
+    else return {};
+    return f;
 }
 
 // ---------------------------------------------------------------- shared store

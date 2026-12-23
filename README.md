@@ -2,7 +2,7 @@
 
 A synth instrument with the vibe of an orchestra. You play chords; an arranger hands the notes to
 nine sections seated on a stage (violins I and II, violas, celli, basses, woodwinds, horns,
-trumpets, and trombones with tuba), and up to 53 individual players perform them, each with their own timing, tuning, vibrato, bow changes
+trumpets, and trombones with tuba), a soloist can step out in front, and up to 56 individual players perform them, each with their own timing, tuning, vibrato, bow changes
 and breathing. It isn't a sample library and doesn't try to sound like one: every player is a
 synth voice, shaped by the habits of real players.
 
@@ -83,8 +83,8 @@ techniques, quiet techniques, chord motion and long notes. It also switches by i
 
 ## Separate outputs
 
-syntkiestra has ten stereo outputs: main, then one per section (violins i, violins ii, violas, celli,
-basses, woodwinds, horns, trumpets, low brass). **Settings → Engine → Outputs**:
+syntkiestra has eleven stereo outputs: main, then one per section (violins i, violins ii, violas, celli,
+basses, woodwinds, horns, trumpets, low brass) and one for the soloist. **Settings → Engine → Outputs**:
 
 - **main**: everything on the main output (the default).
 - **sections**: every section on its own output, with its reflections; the hall tail and the bleed
@@ -95,6 +95,28 @@ basses, woodwinds, horns, trumpets, low brass). **Settings → Engine → Output
 In Ableton, add an audio track per section, set **Audio From** to the syntkiestra track and pick the
 section below it, and set **Monitor** to **In**. This setting is saved with each project, so other
 projects keep everything on the main output.
+
+## The arrangement as MIDI
+
+The **midi** button under the stage holds what every section has played since playback last started (or since the
+first note after a few seconds of silence): the arranger's voicing, divisi, harmony, counter-line, figures and
+walk-ins, with the dynamics as mod wheel. Drag the button into an empty part of Ableton's arrangement or session
+view for one track per section, or click it and drag a single section. The files are also kept in
+`Documents\syntkiestra\midi`. The clip starts on the bar in which you began to play.
+
+## Reading ahead
+
+**Ahead**, on the gesture page, sets how the players know what is coming:
+
+- **memory** (the default) adds no delay. The orchestra listens to your chords, and when a progression comes round
+  a second time it expects the next one. *Expects* with a chord name appears on the stage.
+- **½ s** and **1 s** delay everything you hear by that much, and the players read the notes in between. Ableton
+  compensates on playback, so a finished clip stays in time with the rest of the set. It cannot compensate for
+  notes you are playing, so switch it to memory while you record. The choice is saved with the project.
+
+**Foresight** sets what they do with it: an audible breath before an entrance, a swell into the next chord, a taper
+at the end of a phrase, slides that arrive on the beat, bow changes kept clear of the change. **Walk-ins** lets
+celli, violas and basses step to the next chord through a passing note.
 
 ## Arranger off
 
@@ -200,6 +222,10 @@ player to player, which is what your own offsets are for.
   key below A2 holds the drones, your top note is the tune, and on the uilleann pipes the notes between go to
   the regulators, the keyed pipes that play chords. With *key note* the drones sound under every note, on the
   root of your tuning (or of the key). *Off* leaves only the tune.
+  **Soloist** puts a tenth player in front of the orchestra who takes your *top note* or the *newest* one; the others
+  share the rest. Choose the instrument in the last row of the list, and its technique, figures and long notes on
+  their pages. **Ducking** sets how far the orchestra steps back while the soloist plays. The commands for every
+  section at once (keyswitches, the words above the keyboard, *all*) leave the soloist alone.
   In the host the orchestra is called *instruments*, because *orchestra* is the arranger-off control
   that chooses which families play.
 - **arrange**: who plays which note. Mode, style, voicing, doubling, lift for the melody. Sections
@@ -212,7 +238,8 @@ player to player, which is what your own offsets are for.
   one section of your choice walks through the scale on its own, at a rate locked to your tempo, and
   lands on a chord note when the harmony changes.
 - **gesture**: how a chord enters: bloom from the basses up, cascade down, ripple across the stage,
-  shimmer, swell, or rise (every player glides up into the chord). Spread, tempo sync, pedal point, 4–3 suspensions, humanise.
+  shimmer, swell, or rise (every player glides up into the chord). Spread, tempo sync, pedal point, 4–3 suspensions, humanise,
+  and **foresight**, **walk-ins** and **ahead** (see [Reading ahead](#reading-ahead)).
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
   settles as chords are held, weight, and **intensity**: a multiplier (×1 to ×4) on all of them plus
   timing, detune and colour wander, for players far more restless than real ones.

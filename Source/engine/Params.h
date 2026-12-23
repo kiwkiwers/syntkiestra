@@ -11,7 +11,7 @@
 
 namespace sk
 {
-constexpr int kNumSections = 9;
+constexpr int kNumSections = 10;   // the tenth is the soloist
 
 enum P : int
 {
@@ -90,6 +90,11 @@ enum P : int
     STEP_RATE, STEP_GLIDE,
     STEP0, STEP1, STEP2, STEP3, STEP4, STEP5, STEP6, STEP7,
     STEP8, STEP9, STEP10, STEP11, STEP12, STEP13, STEP14, STEP15,
+    // the soloist: a seat of its own, with everything the other seats have
+    TECH9, TAMT9, TPOS9, TRATE9, MUTE9, FIG9, FDIV9, FLEN9, FSHIFT9, CM9, CD9, CW9, LN9, IN9, IM9, LV9,
+    SOLOIST, ROOMFOR,
+    // knowing what comes: how far the players shape towards it, and how often inner voices walk into the next chord
+    FORESIGHT, WALKIN,
     NUM_PARAMS
 };
 
@@ -129,22 +134,22 @@ namespace conv
     float trateHz (float v);
 }
 
-constexpr int kTechIndex[kNumSections]  = { TECH0, TECH1, TECH2, TECH3, TECH4, TECH5, TECH6, TECH7, TECH8 };
-constexpr int kTamtIndex[kNumSections]  = { TAMT0, TAMT1, TAMT2, TAMT3, TAMT4, TAMT5, TAMT6, TAMT7, TAMT8 };
-constexpr int kTposIndex[kNumSections]  = { TPOS0, TPOS1, TPOS2, TPOS3, TPOS4, TPOS5, TPOS6, TPOS7, TPOS8 };
-constexpr int kTrateIndex[kNumSections] = { TRATE0, TRATE1, TRATE2, TRATE3, TRATE4, TRATE5, TRATE6, TRATE7, TRATE8 };
-constexpr int kMuteIndex[kNumSections]  = { MUTE0, MUTE1, MUTE2, MUTE3, MUTE4, -1, MUTE6, MUTE7, MUTE8 };
-constexpr int kLevelIndex[kNumSections] = { LV0, LV1, LV2, LV3, LV4, LV5, LV6, LV7, LV8 };
-constexpr int kFigIndex[kNumSections]   = { FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6, FIG7, FIG8 };
-constexpr int kFdivIndex[kNumSections]  = { FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6, FDIV7, FDIV8 };
-constexpr int kFlenIndex[kNumSections]  = { FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6, FLEN7, FLEN8 };
-constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6, FSHIFT7, FSHIFT8 };
-constexpr int kCmIndex[kNumSections]    = { CM0, CM1, CM2, CM3, CM4, CM5, CM6, CM7, CM8 };
-constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, CD7, CD8 };
-constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8 };
-constexpr int kLnIndex[kNumSections]    = { LN0, LN1, LN2, LN3, LN4, LN5, LN6, LN7, LN8 };
-constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8 };   // 0: as the orchestra, then world::Id + 1
-constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8 };
+constexpr int kTechIndex[kNumSections]  = { TECH0, TECH1, TECH2, TECH3, TECH4, TECH5, TECH6, TECH7, TECH8, TECH9 };
+constexpr int kTamtIndex[kNumSections]  = { TAMT0, TAMT1, TAMT2, TAMT3, TAMT4, TAMT5, TAMT6, TAMT7, TAMT8, TAMT9 };
+constexpr int kTposIndex[kNumSections]  = { TPOS0, TPOS1, TPOS2, TPOS3, TPOS4, TPOS5, TPOS6, TPOS7, TPOS8, TPOS9 };
+constexpr int kTrateIndex[kNumSections] = { TRATE0, TRATE1, TRATE2, TRATE3, TRATE4, TRATE5, TRATE6, TRATE7, TRATE8, TRATE9 };
+constexpr int kMuteIndex[kNumSections]  = { MUTE0, MUTE1, MUTE2, MUTE3, MUTE4, -1, MUTE6, MUTE7, MUTE8, MUTE9 };
+constexpr int kLevelIndex[kNumSections] = { LV0, LV1, LV2, LV3, LV4, LV5, LV6, LV7, LV8, LV9 };
+constexpr int kFigIndex[kNumSections]   = { FIG0, FIG1, FIG2, FIG3, FIG4, FIG5, FIG6, FIG7, FIG8, FIG9 };
+constexpr int kFdivIndex[kNumSections]  = { FDIV0, FDIV1, FDIV2, FDIV3, FDIV4, FDIV5, FDIV6, FDIV7, FDIV8, FDIV9 };
+constexpr int kFlenIndex[kNumSections]  = { FLEN0, FLEN1, FLEN2, FLEN3, FLEN4, FLEN5, FLEN6, FLEN7, FLEN8, FLEN9 };
+constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3, FSHIFT4, FSHIFT5, FSHIFT6, FSHIFT7, FSHIFT8, FSHIFT9 };
+constexpr int kCmIndex[kNumSections]    = { CM0, CM1, CM2, CM3, CM4, CM5, CM6, CM7, CM8, CM9 };
+constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, CD7, CD8, CD9 };
+constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8, CW9 };
+constexpr int kLnIndex[kNumSections]    = { LN0, LN1, LN2, LN3, LN4, LN5, LN6, LN7, LN8, LN9 };
+constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8, IN9 };   // 0: as the orchestra, then world::Id + 1
+constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8, IM9 };
 
 constexpr float tuneCents (float v) { return (v - 0.5f) * 200.0f; }   // own offsets, -100 .. +100
 
@@ -214,6 +219,7 @@ namespace texture
 // Long notes: what a player does with a note that is simply held
 namespace longnote { enum { STILL, WAVES, EVOLVE, EPISODES, SINKING, BLOSSOM }; inline float speed (float v) { return std::pow (2.0f, (v - 0.5f) * 4.0f); } }
 
+namespace soloist { enum { OFF, TOP, NEWEST }; }   // which note is the soloist's
 namespace drone { enum { LOW, KEY, OFF }; }   // what the drones of pipes and hurdy-gurdies stand on
 namespace overtone { enum { PLAYED, WANDER, OFF }; }   // where the throat singers' melody comes from
 

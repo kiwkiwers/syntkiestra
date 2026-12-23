@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.10.0
+
+A soloist
+- A tenth player can step out in front of the orchestra and take one of your notes: the top one, or the one you
+  played last. Any instrument, with its own technique, figures, long notes, level and place on the stage.
+- The orchestra gives way: ducking sets how much quieter and softer it plays while the soloist sounds.
+- Five presets, among them an erhu, a duduk and a low whistle in front of strings.
+
+Players who know what is coming
+- Memory, with no delay: once a progression comes round again, the orchestra expects what is next. The next chord
+  is shown under the name of the one you hold.
+- Half a second or a second, with that much latency: the players read ahead. Ableton moves the rest of the set to
+  match on playback. Switch it off while you record.
+- With either, players breathe in before an entrance, grow into the next chord, ease off at the end of a phrase
+  and reach the next note on the beat when they slide. Foresight sets how much.
+- Walk-ins: celli, violas and basses step into the next chord with a passing note.
+
+The arrangement as MIDI
+- What every section has just played, divisi, figures, harmony and counter-line included, is ready under the
+  stage as MIDI. Drag it into Ableton, one track per section, or take a single section.
+
+Also
+- An eleventh stereo output, for the soloist.
+
+Projects from older versions sound the same, except that a progression you repeat is now remembered. Turn that
+off with ahead, on the gesture page.
+
 ## 1.9.0
 
 Air

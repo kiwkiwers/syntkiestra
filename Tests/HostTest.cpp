@@ -58,10 +58,10 @@ int main (int argc, char** argv)
         std::printf (" %s(%d%s)", plugin->getBus (false, b)->getName().toRawUTF8(), plugin->getBus (false, b)->getNumberOfChannels(),
                      plugin->getBus (false, b)->isEnabled() ? "" : ", off");
     std::printf ("\nparameters: %d, latency: %d, tail: %.1f s\n", plugin->getParameters().size(), plugin->getLatencySamples(), plugin->getTailLengthSeconds());
-    check (plugin->getBusCount (false) == 10, "ten output buses: main and one per section");
+    check (plugin->getBusCount (false) == 11, "eleven output buses: main and one per section");
     plugin->enableAllBuses();
     const int outCh = plugin->getTotalNumOutputChannels();
-    check (outCh == 20, "all buses on gives twenty channels");
+    check (outCh == 22, "all buses on gives twenty-two channels");
     plugin->prepareToPlay (48000.0, 512);
 
     auto findParam = [&] (const juce::String& name) -> juce::AudioProcessorParameter*
@@ -167,6 +167,31 @@ int main (int argc, char** argv)
     bool all = true; for (int c = 1; c < 10; ++c) all = all && db (rms[c]) > -75.0;
     check (all, "each section plays on its own output");
     check (db (rms[0]) > -60.0, "main still carries the hall");
+
+    // reading ahead: the host is told how much later everything sounds
+    std::printf ("reading ahead:\n");
+    {
+        const auto withAhead = [&] (int mode)
+        {
+            juce::MemoryBlock s; plugin->getStateInformation (s);
+            auto x = pluginState (s);
+            auto extra = juce::JSON::parse (x->getStringAttribute ("extra"));
+            juce::var settings (new juce::DynamicObject());
+            settings.getDynamicObject()->setProperty ("outs", 1);
+            settings.getDynamicObject()->setProperty ("ahead", mode);
+            extra.getDynamicObject()->setProperty ("settings", settings);
+            x->setAttribute ("extra", juce::JSON::toString (extra, true));
+            const auto m = withPluginState (s, *x);
+            plugin->setStateInformation (m.getData(), (int) m.getSize());
+        };
+        withAhead (3);
+        std::printf ("  latency %d\n", plugin->getLatencySamples());
+        check (std::abs (plugin->getLatencySamples() - 48000) <= 512, "a second of latency when it reads a second ahead");
+        bad = play (3.0, chord, rms);
+        check (bad == 0 && db (rms[0]) > -50.0, "plays while reading ahead");
+        withAhead (1);
+        check (plugin->getLatencySamples() == 0, "no latency when it only remembers");
+    }
 
     // exports: the same part renders the same every time, whatever was played live before
     std::printf ("export:\n");

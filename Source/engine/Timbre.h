@@ -278,7 +278,7 @@ struct BodyBank
 // serial, but the chains are independent and vectorise four at a time.
 struct BodySimd
 {
-    static constexpr int kChains = 2 * kNumSections + 2;   // padded to a multiple of four
+    static constexpr int kChains = (2 * kNumSections + 3) & ~3;   // padded to a multiple of four
     alignas (16) float a1[kBodyModes][kChains] {}, a2[kBodyModes][kChains] {}, a3[kBodyModes][kChains] {}, km[kBodyModes][kChains] {};
     alignas (16) float ic1[kBodyModes][kChains] {}, ic2[kBodyModes][kChains] {};
 

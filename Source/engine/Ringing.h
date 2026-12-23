@@ -44,7 +44,7 @@ public:
             case world::BOUZOUKI:    return { 43, 12, 2.4f, 1.0f };
             default: break;
         }
-        static const int lo[kNumSections] = { 60, 57, 50, 43, 36, 60, 50, 55, 43 };
+        static const int lo[kNumSections] = { 60, 57, 50, 43, 36, 60, 50, 55, 43, 55 };
         return { lo[sec], 14, 3.0f, 1.2f };
     }
     void prepare (float rate)

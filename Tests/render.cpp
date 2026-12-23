@@ -54,6 +54,7 @@ int main (int argc, char** argv)
     Settings st; st.quality = 1;
     FigurePatterns figs {}; MorphTarget morph {};
     if (std::getenv ("NOLIM")) st.safeLimiter = false;
+    if (const char* ra = std::getenv ("READ")) st.readAhead = std::atoi (ra);   // 0 off, 1 memory, 2 half a second, 3 one second
     std::vector<Ev> ev;
     double len = 14.0;
     auto chord = [&] (double t0, double t1, std::initializer_list<int> notes, int vel = 96, int chan = 0)
@@ -407,6 +408,25 @@ int main (int argc, char** argv)
         at (8.5, "harm", 4); at (8.5, "scale", 1); at (8.5, "key", 3); at (8.5, "fig_v1", 0); at (8.5, "fig_v2", 0);
         const int mel[] = { 74, 76, 77, 79, 77, 76, 74 }; for (int i = 0; i < 7; ++i) chord (9.0 + 0.8 * i, 9.0 + 0.8 * i + 0.82, { mel[i] });
         len = 17.0;
+    }
+    if (scen == "ahead")
+    {   // a melody over a progression that comes round, read a second ahead: breaths, swells into the changes, walk-ins
+        st.readAhead = 3; setP ("size", 0.7f); setP ("foresight", 0.7f); setP ("walkin", 0.6f);
+        static const int c[4][4] = { { 45, 57, 60, 64 }, { 41, 57, 60, 65 }, { 48, 55, 60, 64 }, { 43, 55, 59, 62 } }, mel[8] = { 76, 72, 77, 76, 79, 76, 74, 71 };
+        for (int i = 0; i < 8; ++i) for (int n : c[i % 4]) chord (0.5 + 2.0 * i, 0.5 + 2.0 * i + (i == 3 ? 1.0 : 2.02), { n }, 80);
+        for (int i = 0; i < 16; ++i) if (i != 7) chord (0.5 + i, 1.5 + i + 0.02, { mel[i % 8] }, 92);
+        len = 20.0;
+    }
+    if (scen == "soloist")
+    {   // a tenth player in front of nine orchestras, following the top note, then the newest
+        setP ("size", 0.7f); setP ("soloist", 1); setP ("roomfor", 0.6f);
+        for (int i = 0; i < 9; ++i)
+        {
+            const double t = 0.2 + 2.4 * i;
+            at (t - 0.1, "world", (float) (i == 8 ? 10 : i)); if (i == 5) at (t - 0.1, "soloist", 2);
+            chord (t, t + 2.36, { 50, 57, 62, 66 }, 80); chord (t, t + 0.82, { 74 }, 95); chord (t + 0.8, t + 1.62, { 78 }, 100); chord (t + 1.6, t + 2.36, { 76 }, 90);
+        }
+        len = 25.0;
     }
     if (scen == "tuning")
     {   // scales that aren't twelve notes, a change of tuning under a held chord, ringing and buzzing on everything

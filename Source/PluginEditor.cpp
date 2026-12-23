@@ -176,6 +176,24 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
         if (a.size() >= 2) proc.engine.uiNote ((int) a[0], (int) a[1]);
         done (true);
     });
+    // ---- the take: drag it into the host, or find its file
+    o = o.withNativeFunction ("takeInfo", [this] (Args, Done done) { done (proc.takeInfo()); });
+    o = o.withNativeFunction ("takeDrag", [this] (Args a, Done done)
+    {
+        const auto f = proc.writeTake (a.size() >= 1 ? (int) a[0] : -1);
+        if (! f.existsAsFile()) { done (false); return; }
+        done (true);
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SyntkiestraEditor> (this), f]
+        {
+            if (safe != nullptr) juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, safe.getComponent());
+        });
+    });
+    o = o.withNativeFunction ("takeReveal", [this] (Args a, Done done)
+    {
+        const auto f = proc.writeTake (a.size() >= 1 ? (int) a[0] : -1);
+        if (f.existsAsFile()) f.revealToUser();
+        done (f.existsAsFile());
+    });
     o = o.withNativeFunction ("panic", [this] (Args, Done done) { proc.engine.panic(); done (true); });
     o = o.withNativeFunction ("midiLearn", [this] (Args a, Done done)
     {
@@ -290,6 +308,7 @@ void SyntkiestraEditor::timerCallback()
     o->setProperty ("fig", fig);
     o->setProperty ("ks", (int) snap.keyswitch);
     o->setProperty ("routed", (int) snap.routedSections);
+    if (snap.foresees > 0) o->setProperty ("ahead", juce::Array<juce::var> { (int) snap.foresees, (int) snap.nextNotes });
     juce::Array<juce::var> ins;
     for (int s = 0; s < sk::kNumSections; ++s) ins.add ((int) snap.instrument[s]);
     o->setProperty ("ins", ins);

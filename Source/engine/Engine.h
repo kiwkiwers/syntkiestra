@@ -29,6 +29,7 @@ struct Settings
     bool safeLimiter = true;
     int keyswitchStart = 12; // first keyswitch note (-1 = off); nine technique keys, then six chord-motion keys
     int keyswitchCc = -1;    // controller that picks the keyswitch slot (-1 = off)
+    int readAhead = 1;       // 0 off, 1 memory (a progression that comes round), 2 half a second, 3 one second
     int outputs = 0;         // 0 everything on the main output, 1 each section on its own output, 2 sections dry
 };
 
@@ -70,9 +71,19 @@ struct Snapshot
     int8_t motionKeyswitch = -1;   // last chord-motion keyswitch used
     int8_t instrument[kNumSections] {};   // who sits in each seat (world::Id), the main one while morphing
     int8_t overtone = 0, drone = -1;      // throat singing: the harmonic sung above the drone (0: none)
+    int8_t foresees = 0; uint16_t nextNotes = 0;   // 0: nothing, 1: remembers what comes next, 2: has read it; and which notes those are
     uint16_t routedSections = 0;   // bit s: section s is on its own output
     float cpu = 0.0f;              // fraction of the block time used
 };
+
+// What the sections have played, for dragging out as MIDI. A take starts with the host's playback, or with the
+// first note after a longer silence.
+struct TakeNote
+{
+    uint32_t take = 0; uint8_t section = 0, note = 0, vel = 0, cc = 0;   // cc 1: not a note but the dynamics, in vel
+    double start = 0.0, end = 0.0;   // beats from the start of the take
+};
+struct TakeInfo { uint32_t take = 0; double barOffset = 0.0, bpm = 120.0; };   // where in its bar the take began
 
 // The engine changes a host parameter itself (keyswitches): the wrapper applies these after process().
 struct ParamRequest { int index = -1; float value = 0.0f; };
@@ -92,6 +103,8 @@ public:
     // the host is rendering (export, freeze): best quality, and the randomness starts from the
     // same seeds every time, so two exports of the same clip are identical
     void setOffline (bool offline);
+    // reading ahead: how many samples later than they arrive notes sound (report it to the host as latency)
+    static int latencyFor (int readAhead, double sampleRate);
     // outputs: [main L, main R, then L and R for each section]; a section pair may be null
     // (output not active), the main pair never is.
     void process (float* const* outputs, int numSamples, const MidiEvent* events, int numEvents);
@@ -108,6 +121,8 @@ public:
     void uiNote (int note, int velocity);   // on-screen keyboard; velocity 0 = note off
     void panic();
     bool readSnapshot (Snapshot& out) const;
+    int readTake (TakeNote* out, int max, TakeInfo& info) const;   // the last take, oldest note first
+    static constexpr int kTakeMax = 1 << 15;
     const char* renderPath() const;          // "avx2", "sse" or "scalar"
 
     struct Impl;

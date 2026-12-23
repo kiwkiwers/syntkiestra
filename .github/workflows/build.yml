@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning irish korean medieval session longnotes quiet bariolage
+  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning irish korean medieval session longnotes quiet bariolage ahead soloist
 
 jobs:
   windows:
@@ -39,6 +39,27 @@ jobs:
           $exe = Get-ChildItem -Recurse build -Filter syntkiestra_host_test.exe | Select-Object -First 1
           & $exe.FullName build\syntkiestra_artefacts\Release\VST3\syntkiestra.vst3
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Interface (a picture of the standalone in the real web view)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "resolution stays" }
+          $p = Start-Process -FilePath build\syntkiestra_artefacts\Release\Standalone\syntkiestra.exe -PassThru
+          Start-Sleep -Seconds 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $m = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($m).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $m.Save("$PWD\interface.png")
+          Write-Host ("running: " + (-not $p.HasExited))
+          if (-not $p.HasExited) { $p.Kill() }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interface
+          path: interface.png
+          if-no-files-found: ignore
 
       - name: Package
         shell: pwsh

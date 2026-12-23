@@ -21,8 +21,8 @@ constexpr RoomGeo kRooms[3] = {
 
 struct StageLayout
 {
-    float pan[kNumSections] { -0.92f, -0.37f, 0.34f, 0.92f, 0.95f, -0.03f, -0.5f, 0.12f, 0.62f };
-    float depth[kNumSections] { 0.37f, 0.37f, 0.37f, 0.37f, 0.74f, 0.68f, 0.86f, 0.93f, 0.9f };
+    float pan[kNumSections] { -0.92f, -0.37f, 0.34f, 0.92f, 0.95f, -0.03f, -0.5f, 0.12f, 0.62f, -0.30f };
+    float depth[kNumSections] { 0.37f, 0.37f, 0.37f, 0.37f, 0.74f, 0.68f, 0.86f, 0.93f, 0.9f, 0.13f };
     uint8_t mute[kNumSections] {};
     uint8_t solo[kNumSections] {};
     float listenerX = 0.0f, listenerY = 1.0f;   // direction from the podium, normalised
@@ -157,8 +157,8 @@ private:
     struct SecTaps { int d[kTaps]; float gl[kTaps], gr[kTaps]; };
     struct TapSet { SecTaps t[kNumSections]; };
     // horns face their bells away from the audience: less direct sound, more room. Trumpets point at you.
-    static constexpr float kDirect[kNumSections] = { 1, 1, 1, 1, 1, 1, 0.62f, 1.08f, 0.95f };
-    static constexpr float kEr[kNumSections]     = { 1, 1, 1, 1, 1, 1, 1.45f, 0.95f, 1.05f };
+    static constexpr float kDirect[kNumSections] = { 1, 1, 1, 1, 1, 1, 0.62f, 1.08f, 0.95f, 1.1f };
+    static constexpr float kEr[kNumSections]     = { 1, 1, 1, 1, 1, 1, 1.45f, 0.95f, 1.05f, 0.85f };
     TapSet sets[2];
     int cur = 0, fadePos = kFade;
     bool haveGeo = false, havePending = false;
@@ -166,7 +166,7 @@ private:
     float sr = 48000.0f;
     DelayBuf er[kNumSections], dirL[kNumSections], dirR[kNumSections], bleedBufL, bleedBufR;
     OnePoleLP airL[kNumSections], airR[kNumSections], erAirL[kNumSections], erAirR[kNumSections], bleedLp[2];
-    float dDel[kNumSections] {}, dDelT[kNumSections] {}, dGain[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1 }, dGainT[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1 }, panT[kNumSections] {};
+    float dDel[kNumSections] {}, dDelT[kNumSections] {}, dGain[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, dGainT[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, panT[kNumSections] {};
     int quietCount[kNumSections] {};
     float smoothK = 0.001f;
 
@@ -219,14 +219,14 @@ private:
         {
             const V3 v { src[s].x - lis.x, src[s].y - lis.y, src[s].z - lis.z };
             rr[s] = std::sqrt (v.x * v.x + v.y * v.y + v.z * v.z);
-            rmin = std::min (rmin, rr[s]);
+            if (s != SO) rmin = std::min (rmin, rr[s]);   // the soloist stands closer than anyone, and moves nobody else
             float gl, gr; cardioids (v, rr[s], gl, gr);
             panT[s] = clampf ((gr - gl) / std::max (gr + gl, 1e-3f) * 1.25f, -1.0f, 1.0f);
         }
         for (int s = 0; s < kNumSections; ++s)
         {
-            dDelT[s] = (rr[s] - rmin) / 343.0f * sr;
-            dGainT[s] = std::pow (rmin / rr[s], 0.85f);
+            dDelT[s] = std::max (0.0f, rr[s] - rmin) / 343.0f * sr;
+            dGainT[s] = std::min (1.6f, std::pow (rmin / rr[s], 0.85f));
             const float air = clampf (20000.0f * std::exp (-rr[s] / 55.0f), 3000.0f, 20000.0f);
             airL[s].setCutoff (air, sr); airR[s].setCutoff (air, sr);
             if (snap) { dDel[s] = dDelT[s]; dGain[s] = dGainT[s]; }
@@ -245,13 +245,13 @@ private:
         for (int s = 0; s < kNumSections; ++s)
         {
             const float dx = src[s].x - lis.x, dy = src[s].y - lis.y, dz = src[s].z - lis.z;
-            rdir[s] = std::sqrt (dx * dx + dy * dy + dz * dz); rmin = std::min (rmin, rdir[s]);
+            rdir[s] = std::sqrt (dx * dx + dy * dy + dz * dz); if (s != SO) rmin = std::min (rmin, rdir[s]);
         }
         auto img = [] (float p, int n, float len) { return n == 0 ? p : (n < 0 ? -p : 2.0f * len - p); };
         for (int s = 0; s < kNumSections; ++s)
         {
             int k = 0;
-            const float dg = std::pow (rmin / rdir[s], 0.85f);
+            const float dg = std::min (1.6f, std::pow (rmin / rdir[s], 0.85f));
             for (int nx = -1; nx <= 1; ++nx)
                 for (int ny = -1; ny <= 1; ++ny)
                     for (int nz = -1; nz <= 1; ++nz)
@@ -263,7 +263,7 @@ private:
                         const float r = std::sqrt (v.x * v.x + v.y * v.y + v.z * v.z);
                         float gl, gr; cardioids (v, r, gl, gr);
                         const float a = dg * (rdir[s] / r) * std::pow (beta, (float) order) * 1.2f;
-                        out.t[s].d[k] = std::min (kErLen - 4, (int) ((r - rmin) / 343.0f * sr));
+                        out.t[s].d[k] = std::clamp ((int) ((r - rmin) / 343.0f * sr), 0, kErLen - 4);
                         out.t[s].gl[k] = a * gl; out.t[s].gr[k] = a * gr;
                         ++k;
                     }

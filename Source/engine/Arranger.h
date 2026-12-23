@@ -21,11 +21,13 @@ constexpr SectionInfo kSections[kNumSections] = {
     { "br", "Horns", 41, 77, 4, 1.8f, BRASS },
     { "tp", "Trumpets", 55, 84, 3, 2.6f, BRASS },
     { "lb", "Low brass", 28, 70, 4, 0.6f, BRASS },
+    { "so", "Soloist", 28, 100, 3, 4.0f, STRINGS },   // one player (three when it takes that many to work a set of pipes)
 };
-constexpr int kTotalPlayers = 53;
+constexpr int kTotalPlayers = 56;
 constexpr int kMaxChairs = 64;
-constexpr int kPlayerBase[kNumSections] = { 0, 10, 18, 25, 31, 36, 42, 46, 49 };
-enum SecId { V1, V2, VA, VC, CB, WW, HN, TP, LB };
+constexpr int kPlayerBase[kNumSections] = { 0, 10, 18, 25, 31, 36, 42, 46, 49, 53 };
+enum SecId { V1, V2, VA, VC, CB, WW, HN, TP, LB, SO };
+constexpr int kSeatedSections = 9;   // the orchestra without the soloist
 
 inline bool familyOn (int family, float size, int style)
 {
@@ -38,6 +40,7 @@ inline bool familyOn (int family, float size, int style)
 inline bool sectionOn (int s, float size, int style, float early = 0.0f)
 {
     if (early > 0.0f && size > early) return true;
+    if (s == SO) return false;   // the soloist has a switch of their own
     if (! familyOn (kSections[s].family, size, style)) return false;
     if (s == LB) return size > (style == 1 ? 0.59f : style == 2 ? 0.95f : style == 3 ? 0.97f : 0.74f);
     if (s == TP) return size > (style == 1 ? 0.63f : style == 2 ? 0.97f : style == 3 ? 0.99f : 0.79f);
@@ -53,7 +56,7 @@ inline int playersFor (int s, float size)
 // Divisi: a section splits into at most this many lines, and never into more lines than it has
 // seated players (so every note always has someone playing it).
 constexpr int kMaxVoices = 4;
-constexpr int kDivisiCap[kNumSections] = { 4, 4, 3, 3, 2, 3, 4, 3, 4 };
+constexpr int kDivisiCap[kNumSections] = { 4, 4, 3, 3, 2, 3, 4, 3, 4, 1 };
 
 struct ArrNote { int midi = 0; int src = 0; float g = 1.0f; int role = 0; };   // g: level in this section (zone crossfades); role: world::Role
 struct Arrangement
@@ -66,7 +69,7 @@ struct Arrangement
 struct ArrangeSettings
 {
     int mode = 0, style = 0, voicing = 1; float dbl = 0.4f, size = 0.6f;
-    int seated[kNumSections] { 10, 8, 7, 6, 5, 6, 4, 3, 4 };   // players seated per section
+    int seated[kNumSections] { 10, 8, 7, 6, 5, 6, 4, 3, 4, 1 };   // players seated per section
     float early[kNumSections] {};
     int cap (int s) const { return std::max (1, std::min (kDivisiCap[s], seated[s])); }
 };
@@ -97,7 +100,7 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
 
     if (a.mode == 1)   // tutti
     {
-        for (int s = 0; s < kNumSections; ++s)
+        for (int s = 0; s < kSeatedSections; ++s)
             for (int i = 0; i < k; ++i)
                 if (notes[i].midi >= kSections[s].lo && notes[i].midi <= kSections[s].hi) add (s, notes[i].midi, notes[i].src);
         return;
@@ -174,12 +177,13 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
 // Like a tutti patch: each note is played by the sections whose zone covers it. Zones overlap, and
 // a section fades out over a few semitones past the edge of its zone, so a scale up the keyboard
 // passes from basses to celli to violas to violins without a jump.
-constexpr int kZone[kNumSections][2] = { { 67, 100 }, { 60, 93 }, { 48, 66 }, { 36, 59 }, { 28, 47 }, { 57, 96 }, { 43, 70 }, { 60, 84 }, { 28, 55 } };
+constexpr int kZone[kNumSections][2] = { { 67, 100 }, { 60, 93 }, { 48, 66 }, { 36, 59 }, { 28, 47 }, { 57, 96 }, { 43, 70 }, { 60, 84 }, { 28, 55 }, { 28, 100 } };
 constexpr float kZoneFade = 4.0f;
-constexpr bool kSplitLow[kNumSections] = { false, false, false, true, true, false, true, false, true };   // left hand in Split
+constexpr bool kSplitLow[kNumSections] = { false, false, false, true, true, false, true, false, true, false };   // left hand in Split
 
 inline bool inOrchestra (int s, int orch)
 {
+    if (s == SO) return false;
     const int f = kSections[s].family;
     switch (orch)
     {

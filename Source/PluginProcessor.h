@@ -66,6 +66,10 @@ public:
     static bool deletePreset (const juce::String& name);  // moves the file to the recycle bin
     static juce::var readPresetFile (const juce::File& f); // null if it isn't a preset
 
+    // the take: what every section played since playback started, as a MIDI file in Documents/syntkiestra/midi
+    juce::var takeInfo() const;
+    juce::File writeTake (int section) const;   // -1: all sections, one track each
+
 private:
     std::vector<std::atomic<float>*> raw;
     std::vector<juce::RangedAudioParameter*> params;
@@ -75,6 +79,7 @@ private:
     mutable juce::CriticalSection extraLock;
 
     void pushExtraToEngine();
+    void updateLatency();
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SyntkiestraProcessor)

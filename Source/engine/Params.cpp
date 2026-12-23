@@ -114,15 +114,15 @@ static std::vector<ParamDef> build()
     C (SHORTS, "shorts", "Shorts", 0.6f);
     C (SCOOP, "scoop", "Scoop", 0.5f);
 
-    const char* secIds[kNumSections]   = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
-    const char* secNames[kNumSections] = { "Violins I", "Violins II", "Violas", "Celli", "Basses", "Woodwinds", "Horns", "Trumpets", "Low brass" };
+    const char* secIds[kNumSections]   = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb", "so" };
+    const char* secNames[kNumSections] = { "Violins I", "Violins II", "Violas", "Celli", "Basses", "Woodwinds", "Horns", "Trumpets", "Low brass", "Soloist" };
     const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow", "Whisper", "Air only", "Ice", "Ricochet", "Patter" };
     const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks", "Trill 1/2", "Trill 1", "Air only", "Colour trill", "Whistle tones" };
     const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre", "Trill 1/2", "Trill 1", "Rip", "Air only", "Colour trill" };
     for (int s = 0; s < kNumSections; ++s)
     {
         const std::string id = secIds[s], nm = secNames[s];
-        const bool strings = s < 5, winds = s == 5;
+        const bool strings = kSections[s].family == STRINGS, winds = kSections[s].family == WINDS;
         H (kTechIndex[s], "t_" + id, nm + " technique", 0, strings ? techStrings : (winds ? techWinds : techBrass));
         C (kTamtIndex[s], "ta_" + id, nm + " amount", 1.0f);
         C (kTposIndex[s], "tp_" + id, nm + (strings ? " bow position" : " embouchure"), 0.5f);
@@ -166,6 +166,10 @@ static std::vector<ParamDef> build()
     C (BUZZ, "buzz", "Buzzing bridge", 0.5f);
     H (DRONES, "drones", "Drones", 0, { "Low key", "Key note", "Off" });
     C (LILT, "lilt", "Lilt", 0.0f);
+    H (SOLOIST, "soloist", "Soloist", 0, { "Off", "Top note", "Newest note" });
+    C (ROOMFOR, "roomfor", "Room for the soloist", 0.5f);
+    C (FORESIGHT, "foresight", "Foresight", 0.5f);
+    C (WALKIN, "walkin", "Walk-ins", 0.0f);
 
     std::vector<std::string> scales;
     for (const auto& t : tuning::presets()) scales.push_back (t.name);
@@ -314,7 +318,7 @@ std::string formatParam (int i, float v)
     }
     if (i >= TU0 && i <= TU11) { std::snprintf (b, sizeof b, "%+.0f cents", tuneCents (v)); return b; }
     if (inList (i, kTrateIndex)) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v)); return b; }
-    if (i == TPOS0 || i == TPOS1 || i == TPOS2 || i == TPOS3 || i == TPOS4)
+    if (i == TPOS0 || i == TPOS1 || i == TPOS2 || i == TPOS3 || i == TPOS4 || i == TPOS9)
     {
         if (v < 0.47f) std::snprintf (b, sizeof b, "Sul tasto %d", (int) std::lround ((0.5f - v) * 200));
         else if (v > 0.53f) std::snprintf (b, sizeof b, "Sul pont %d", (int) std::lround ((v - 0.5f) * 200));
