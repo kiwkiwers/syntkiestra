@@ -69,7 +69,7 @@ b.onpointerdown=()=>E('drag',1);c.ondragstart=e=>{e.preventDefault();E('drag',1)
             std::vector<std::byte> b (page.getNumBytesAsUTF8()); memcpy (b.data(), page.toRawUTF8(), b.size());
             return WebBrowserComponent::Resource { std::move (b), "text/html" };
         }))
-    { addAndMakeVisible (web); setSize (480, 420); }
+    { addAndMakeVisible (web); web.goToURL (WebBrowserComponent::getResourceProviderRoot()); setSize (480, 420); }
     void resized() override { web.setBounds (getLocalBounds()); }
     void go()
     {

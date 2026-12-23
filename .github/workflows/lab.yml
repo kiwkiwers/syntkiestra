@@ -18,6 +18,7 @@ jobs:
           $p.WaitForExit(200000) | Out-Null
           if (-not $p.HasExited) { $p.Kill(); Write-Host "killed" }
           Get-Content "$env:TEMP\draglab.txt"
+          New-Item -ItemType Directory -Force shots | Out-Null; Copy-Item "$env:TEMP\lab*.png" shots
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: "${{ env.TEMP }}/lab*.png", if-no-files-found: ignore }
+        with: { name: shots, path: shots, if-no-files-found: ignore }
