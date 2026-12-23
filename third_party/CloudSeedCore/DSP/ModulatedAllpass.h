@@ -24,6 +24,9 @@ THE SOFTWARE.
 
 #include "ModulatedAllpass.h"
 #include "Utils.h"
+#if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+ #include <emmintrin.h>
+#endif
 #include <algorithm>
 #include <vector>
 #include <cmath>
@@ -67,8 +70,8 @@ inline double ModSin(double phase)
 		float ModAmount;
 		float ModRate;
 
-		bool InterpolationEnabled;
-		bool ModulationEnabled;
+		bool InterpolationEnabled = false;
+		bool ModulationEnabled = false;
 
 		ModulatedAllpass()
 		{
@@ -139,7 +142,40 @@ inline double ModSin(double phase)
 
 		void ProcessWithMod(float* input, float* output, int sampleCount)
 		{
-			for (int i = 0; i < sampleCount; i++)
+			int i = 0;
+#if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+			// syntkiestra patch 9: four samples at a time between two modulation updates and away from the end of the
+			// buffer. The same sums in the same order, so the result is the same to the last bit.
+			if (InterpolationEnabled)
+			{
+				const __m128 fb = _mm_set1_ps(Feedback);
+				while (i < sampleCount)
+				{
+					if (samplesProcessed >= ModulationUpdateRate) { Update(); samplesProcessed = 0; }
+					int idxA = index - delayA; idxA += DelayBufferSize * (idxA < 0);
+					int idxB = index - delayB; idxB += DelayBufferSize * (idxB < 0);
+					int run = std::min(sampleCount - i, ModulationUpdateRate - (int)samplesProcessed);
+					run = std::min(run, DelayBufferSize - std::max(index, std::max(idxA, idxB)));
+					float* const b = delayBuffer.data(); const int n4 = std::min(delayA, delayB) >= 4 ? run & ~3 : 0;
+					const __m128 ga = _mm_set1_ps(gainA), gb = _mm_set1_ps(gainB);
+					int k = 0;
+					for (; k < n4; k += 4)
+					{
+						const __m128 d = _mm_add_ps(_mm_mul_ps(_mm_loadu_ps(b + idxA + k), ga), _mm_mul_ps(_mm_loadu_ps(b + idxB + k), gb));
+						const __m128 v = _mm_add_ps(_mm_loadu_ps(input + i + k), _mm_mul_ps(d, fb));
+						_mm_storeu_ps(b + index + k, v); _mm_storeu_ps(output + i + k, _mm_sub_ps(d, _mm_mul_ps(v, fb)));
+					}
+					for (; k < run; ++k)
+					{
+						const float d = b[idxA + k] * gainA + b[idxB + k] * gainB, v = input[i + k] + d * Feedback;
+						b[index + k] = v; output[i + k] = d - v * Feedback;
+					}
+					i += run; index += run; if (index >= DelayBufferSize) index -= DelayBufferSize; samplesProcessed += run;
+				}
+				return;
+			}
+#endif
+			for (; i < sampleCount; i++)
 			{
 				if (samplesProcessed >= ModulationUpdateRate)
 				{

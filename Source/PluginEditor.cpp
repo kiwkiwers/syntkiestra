@@ -184,7 +184,7 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
     o = o.withNativeFunction ("instReveal", [] (Args a, Done done) { workshop::reveal (a.size() >= 1 ? a[0].toString() : juce::String()); done (true); });
     // teaching: the page decodes the recordings and sends them one by one, then asks for the instrument
     o = o.withNativeFunction ("learnClear", [this] (Args, Done done) { teacher.clear(); done (true); });
-    o = o.withNativeFunction ("learnClip", [this] (Args a, Done done) { done (a.size() >= 2 && teacher.add ((double) a[0], a[1].toString())); });
+    o = o.withNativeFunction ("learnClip", [this] (Args a, Done done) { done (a.size() >= 2 && teacher.add ((double) a[0], a[1].toString(), a.size() > 2 ? (int) a[2] : -1)); });
     o = o.withNativeFunction ("learnProgress", [this] (Args, Done done) { done ((double) teacher.progress()); });
     o = o.withNativeFunction ("learnCancel", [this] (Args, Done done) { teacher.cancel(); done (true); });
     o = o.withNativeFunction ("learnRun", [this] (Args a, Done done)

@@ -24,7 +24,7 @@ jobs:
         run: cmake -S . -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP\nuget" -DSYNTKIESTRA_HOST_TEST=ON
 
       - name: Build
-        run: cmake --build build --config Release --parallel --target syntkiestra_VST3 syntkiestra_Standalone syntkiestra_render syntkiestra_learn_test syntkiestra_host_test
+        run: cmake --build build --config Release --parallel --target syntkiestra_VST3 syntkiestra_Standalone syntkiestra_render syntkiestra_learn_test syntkiestra_workshop_test syntkiestra_host_test
 
       - name: Engine test
         shell: pwsh
@@ -37,6 +37,8 @@ jobs:
         shell: pwsh
         run: |
           $exe = Get-ChildItem -Recurse build -Filter syntkiestra_learn_test.exe | Select-Object -First 1
+          & $exe.FullName; if ($LASTEXITCODE -ne 0) { exit 1 }
+          $exe = Get-ChildItem -Recurse build -Filter syntkiestra_workshop_test.exe | Select-Object -First 1
           & $exe.FullName; if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Host test (loads the VST3 like a DAW)

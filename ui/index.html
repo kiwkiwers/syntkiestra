@@ -106,6 +106,12 @@ canvas{display:block}
 .lgc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px}.lgc div{display:flex;align-items:baseline;gap:7px}.lgc .dot{position:relative;top:-1px}.lgc small{color:var(--dim);font-size:13px}
 .tab svg.lock{position:absolute;top:-3px;right:-10px;width:10px;height:10px;opacity:0;color:var(--dim);pointer-events:none}
 .tab svg.lock.on{opacity:1;color:var(--c7)}
+#tabs{font-size:13px;align-items:center}#tabs .hm0{width:16px;height:16px;color:var(--dim);transition:color .2s}#tabs [data-page=home]:hover .hm0,#tabs .tab.on .hm0{color:var(--ink)}#findb{color:var(--dim)}#findb:hover,#findb.on{color:var(--ink)}
+.map.go{background:none;border:0;padding:0;font:inherit;font-size:14px;cursor:pointer;text-align:left}.map.go:hover span,.map.go:focus-visible span{text-decoration:underline;text-underline-offset:3px}
+@keyframes found{0%{background:rgba(255,255,255,.16)}100%{background:rgba(255,255,255,0)}}.found{animation:found 1.6s var(--ease)}
+#find{position:absolute;z-index:10;right:28px;top:110px;width:430px;background:var(--chip);border-radius:2px;padding:10px;box-shadow:0 16px 44px rgba(0,0,0,.45);animation:fade .15s var(--ease)}#find[hidden]{display:none}
+#find .field{width:100%;box-sizing:border-box}#fl{list-style:none;margin:8px 0 0;padding:0}
+#fl li{display:grid;grid-template-columns:9px 1fr auto;gap:2px 9px;align-items:baseline;padding:6px 8px;border-radius:2px;cursor:pointer;font-size:15px}#fl li.on{background:var(--chip2)}#fl li b{font-weight:400}#fl li em{font-style:normal;color:var(--dim);font-size:13px}#fl li p{grid-column:2/4;margin:0;color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#fl .none{display:block;color:var(--dim);cursor:default}
 #tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));height:158px}
 #tiles.p9{grid-template-columns:repeat(9,minmax(0,1fr))}
 #tiles.p9 [data-p^="fig_"] .opts.cols{gap:0 8px}
@@ -263,8 +269,8 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
 .ws i{grid-column:1/3;height:10px;background:var(--track);position:relative;display:block}.ws i::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--faint)}.ws i u{position:absolute;top:0;bottom:0;background:var(--c)}
 .wseats{display:flex;flex-wrap:wrap;gap:4px}.wseats button{background:var(--chip);border:0;border-radius:2px;padding:4px 8px;font-size:13px;color:var(--dim);cursor:pointer}.wseats button:hover{color:var(--ink)}.wseats button.on{color:var(--bg);background:var(--c)}
 #wside .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
-.wdrop{flex:none;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px dashed var(--faint);border-radius:2px;color:var(--dim);cursor:pointer;font-size:14px;text-align:center}.wdrop:hover,.wdrop.over{border-color:var(--c2);color:var(--ink)}.wdrop b{font-weight:400;font-size:19px;color:var(--ink)}
-#wlearn .row{display:flex;align-items:center;gap:16px;margin:16px 0;font-size:15px}#wlearn p{margin:0 0 8px;font-size:14px;color:var(--dim);max-width:62ch}
+.wdrop{flex:none;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px dashed var(--faint);border-radius:2px;color:var(--dim);cursor:pointer;font-size:14px;text-align:center}.wdrop.has{height:78px}.wdrop:hover,.wdrop.over{border-color:var(--c2);color:var(--ink)}.wdrop b{font-weight:400;font-size:19px;color:var(--ink)}
+.wfiles{max-height:190px;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:2px 26px;margin:0 0 12px}.wfiles>div{display:flex;align-items:center;gap:8px;font-size:14px;min-width:0}.wfiles span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wfiles em{font-style:normal;color:var(--faint);font-size:13px}.wfiles .chip{height:24px;padding:0 8px;font-size:13px;min-width:62px}.wfiles [data-fx]{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px}.wfiles [data-fx]:hover{color:var(--ink)}#wlearn .row{display:flex;align-items:center;gap:16px;margin:16px 0;font-size:15px}#wlearn p{margin:0 0 8px;font-size:14px;color:var(--dim);max-width:62ch}
 .wbar{height:6px;background:var(--track);position:relative}.wbar i{position:absolute;left:0;top:0;bottom:0;background:var(--c2);width:0}
 .sg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;overflow:auto}
 .sg h3,.hg h3{font-size:15px;font-weight:400;margin:0 0 6px;display:flex;align-items:center;gap:8px}
@@ -319,7 +325,9 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
       <dt>Drag up or down</dt><dd>Change a value. Hold Shift for fine steps.</dd>
       <dt>Double-click</dt><dd>Back to the default, marked by the faint tick on the left of each bar. The small arrow on the right points at the value you hear now, modulation included.</dd>
       <dt>Scroll wheel</dt><dd>Nudge a value.</dd>
-      <dt>Right-click</dt><dd>Type a value, MIDI learn, copy and paste.</dd>
+      <dt>Right-click</dt><dd>Type a value, pin to home, MIDI learn, copy and paste.</dd>
+      <dt>Home</dt><dd>Eight controls that matter for the sound you loaded. Pin your own from the right-click menu.</dd>
+      <dt>/</dt><dd>Find any control, instrument, technique or setting by typing a word for it.</dd>
       <dt>Hover a word</dt><dd>Preview it in the graph before you choose it.</dd>
       <dt>Modulate</dt><dd>Right-click any control and choose Modulate, or use the Mod page.</dd>
       <dt>Right-click a page</dt><dd>Lock it, so Random leaves it alone. A locked Tuning page also stays when you change presets.</dd>
@@ -359,6 +367,7 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
 </section>
 <form class="dlg" id="dlg" hidden></form>
 <div id="ctx" hidden role="menu"></div>
+<div id="find" hidden role="dialog" aria-label="Find a control"><input class="field" id="fq" placeholder="Find a control, an instrument, a technique" autocomplete="off" spellcheck="false" role="combobox" aria-controls="fl" aria-expanded="true"><ul id="fl" role="listbox"></ul></div>
 <div id="toast" role="status"></div>
 <div id="tour" hidden><div id="spot"></div><div id="tcard" role="dialog" aria-label="Tour"><div class="ts"></div><h3></h3><p></p><div class="btns"><button class="chip dim" id="tskip">Skip</button><button class="chip" id="tback">Back</button><button class="chip" id="tnext">Next</button></div></div></div>
 </div></div></div>
@@ -571,7 +580,7 @@ P('arrange','key','Key',0,{show:()=>V('arranger')!==1,opts:['Auto','C','C♯','D
 P('arrange','scale','Scale',0,{show:()=>V('arranger')!==1,opts:['Major','Minor','Dorian','Mixolydian','Harm. minor','Lydian']},'The scale used with a fixed key. Auto picks major or minor by itself.');
 P('lines','legato','Legato',1,{opts:['Off','Poly']},'How players move from note to note. Poly gives every line its own legato, so a held note stays put while another moves.');
 P('lines','glide','Transition',.3,{min:20,max:600,unit:' ms',sk:1.6},'How long a legato move takes. Each section moves its own way: strings shift, winds slur, brass lip slur.');
-P('lines','drama','Drama',.35,{},'How much the moves show. Low is a clean change of finger, high is an expressive slide with the bow lightening, a dip in the breath, a horn smear or a trombone glissando.');
+P('lines','drama','Drama',.35,{},'How players get from one note to the next. At 0% notes melt together. Around 35% they change as real players do: the tone dips and the pitch jumps. Higher up strings slide, horns smear and trombones use the slide.');
 P('lines','lgap','Legato gap',.4,{fmt:v=>v<.004?'Touching only':Math.round(250*v)+' ms',parse:x=>clamp(x/250)},'The longest silence between two notes that still counts as legato. Overlapping notes always connect; leave a longer gap and the next note starts fresh.');
 P('lines','ctr','Counter-line',0,{opts:['Off','Violins II','Violas','Celli','Woodwinds','Horns','Low brass']},'One section leaves the chord and plays its own line: it walks through the scale and lands on a chord note when the harmony changes.');
 P('lines','ctrrate','Rate',1,{opts:['1/4','1/8','1/8T','1/16']},'How often the counter-line can move, locked to your project tempo.');
@@ -586,7 +595,7 @@ P('gesture','human','Humanise',.35,{},'Small timing differences between individu
 P('gesture','foresight','Foresight',.5,{fmt:v=>v<.01?'Off':pct(v)},'What the players do with what they know is coming: breathe in before an entrance, grow into the next chord, ease off at the end of a phrase, and arrive in time when they slide.');
 P('gesture','walkin','Walk-ins',0,{fmt:v=>v<.01?'None':pct(v)},'How often celli, violas and basses walk into the next chord with a passing note, once they know which chord it is.');
 P('life','breath','Breath',.55,{},'Slow swells moving through the sections, so long notes never sit still.');
-P('life','drift','Drift',.4,{},'Each player wanders a little in pitch and tone.');
+P('life','drift','Drift',.4,{},'Each player wanders a little in pitch and tone, every harmonic in its own way.');
 P('life','vib','Vibrato',.5,{},'Vibrato depth. It grows with dynamics.');
 P('life','vibdelay','Vib delay',.35,{min:0,max:1200,unit:' ms',sk:1.2},'How long a note sounds before vibrato fades in.');
 P('life','bowing','Bowing',.5,{},'Staggered bow changes and breaths, so held notes never break all at once.');
@@ -596,7 +605,7 @@ P('life','weight','Weight',.4,{},'Big chords and low sections speak slightly lat
 P('tone','color','Colour',.5,{bip:true,fmt:v=>v<.48?'Dark '+Math.round((.5-v)*200):v>.52?'Bright '+Math.round((v-.5)*200):'Neutral',parse:x=>clamp(.5+x/200)},'Brightness of the players. Negative values are darker.');
 P('tone','body','Body',.6,{},'Resonance of the instrument bodies: the woody warmth under the synth.');
 P('tone','air','Air',.2,{},'Bow hair, breath and air in the tone, different for every instrument. A quarter of the way up is what a microphone hears; higher is closer than real.');
-P('tone','bite','Bite',.4,{},'Sharpness at the start of each note.');
+P('tone','bite','Bite',.4,{},'Sharpness at the start of each note. At 40% notes start the way the real instrument does.');
 P('tone','ens','Detune',.5,{},'How far apart players in a section are tuned. Low is focused, high is lush.');
 P('synth','character','Character',.5,{bip:true,fmt:v=>v<.48?'Orchestra '+Math.round((.5-v)*200)+'%':v>.52?'Synth '+Math.round((v-.5)*200)+'%':'Neutral'},'Left makes it more of an orchestra: more body, air, articulation and spread. Right turns the players into synth voices: waveforms, no bow or breath noise, no body, clean starts.');
 P('synth','wave','Wave',0,{opts:['Saw','Square','Pulse','Triangle','Organ','Glass']},'The waveform of the synth side.');
@@ -610,7 +619,7 @@ P('tone','vowel','Vowel',.6,{fmt:vowFmt,dimIf:()=>!anySung()},'What the choirs s
 P('tone','ringing','Ringing',.5,{fmt:v=>v<.01?'Off':v>.51?'On everything '+Math.round((v-.5)*200)+'%':pct(v*2)},'Strings that nobody plays, ringing along with the rest: Hardanger fiddle, nyckelharpa, sarangi and sitar have them. The upper half gives them to every instrument.');
 P('tone','buzz','Buzz',.5,{fmt:v=>v<.01?'Off':v>.51&&!anyBuzz()?'On all plucked '+Math.round((v-.5)*200)+'%':pct(v*2),dimIf:()=>!anyBuzz()&&V('buzz')<=.5},'Everything that rattles on purpose: the curved bridge of sitar and tanpura, the pins of the bray harp, the loose bridge of the hurdy-gurdy. The upper half adds it to other plucked strings.');
 P('tone','octave','Octave',2,{opts:['−2','−1','0','+1','+2']},'Shift the whole orchestra by octaves.');
-P('shape','attack','Attack',.25,{min:5,max:2000,unit:' ms',sk:2.2},'Time for a note to reach full level.');
+P('shape','attack','Attack',.25,{min:5,max:2000,unit:' ms',sk:2.2},'Time for a note to arrive. Every instrument starts its own way around it: soft strings bloom, a horn speaks at once and its brightness follows.');
 P('shape','swell','Swell',.4,{},'How much held notes grow after the attack.');
 P('shape','swelltime','Time',.35,{min:.2,max:8,unit:' s',dec:1,sk:1.5},'How long the swell takes to grow.');
 P('shape','release','Release',.4,{min:30,max:4000,unit:' ms',sk:2},'How long notes ring after you let go.');
@@ -1265,43 +1274,123 @@ function takeMenu(e,x){
 $('#reroll').addEventListener('click',()=>{seed=1000+Math.floor(Math.random()*9000);layoutChairs();for(const ch of chairs)ch.sv=0;toast('New players seated');markEdited()});
 
 /* ---------- Pages, tiles, macros ---------- */
-const PAGES=[['players','Players','Who sits on the stage: nine orchestras, two choirs, or your own mix, and morphing between them.'],['arrange','Arrange','Who plays which note, and the harmony under a single note.'],['lines','Lines','How players move from note to note, and the counter-line.'],['gesture','Gesture','How chords enter: the shape, timing and spread of the entries.'],['life','Life','The small movements that make it breathe.'],['tone','Tone','The voice of each player: colour, body, air, bite and detune.'],['synth','Synth','From more orchestral to a synth: waveform, filter and its envelope, chorus and drive.'],['tech','Tech','How each section plays: bowing, mutes, trills, flutter tongue and more.'],['figures','Figures','Rhythms each section repeats on its notes, locked to your project tempo.'],['texture','Texture','Players moving inside the chord you hold, and long notes that swell, wander, sink or bloom.'],['tuning','Tuning','The scale everything is tuned to: historical, Arab, Persian and Indian scales, more than twelve notes, your own offsets and Scala files.'],['shape','Shape','Attack, swell and release of every note.'],['hall','Hall','The room and where you sit in it.'],['mix','Mix','Section levels, mute and solo.'],['mod','Mod','LFOs, envelopes, random and steps, and where they go.']];
-let page='players';const locks=store.get('locks',{});
+const PAGES=[['home','Home','The controls that matter most for this sound, gathered from every page, and the ones you pinned. Hover one and the graph shows its page.'],['players','Players','Who sits on the stage: nine orchestras, two choirs, or your own mix, and morphing between them.'],['arrange','Arrange','Who plays which note, and the harmony under a single note.'],['lines','Lines','How players move from note to note, and the counter-line.'],['gesture','Gesture','How chords enter: the shape, timing and spread of the entries.'],['life','Life','The small movements that make it breathe.'],['tone','Tone','The voice of each player: colour, body, air, bite and detune.'],['synth','Synth','From more orchestral to a synth: waveform, filter and its envelope, chorus and drive.'],['tech','Tech','How each section plays: bowing, mutes, trills, flutter tongue and more.'],['figures','Figures','Rhythms each section repeats on its notes, locked to your project tempo.'],['texture','Texture','Players moving inside the chord you hold, and long notes that swell, wander, sink or bloom.'],['tuning','Tuning','The scale everything is tuned to: historical, Arab, Persian and Indian scales, more than twelve notes, your own offsets and Scala files.'],['shape','Shape','Attack, swell and release of every note.'],['hall','Hall','The room and where you sit in it.'],['mix','Mix','Section levels, mute and solo.'],['mod','Mod','LFOs, envelopes, random and steps, and where they go.']];
+let page='players',homeIds=[],homeFor=null,homeLane='arrange';const pins=store.get('pins',[]).filter(id=>typeof id==='string'),locks=store.get('locks',{});
 function renderLegend(){
  $('#legend').innerHTML=`<div><h3>Sections</h3><div class="lg">${SECTIONS.map(x=>`<span><i class="dot" style="--c:${x.col}"></i>${esc(x.name)}</span>`).join('')}</div><p style="margin:10px 0 0;color:var(--dim);font-size:13px">Strings share the cool greens and blues, from violins down to basses. Winds are olive. Brass is warm: horns orange, trumpets gold, low brass red. The soloist is pink.</p></div><div><h3>Controls, coloured by what they change</h3><div class="lgc">${Object.entries(CATS).map(([k,[n,col]])=>`<div><i class="dot" style="--c:${col}"></i>${n}<small>${D.filter(d=>CATOF[d.id]===k&&d.page!=='macro'&&d.page!=='out').slice(0,3).map(d=>d.label).join(', ')}</small></div>`).join('')}</div></div>`;
 }
 function renderTabs(){
- $('#tabs').innerHTML=PAGES.map(([id,l,h],i)=>`<button class="tab" role="tab" data-page="${id}" data-help="${esc('<b>'+l+'</b> '+h+(id==='tuning'?' Right-click to lock it: presets and Random leave it alone.':' Right-click to lock it from Random.'))}"><i class="dot${id==='mix'?' mixd':''}" style="--c:${CATS[PAGECAT[id]]?.[1]||'#888'}"></i>${l}<svg class="lock${locks[id]?' on':''}" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="8" fill="currentColor"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>`).join('');
+ $('#tabs').innerHTML=PAGES.map(([id,l,h],i)=>id==='home'?`<button class="tab" role="tab" data-page="home" aria-label="Home" data-help="${esc('<b>'+l+'</b> '+h)}"><svg class="hm0" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 7.6 8 2.4l6 5.2M4 6.6V13.4h8V6.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>`:tabHTML(id,l,h)).join('')+`<button class="tab" id="findb" aria-label="Find a control" data-help="${esc('<b>Find</b> Type a word, such as bow, reverb or bright, and go straight to the control. Shortcut: /')}"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.4 10.4 14.4 14.4" stroke="currentColor" stroke-width="1.6"/></svg></button>`;
 }
-$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)setPage(b.dataset.page)});
+function tabHTML(id,l,h){
+ return [[id,l,h]].map(([id,l,h],i)=>`<button class="tab" role="tab" data-page="${id}" data-help="${esc('<b>'+l+'</b> '+h+(id==='tuning'?' Right-click to lock it: presets and Random leave it alone.':' Right-click to lock it from Random.'))}"><i class="dot${id==='mix'?' mixd':''}" style="--c:${CATS[PAGECAT[id]]?.[1]||'#888'}"></i>${l}<svg class="lock${locks[id]?' on':''}" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="8" fill="currentColor"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>`).join('');
+}
+$('#tabs').addEventListener('click',e=>{if(e.target.closest('#findb')){toggleFind();return}const b=e.target.closest('[data-page]');if(b)setPage(b.dataset.page)});
 $('#tabs').addEventListener('contextmenu',e=>{
  const b=e.target.closest('[data-page]');if(!b)return;e.preventDefault();e.stopPropagation();
- const id=b.dataset.page;locks[id]=!locks[id];b.querySelector('.lock').classList.toggle('on',!!locks[id]);store.set('locks',locks);
+ const id=b.dataset.page;if(id==='home')return;locks[id]=!locks[id];b.querySelector('.lock').classList.toggle('on',!!locks[id]);store.set('locks',locks);
  toast((locks[id]?'Locked ':'Unlocked ')+PAGES.find(p=>p[0]===id)[1]+(locks[id]?'. Random leaves it alone.':''));
 });
 const LANEHELP_DIRECT='Where each section plays on the keyboard. Bright dots are its zone, faint dots fade out past it, and the right column shows the dynamic each section joins at.';
-const LANEHELP={players:'Every seat and its instrument. Click a name on the left to change it, or on the right to choose what the seat morphs to.',synth:'The harmonics each player sounds, from the orchestra to the synth side, with the filter drawn over them. With the filter envelope on, it opens and closes as it does at each note.',texture:'What each section does with the chord you hold, over the last few seconds. Steps are moves to another chord note, zigzags are trills and flutters, and a line that swells, sinks or trembles shows its long notes. Click a row to choose its section.',lines:'How each family moves from one note to the next, and how long a silence can be before a note starts fresh. Hover a control to see what it changes.',arrange:'Each section\'s part over the last few seconds. Hover Mode, Style or Voicing words to preview them on the right.',gesture:'When each section enters after a new chord. Hover a shape to preview it.',life:'Each section along one held note: drift, breathing, vibrato fading in and staggered bow changes.',tuning:'How far each note is from equal tuning, in cents. Drag a note up or down to give it your own offset, double-click to take it back.',tone:'The harmonics of one player. Hover a control to see which part it changes.',shape:'One held note: attack, swell while you hold it, and release. The dim line is the softest dynamic.',hall:'How the room answers a note: the direct sound, early reflections and the tail. Hover a room to preview it.',mix:'Section levels. Bright squares show what each section is playing now.',tech:'The harmonics and noise of one player in the chosen section, and how the technique moves over time. Hover a technique to hear it in your head first.',figures:'Sixteen steps of every section\'s figure. Big squares are accents, the bright column is where each section is now. Click a row to choose its section; with Custom, click steps to draw.',mod:'What the chosen modulator does over time, and every route on the right. Drag a route sideways to set its depth.'};
+const LANEHELP={home:'What the orchestra is playing. Hover a control above and it shows the graph of that control\'s own page instead.',players:'Every seat and its instrument. Click a name on the left to change it, or on the right to choose what the seat morphs to.',synth:'The harmonics each player sounds, from the orchestra to the synth side, with the filter drawn over them. With the filter envelope on, it opens and closes as it does at each note.',texture:'What each section does with the chord you hold, over the last few seconds. Steps are moves to another chord note, zigzags are trills and flutters, and a line that swells, sinks or trembles shows its long notes. Click a row to choose its section.',lines:'How each family moves from one note to the next, and how long a silence can be before a note starts fresh. Hover a control to see what it changes.',arrange:'Each section\'s part over the last few seconds. Hover Mode, Style or Voicing words to preview them on the right.',gesture:'When each section enters after a new chord. Hover a shape to preview it.',life:'Each section along one held note: drift, breathing, vibrato fading in and staggered bow changes.',tuning:'How far each note is from equal tuning, in cents. Drag a note up or down to give it your own offset, double-click to take it back.',tone:'The harmonics of one player. Hover a control to see which part it changes.',shape:'One held note: attack, swell while you hold it, and release. The dim line is the softest dynamic.',hall:'How the room answers a note: the direct sound, early reflections and the tail. Hover a room to preview it.',mix:'Section levels. Bright squares show what each section is playing now.',tech:'The harmonics and noise of one player in the chosen section, and how the technique moves over time. Hover a technique to hear it in your head first.',figures:'Sixteen steps of every section\'s figure. Big squares are accents, the bright column is where each section is now. Click a row to choose its section; with Custom, click steps to draw.',mod:'What the chosen modulator does over time, and every route on the right. Drag a route sideways to set its depth.'};
 function setPage(p){
  const changed=p!==page;page=p;$$('.tab').forEach(t=>{t.classList.toggle('on',t.dataset.page===p);t.setAttribute('aria-selected',t.dataset.page===p)});
  $('#lane').dataset.help=`<b>${PAGES.find(x=>x[0]===p)[1]}</b> ${p==='arrange'&&direct()?LANEHELP_DIRECT:LANEHELP[p]}`;
- renderTiles(changed);store.set('page',p);laneT=performance.now();
+ if(p==='home'){homeLane='arrange';homeSet()}renderTiles(changed);store.set('page',p);laneT=performance.now();
 }
 function tileHTML(d,col,i){
  const cols=d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide)||d.menu;
  const mid=d.menu==='world'?`<button class="tmenu" data-tmenu>${esc(d.fmt?d.fmt(V(d.id)):d.opts[V(d.id)])}</button><p class="tdesc"></p>`:d.menu?`<button class="tmenu" data-tmenu>${esc(d.fmt(V(d.id)))}</button><div class="tbtns"><button class="chip" data-tact="load" data-help="${esc('<b>Load a Scala file</b> A .scl or .ascl file with any number of notes. You can also drop it on the plugin.')}">Load Scala file</button><button class="chip" data-tact="reset" data-help="${esc('<b>Clear offsets</b> Takes your own offsets off all twelve notes.')}">Clear offsets</button></div>`:d.type==='choice'&&!d.asBar
   ?`<div class="opts ${cols?'cols':'n'+d.opts.length}">${d.opts.map((o,i)=>{const t=d.id.startsWith('t_')&&d.tsec?techName(d.tsec,i):o;return`<span data-o="${i}"${t==null?' class="na"':''}>${esc(t??o)}</span>`}).join('')}</div>`
   :`<div class="bar"><i class="f"></i><b class="dm"></b><i class="df" style="bottom:${(d.asBar?d.d/(d.opts.length-1):d.d)*100}%"></i></div>`;
- const tail=d.sec?`<div class="ms"><button data-m="${d.sec}" aria-label="Mute ${esc(S[d.sec].name)}">M</button><button class="s" data-s="${d.sec}" aria-label="Solo ${esc(S[d.sec].name)}">S</button></div>`:`<div class="map" data-map="${d.id}"></div>`;
- return`<div class="tile${d.menu===true||d.w3?' w3':cols?' wide':''}" tabindex="0" role="slider" aria-label="${esc(d.label)}" data-p="${d.id}" style="--c:${col};--i:${i}"><div class="lbl"><i class="dot"></i>${esc(page==='figures'&&d.tsec&&!/^fl|^fs/.test(d.id)?lab(S[d.tsec])+' '+d.label.toLowerCase():d.id.startsWith('tp_')&&sings(d.tsec)?'Vowel':d.label)}</div>${mid}<div class="val"></div>${tail}</div>`;
+ const tail=d.sec?`<div class="ms"><button data-m="${d.sec}" aria-label="Mute ${esc(S[d.sec].name)}">M</button><button class="s" data-s="${d.sec}" aria-label="Solo ${esc(S[d.sec].name)}">S</button></div>`:page==='home'?`<button class="map go" data-go="${d.id}" data-help="${esc('<b>'+PAGEN[d.page]+'</b> Go to this control on its own page. Right-click the control to pin it to home or take it off.')}"><span data-map="${d.id}"></span></button>`:`<div class="map" data-map="${d.id}"></div>`;
+ return`<div class="tile${d.menu===true||d.w3?' w3':cols?' wide':''}" tabindex="0" role="slider" aria-label="${esc(d.label)}" data-p="${d.id}" style="--c:${col};--i:${i}"><div class="lbl"><i class="dot"></i>${esc((page==='figures'||page==='home')&&d.tsec&&(page==='home'||!/^fl|^fs/.test(d.id))?lab(S[d.tsec])+' '+(d.id.startsWith('tp_')&&sings(d.tsec)?'vowel':d.label.toLowerCase()):page==='home'&&d.msrc?SRCN[d.msrc]+' '+d.label.toLowerCase():page==='home'?fulln(d):d.id.startsWith('tp_')&&sings(d.tsec)?'Vowel':d.label)}</div>${mid}<div class="val"></div>${tail}</div>`;
 }
 function renderTiles(anim){
- const ds=D.filter(d=>d.page===page&&!d.hidden&&(!d.show||d.show())&&(!d.tsec||d.tsec===techSec)&&(!d.msrc||d.msrc===modSrc)),t=$('#tiles');
+ const ds=page==='home'?homeSet():D.filter(d=>d.page===page&&!d.hidden&&(!d.show||d.show())&&(!d.tsec||d.tsec===techSec)&&(!d.msrc||d.msrc===modSrc)),t=$('#tiles');
  t.classList.toggle('anim',!!anim);
  const pick=page==='tech'||page==='texture'?pickHTML('sec'):page==='mod'?pickHTML('mod'):'',k=pick?1:0;const cnt=ds.reduce((n,d)=>n+(d.menu===true?3:d.menu||d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide)?2:1),page==='gesture'?1:0),ten=page==='texture'||!k&&cnt>9;t.classList.toggle('p10',page==='texture');t.classList.toggle('pt',ten&&page!=='texture');t.classList.toggle('p9',!ten&&(page==='mix'||page==='tone'||page==='tech'&&S[techSec].fam==='str'||!k&&cnt>8));
  t.innerHTML=pick+ds.map((d,i)=>tileHTML(d,d.sec?S[d.sec].col:d.tsec?S[d.tsec].col:d.msrc?SRCC[d.msrc]:catCol(d.id)||'#888',i+k)).join('')+(page==='gesture'?aheadHTML(ds.length):'')+(page==='tuning'?'<p class="tnote" id="thelp"></p>':'');
  ds.forEach(d=>upd(d.id));renderMS();renderSrc();
  $('#routes').hidden=page!=='mod';renderRoutes();
 }
+/* home: what matters for the sound that is loaded. Whatever its preset moved away from the default counts most, then
+   the controls everybody reaches for; what can't be heard in this sound is left out. Pinned ones always come first. */
+const PAGEN=Object.fromEntries([...PAGES.map(p=>[p[0],p[1]]),['macro','Below the graph'],['out','Output']]);
+const HOMEW={color:5,attack:5,vib:4.6,release:4.2,drama:4.1,mix:4,air:3.7,bite:3.1,breath:3.1,decay:3.1,spread:2.9,glide:2.7,drift:2.5,distance:2.4,shape:2.6,body:2.4,swell:2.4,style:2.3,intensity:2.2,idiom:1.5,lift:2,human:1.8,shorts:2,scoop:1.4,ringing:1.2,foresight:1.2,cutoff:1.4,chorus:1.6,character:1.8};
+// labels that only make sense on their own page
+const FULLN={idiom:'Ornaments',lnamt:'Long notes',lnspeed:'Long note pace',cmspeed:'Motion speed',ctrrate:'Counter rate',ctrmove:'Counter motion',swelltime:'Swell time',tunemix:'Tuning amount',tscale:'Tuning scale',troot:'Tuning root',wmorph:'Orchestra morph',world2:'Morph to orchestra',orch:'Section set',suspend:'Suspend',lift:'Melody lift'};
+const fulln=d=>FULLN[d.id]||d.label;
+function homeKey(){return curName+'|'+pins.join()}
+const plays=id=>!st.mute[id]&&V('lv_'+id)>.04&&(id==='so'?soloOn():secUp(S[id])&&playersFor(S[id])>0);
+function canPin(d){return!d.hidden&&!d.menu&&!['macro','out'].includes(d.page)&&!(d.type==='choice'&&d.opts.length>7)}
+function homeUse(d){
+ // things that do nothing here
+ if(d.show&&!d.show())return 0;const id=d.id,sing=SECTIONS.some(x=>sings(x.id));
+ if(id==='vowel')return sing?5:0;if(id==='buzz')return anyBuzz()?3.4:0;if(id==='ringing')return HOMEW[id]+(V(id)>d.d+.05?2:0);
+ if(id==='idiom')return V('world')?4:0;if(id==='wmorph')return V(id)>.01||st.routes.some(r=>r.dest===id)?5.2:0;
+ if(['cutoff','reso','fenv','fdecay','wave','drive'].includes(id))return(V('character')>.55||V('cutoff')<.97||V(id)!==d.d)?3.6:0;
+ if(id==='roomfor')return soloOn()?3.6:0;if(id==='lift')return HOMEW.lift;if(['ctrrate','ctrmove'].includes(id))return V('ctr')?3.4:0;
+ if(['layers','split','zones','orch'].includes(id))return direct()?3.2:0;if(['mode','style','voicing','double'].includes(id)&&direct())return 0;
+ const fg=SECTIONS.some(x=>V('fig_'+x.id)),ln=SECTIONS.some(x=>V('ln_'+x.id)),cm=SECTIONS.some(x=>V('cm_'+x.id));
+ if(['fswing','faccent','fdyn'].includes(id))return fg?{faccent:3.7,fswing:3,fdyn:2.8}[id]:0;if(['lnamt','lnspeed'].includes(id))return ln?{lnamt:4.6,lnspeed:3.8}[id]:0;if(['cmspeed','trills'].includes(id))return cm?3.6:0;
+ if(id==='suspend'||id==='pedal'||id==='harm')return V(id)?3.4:0;if(id==='tunemix')return V('tscale')?3.2:0;
+ const lf=/^(lfo\d)_rate$/.exec(id);if(lf)return st.routes.some(r=>r.src===lf[1])?3.5:0;if(d.msrc)return 0;
+ if(d.tsec){   // the first section that plays this way speaks for all of them
+  const[k,x]=id.split('_');if(!plays(x)||!soloOn()&&x==='so')return 0;const lead=p=>SECTIONS.find(q=>plays(q.id)&&V(p+'_'+q.id))?.id===x;
+  if(k==='flen')return lead('fig')?4.2:0;if(k==='ta'||k==='tr')return V('t_'+x)&&lead('t')?(k==='ta'?4.4:3):0;if(k==='tp')return V('t_'+x)&&lead('t')?2:0;if(k==='cd')return lead('cm')?4:0;return 0}
+ if(d.sec)return 0;
+ return HOMEW[id]||0}
+function homeSet(){
+ const key=homeKey();if(homeFor!==key){homeFor=key;
+  const fixed=pins.map(id=>DP[id]).filter(d=>d&&canPin(d)).slice(0,8),L=[];
+  for(const d of D){if(!canPin(d)||fixed.includes(d)||d.page==='home')continue;const u=homeUse(d);if(!u)continue;const off=d.type==='cont'?Math.min(1,1.7*Math.abs(V(d.id)-d.d)):V(d.id)!==d.d?.7:0;L.push([u+(off>.03?1+3.4*off:0)-(d.type==='choice'?.6:0),d])}
+  L.sort((a,b)=>b[0]-a[0]);const got=[...fixed],per={};for(const[,d]of L){if(got.length>=8)break;if((per[d.page]||0)>=3)continue;per[d.page]=(per[d.page]||0)+1;got.push(d)}
+  const at=d=>PAGES.findIndex(p=>p[0]===d.page);homeIds=[...fixed,...got.slice(fixed.length).sort((a,b)=>at(a)-at(b)||D.indexOf(a)-D.indexOf(b))].map(d=>d.id)}
+ return homeIds.map(id=>DP[id]).filter(d=>!d.show||d.show())}
+function pin(id){const i=pins.indexOf(id);if(i>=0)pins.splice(i,1);else{if(pins.length>=8){toast('Home holds eight. Take one off first.');return}pins.push(id)}store.set('pins',pins);homeFor=null;if(page==='home')renderTiles(false);toast(i>=0?'Off home':destLabel(id)+' stays on home')}
+function homeLaneFor(hl){const d=hl&&DP[hl],p=d&&d.page!=='macro'&&d.page!=='out'&&LANES[d.page]&&d.page!=='mix'?d.page:hl&&!d?homeLane:'arrange';if(d?.tsec)techSec=d.tsec;if(d?.msrc)modSrc=d.msrc;if(p!==homeLane){homeLane=p;laneT=performance.now()}return p}
+/* go to a control, wherever it is, and show which one it is */
+function goTo(id){const d=DP[id];if(!d)return;if(d.tsec){texAll=false;techSec=d.tsec}if(d.msrc)modSrc=d.msrc;if(d.page!=='macro'&&d.page!=='out')setPage(d.page);
+ const el=$$('#plug [data-p]').find(x=>x.dataset.p===id&&x.offsetParent);if(el){el.classList.remove('found');void el.offsetWidth;el.classList.add('found');el.focus({preventScroll:true,focusVisible:false});setTimeout(()=>el.classList.remove('found'),1700)}showVal(id)}
+$('#tiles').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)goTo(g.dataset.go)});
+/* find: every control, technique, figure, instrument and setting by name, by what it does, or by what other people call it */
+const ALSO={mix:'reverb wet dry amount hall level',decay:'reverb tail length time',predelay:'reverb delay',room:'reverb type hall church cathedral',distance:'far near close mic microphone',width:'stereo pan image',bleed:'mic spill',attack:'fade in start soft slow beginning',release:'fade out tail end ring',swell:'crescendo grow bloom',glide:'portamento legato slide time speed slur',drama:'portamento slide gliss expressive legato dip slur shift',legato:'slur smooth polyphonic mono connect',lgap:'legato slur',lift:'melody top note louder',color:'bright dark brightness eq tone treble warm',body:'resonance wood box formant',air:'breath bow noise hiss wind',bite:'attack transient bright edge accent',ens:'detune unison spread chorus pitch ensemble thick',vib:'vibrato wobble',vibdelay:'vibrato late',drift:'alive wander random unsteady living',breath:'breathing dynamics pulse alive swell',bowing:'bow change breath rebow',human:'random timing loose late',weight:'heavy slow low',intensity:'alive life amount',character:'synth orchestral analog',cutoff:'filter lowpass',reso:'filter resonance',fenv:'filter envelope',fdecay:'filter envelope',wave:'waveform saw square oscillator',chorus:'ensemble string machine',drive:'saturation distortion warm',size:'players number of musicians section voices',dyn:'dynamics loud soft expression volume mod wheel',motion:'movement amount',space:'reverb room distance',volume:'volume output gain level master loud',soloist:'solo lead melody',roomfor:'duck sidechain solo',zones:'keyboard ranges split full',split:'keyboard split',layers:'dynamic layers velocity',arranger:'auto voice off direct tutti',mode:'melody tutti split',double:'octave doubling unison',harm:'chord harmony tintinnabuli thirds',key:'tonic root',scale:'mode major minor',tscale:'microtuning temperament maqam raga scala tuning',troot:'tuning root',shorts:'staccato spiccato short notes',range:'dynamic range quiet loud',vel:'velocity touch sensitivity keyboard',scoop:'pitch bend into note lip',spread:'strum roll chord timing arpeggio',shape:'chord entry gesture',foresight:'reading ahead anticipate',walkin:'passing notes approach',hetero:'heterophony loose unison',idiom:'ornament style folk decoration',overtone:'throat singing',drones:'drone pedal bagpipe',vowel:'choir singers ah oo ee mouth',ringing:'sympathetic strings resonance',buzz:'jawari sitar rattle',lilt:'swing dance irish groove',fswing:'shuffle groove',world:'orchestra ethnic instruments choir',wmorph:'blend orchestras',ctr:'counter melody second voice',suspend:'sus4 suspension',pedal:'pedal point bass drone',octave:'transpose octave',morph:'a b crossfade'},
+ ALSOP={t:'articulation technique bowing',ta:'technique amount',tp:'bow position ponticello tasto bridge',tr:'tremolo speed trill rate',tm:'mute sordino cup harmon straight',fig:'rhythm ostinato pattern arpeggio sequence',fdiv:'rhythm speed division',flen:'rhythm staccato gate',fshift:'rhythm offset',cm:'trill flutter chord motion arpeggio',cd:'trill density often',cw:'wander colour bow',ln:'long notes texture evolve',lv:'volume level fader balance'},
+ PNAME={t:'Technique',ta:'Technique amount',tp:'Bow position',tr:'Technique rate',tm:'Mute',fig:'Figure',fdiv:'Figure rate',flen:'Figure length',fshift:'Figure shift',cm:'Chord motion',cd:'Motion density',cw:'Wander',ln:'Long notes'};
+let findIx=null,findL=[],findI=0;
+function buildFind(){
+ const L=[],seen=new Set();
+ for(const d of D){if(d.hidden||d.page==='mod'&&/^step\d/.test(d.id))continue;const k=d.id.split('_')[0];
+  if(d.tsec){if(seen.has(k))continue;seen.add(k);L.push({k:'sec',pre:k,name:PNAME[k]||d.label,page:d.page,also:ALSOP[k]||'',help:d.help||''});continue}
+  L.push({k:'ctl',id:d.id,name:d.sec?S[d.sec].name+' level':d.msrc?SRCN[d.msrc]+' '+d.label.toLowerCase():fulln(d),page:d.page,also:(ALSO[d.id]||'')+(d.sec?S[d.sec].short+' '+ALSOP.lv:'')+(FULLN[d.id]?' '+d.label:''),help:d.help||''})}
+ const tq=new Map();for(const f of['str','wnd','brs'])TECHO[f].forEach((n,i)=>{if(i&&!tq.has(n))tq.set(n,[f,i])});
+ for(const[n,[f,i]]of tq)L.push({k:'tech',fam:f,i,name:n,page:'tech',also:'technique articulation '+({Flautando:'light airy',Tremolo:'shaking',Whisper:'quiet',Pizzicato:'pluck','Col legno':'wood',Flutter:'tongue'}[n]||''),help:(TECHHELP[f]||[])[i]||''});
+ FIGO.forEach((n,i)=>i&&L.push({k:'fig',i,name:n,page:'figures',also:'figure rhythm pattern',help:'A rhythm every section can repeat on its notes.'}));
+ LNO.forEach((n,i)=>i&&L.push({k:'ln',i,name:n,page:'texture',also:'long notes texture',help:'What players do while a chord is held.'}));
+ INS.forEach((x,i)=>{if(i&&i<OWN0&&x[0])L.push({k:'ins',i,name:x[0],page:'players',also:'instrument '+(x[2]||''),help:x[5]||''})});
+ for(const[g,,it]of SETS)for(const[id,l,,h]of it)L.push({k:'set',id,name:l,page:'Settings',also:g+' settings '+({mpebend:'pitch bend seaboard',slide:'seaboard glide y',press:'seaboard aftertouch pressure',outs:'multi out separate stems',tune:'a4 440 432 hz pitch',velc:'touch sensitivity',quality:'cpu',limit:'cpu polyphony voices'}[id]||''),help:h||''});
+ for(const[n,id,h]of[['Workshop','workb','Put an instrument together, or teach it one from recordings.'],['Preset browser','pname','Every preset, with search.'],['Drag out MIDI','take','What the arranger just played, as a MIDI clip.']])if($('#'+id))L.push({k:'btn',id,name:n,page:'',also:'teach learn recording instrument midi export clip preset sound',help:h});
+ for(const e of L){e.n=e.name.toLowerCase();e.a=e.also.toLowerCase();e.h=String(e.help).replace(/<[^>]*>/g,'').toLowerCase()}
+ findIx=L}
+function findScore(e,q){let t=0;for(const w of q){const n=e.n.split(/[\s-]+/),a=e.a.split(' ');const s=e.n===q.join(' ')?14:n.some(x=>x===w)?11:n.some(x=>x.startsWith(w))?9:a.includes(w)?7-Math.min(1.4,.3*a.indexOf(w)):a.some(x=>x.startsWith(w))?5.5:e.n.includes(w)?4:(PAGEN[e.page]||e.page).toLowerCase().startsWith(w)?3:w.length>2&&new RegExp('\\b'+w.replace(/[^\p{L}\p{N}]/gu,'')).test(e.h)?1.8:0;if(!s)return 0;t+=s}return t/q.length+(e.k==='ctl'||e.k==='sec'?1.2:e.k==='ins'?.2:.5)-e.n.length*.01}
+function renderFind(){
+ const q=$('#fq').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ findL=q.length?findIx.map(e=>[findScore(e,q),e]).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,8).map(x=>x[1]):homeSet().slice(0,8).map(d=>findIx.find(e=>e.id===d.id||e.pre&&e.pre===d.id.split('_')[0]&&d.tsec)).filter(Boolean);
+ findI=0;$('#fl').innerHTML=findL.length?findL.map((e,i)=>{const d=e.k==='ctl'?DP[e.id]:e.k==='sec'?DP[e.pre+'_'+techSec]:null,col=e.k==='set'||e.k==='btn'?'#a7aaad':e.k==='ins'?CATS.orch[1]:d?d.sec?S[d.sec].col:d.msrc?SRCC[d.msrc]:catCol(d.id):CATS[PAGECAT[e.page]]?.[1]||'#a7aaad';
+  return`<li role="option" data-fi="${i}" class="${i===0?'on':''}"><i class="dot" style="--c:${col||'#a7aaad'}"></i><b>${esc(e.name)}</b><em>${esc(e.k==='ctl'&&d?disp(d,V(d.id))+', ':'')}${esc(PAGEN[e.page]||e.page)}</em><p>${esc(String(e.help).replace(/<[^>]*>/g,''))}</p></li>`}).join(''):'<li class="none">Nothing by that name. Try another word for what it does.</li>'}
+function toggleFind(on){const f=$('#find'),w=on??f.hidden;if(w){closeAll();if(!findIx)buildFind();f.hidden=false;$('#findb').classList.add('on');$('#fq').value='';renderFind();$('#fq').focus({preventScroll:true})}else{$('#fq').blur();f.hidden=true;$('#findb').classList.remove('on')}}
+function openFind(e){toggleFind(false);const lead=(p,ok)=>(SECTIONS.find(x=>plays(x.id)&&ok(x))||S[techSec]).id;
+ if(e.k==='ctl')goTo(e.id);else if(e.k==='sec')goTo(e.pre+'_'+(DP[e.pre+'_'+techSec]&&(!DP[e.pre+'_'+techSec].show||DP[e.pre+'_'+techSec].show())?techSec:lead(e.pre,x=>DP[e.pre+'_'+x.id])));
+ else if(e.k==='tech'){const x=S[techSec].fam===e.fam?techSec:lead('t',q=>q.fam===e.fam);goTo('t_'+x);info(`<b>${esc(e.name)}</b> ${esc(e.help)} Click it here for ${esc(full(S[x]).toLowerCase())}, or use the words above the keyboard for every section.`)}
+ else if(e.k==='fig')goTo('fig_'+techSec);else if(e.k==='ln')goTo('ln_'+techSec);
+ else if(e.k==='ins'){setPage('players');info(`<b>${esc(e.name)}</b> Click a seat in the list to give it to this instrument.`)}
+ else if(e.k==='set'){toggleOv('ovSettings');const r=$$('#sg [data-set]').find(b=>b.dataset.set===e.id)?.closest('.sr')||$('#sv_'+e.id)?.closest('.sr');if(r){r.classList.remove('found');void r.offsetWidth;r.classList.add('found')}}
+ else if(e.k==='btn')$('#'+e.id)?.click()}
+$('#fq').addEventListener('input',renderFind);
+$('#fq').addEventListener('keydown',e=>{const n=findL.length;if((e.key==='ArrowDown'||e.key==='ArrowUp')&&n){e.preventDefault();findI=(findI+(e.key==='ArrowDown'?1:n-1))%n;$$('#fl li').forEach((l,i)=>l.classList.toggle('on',i===findI))}else if(e.key==='Enter'){e.preventDefault();if(findL[findI])openFind(findL[findI])}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();toggleFind(false)}});
+$('#fl').addEventListener('click',e=>{const l=e.target.closest('[data-fi]');if(l)openFind(findL[+l.dataset.fi])});
+$('#fl').addEventListener('pointermove',e=>{const l=e.target.closest('[data-fi]');if(l&&+l.dataset.fi!==findI){findI=+l.dataset.fi;$$('#fl li').forEach((x,i)=>x.classList.toggle('on',i===findI))}});
 const secTail=id=>page==='texture'?(V('cm_'+id)?CMO[S[id].fam][V('cm_'+id)]+(V('ln_'+id)?', '+LNO[V('ln_'+id)].toLowerCase():V('cw_'+id)>.01?', wander':''):V('ln_'+id)?LNO[V('ln_'+id)]:V('cw_'+id)>.01?'Wander':'Still'):page==='figures'?(V('fig_'+id)?FIGO[V('fig_'+id)]+', '+FDIVO[V('fdiv_'+id)]:'Holding'):(techName(id,V('t_'+id))||'Normale')+(MUTEO[S[id].fam]&&!(insOf(id)&&S[id].fam==='brs')&&V('tm_'+id)?', '+MUTEO[S[id].fam][V('tm_'+id)]:'');
 const routeCount=src=>{const n=st.routes.filter(r=>r.src===src).length;return n?n+(n>1?' routes':' route'):'No routes'};
 /* reading ahead: a setting of this instance, not a host parameter, because it changes the latency */
@@ -1335,7 +1424,7 @@ $('#routes').addEventListener('dblclick',e=>{const row=e.target.closest('[data-r
 $('#routes').addEventListener('click',e=>{if(e.target.id==='radd')addRoute(null)});
 function addRoute(dest){
  if(st.routes.length>=16){toast('All 16 routes are in use. Remove one first.');return}
- const groups=PAGES.filter(p=>p[0]!=='mod').map(([pid,pl])=>[pl,D.filter(d=>d.page===pid&&d.type==='cont'&&!d.hidden)]).concat([['Macros and output',D.filter(d=>(d.page==='macro'||d.page==='out')&&d.type==='cont')]]);
+ const groups=PAGES.filter(p=>p[0]!=='mod'&&p[0]!=='home').map(([pid,pl])=>[pl,D.filter(d=>d.page===pid&&d.type==='cont'&&!d.hidden)]).concat([['Macros and output',D.filter(d=>(d.page==='macro'||d.page==='out')&&d.type==='cont')]]);
  const cur=dest||'color';
  dialog(`<h3>Modulate</h3><label>Source<select class="field" id="rsrc"><optgroup label="Modulators">${MODS.map(x=>`<option value="${x[0]}"${x[0]===modSrc?' selected':''}>${x[1]}</option>`).join('')}</optgroup><optgroup label="Playing">${SRCS.slice(MODS.length).map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</optgroup></select></label><label>Destination<select class="field" id="rdst">${groups.map(([g,ds])=>`<optgroup label="${esc(g)}">${ds.map(d=>`<option value="${d.id}"${d.id===cur?' selected':''}>${esc(destLabel(d.id))}</option>`).join('')}</optgroup>`).join('')}</select></label><label>Depth, from −100 to 100<input class="field" id="rdep" value="25" inputmode="numeric" autocomplete="off"></label><p>You can drag the route sideways later to change its depth.</p><div class="btns"><button type="button" class="chip dim" data-cancel>Cancel</button><button class="chip">Add</button></div>`,f=>{
   const src=f.querySelector('#rsrc').value,dst=f.querySelector('#rdst').value,dep=parseFloat(String(f.querySelector('#rdep').value).replace('−','-').replace('%',''));
@@ -1361,7 +1450,7 @@ function renderMacros(){
  MACROS.forEach(([id])=>{upd(id);mgv[id]=V(id)});renderSrc();
 }
 const DYNSRC={'CC 1':'Mod wheel','CC 11':'Expression','Velocity':'Velocity','Pressure':'Pressure'};
-function renderSrc(){$$('[data-map]').forEach(el=>{const id=el.dataset.map,cc=midiMap[id],c=CATS[CATOF[id]],dyn=id==='dyn'&&cc==null;el.textContent=cc!=null?(cc===1?'Mod wheel':'CC '+cc):dyn?DYNSRC[prefs.dynsrc]||'Mod wheel':c?c[0]:'–';el.style.color=cc!=null||dyn||!c?'':rgba(c[1],.85)})}
+function renderSrc(){$$('[data-map]').forEach(el=>{const id=el.dataset.map,home=el.parentNode.classList.contains('go'),cc=midiMap[id],c=CATS[CATOF[id]],dyn=id==='dyn'&&cc==null;el.textContent=cc!=null?(cc===1?'Mod wheel':'CC '+cc):home?(pins.includes(id)?'• ':'')+PAGEN[DP[id].page]:dyn?DYNSRC[prefs.dynsrc]||'Mod wheel':c?c[0]:'–';el.style.color=cc!=null||dyn||!c?'':rgba(c[1],.85)})}
 const MGDRAW={
  size(c,v,col){const n=Math.round(v*14);for(let i=0;i<14;i++){const rows=i<4?1:i<9?2:3;for(let r=0;r<rows;r++){c.fillStyle=i<n?col:TRACK;c.fillRect(i*9,16-r*8,6,6)}}},
  dyn(c,v,col){const n=Math.round(v*14);for(let i=0;i<14;i++){const h=4+i*1.3;c.fillStyle=i<n?col:TRACK;c.fillRect(i*9,22-h,6,h)}},
@@ -1607,7 +1696,7 @@ function loadPreset(p0,undoable=true){
   layoutChairs();renderSeat();D.forEach(d=>{upd(d.id);Host.set(d.id,st.v[d.id])});renderMS();rearrange();if(page)renderTiles(false);
  };
  undoable?act(f):f();
- curName=p0.name;base=sound();renderPresetName();
+ curName=p0.name;base=sound();renderPresetName();if(page==='home'&&homeFor!==homeKey())renderTiles(false);
 }
 function markEdited(){$('#pmod').textContent=sound()!==base?'edited':''}
 function renderPresetName(){
@@ -1678,7 +1767,7 @@ $('#psave').onclick=()=>{
 
 /* ---------- Random ---------- */
 $('#rand').onclick=()=>{
- const pages=PAGES.map(p=>p[0]).filter(p=>!['mix','figures','players','tuning'].includes(p)&&!locks[p]);
+ const pages=PAGES.map(p=>p[0]).filter(p=>!['home','mix','figures','players','tuning'].includes(p)&&!locks[p]);
  if(!pages.length){toast('Every page is locked');return}
  const KEEP=new Set(['walkin','octave','harm','key','scale','ctr','legato','lgap','arranger','zones','orch','split']);
  act(()=>{for(const d of D){if(!pages.includes(d.page)||KEEP.has(d.id))continue;setV(d.id,d.type==='choice'?Math.floor(Math.random()*d.opts.length):.1+Math.random()*.8)}});
@@ -1688,8 +1777,8 @@ $('#rand').onclick=()=>{
 /* ---------- Param gestures ---------- */
 const plug=$('#plug');let pg=null,scale=1,wheelId=null,wheelT=0,clipV=null,hovParam=null,hovOpt=null;
 plug.addEventListener('pointerdown',e=>{
- if(!e.target.closest('#ctx'))$('#ctx').hidden=true;
- const el=e.target.closest('[data-p]');if(!el||e.button!==0||e.target.closest('.ms')||e.target.closest('[data-tmenu],[data-tact]')||DP[el.dataset.p].menu)return;
+ if(!e.target.closest('#ctx'))$('#ctx').hidden=true;if(!e.target.closest('#find,#findb')&&!$('#find').hidden)toggleFind(false);
+ const el=e.target.closest('[data-p]');if(!el||e.button!==0||e.target.closest('.ms')||e.target.closest('[data-tmenu],[data-tact],[data-go]')||DP[el.dataset.p].menu)return;
  const id=el.dataset.p;e.preventDefault();el.setPointerCapture(e.pointerId);el.focus({preventScroll:true,focusVisible:false});
  const o=e.target.closest('[data-o]');
  pushUndo();pg={el,id,d:DP[id],y0:e.clientY,v0:st.v[id],moved:false,sh:e.shiftKey,opt:o?+o.dataset.o:null};el.classList.add('drag');Host.begin(id);showVal(id);
@@ -1751,6 +1840,7 @@ function openCtx(id,e){
  items.push(['Reset to default',()=>act(()=>setV(id,d.d))]);
  if(d.type==='cont')items.push(['Type a value…',()=>typeVal(id)]);
  if(d.type==='cont'&&!d.hidden){items.push(null,['Modulate…',()=>addRoute(id)]);if(st.routes.some(r=>r.dest===id))items.push(['Remove modulation',()=>{act(()=>{st.routes=st.routes.filter(r=>r.dest!==id)});routesChanged(id)}])}
+ if(canPin(d))items.push([pins.includes(id)?'Take off home':'Pin to home',()=>pin(id)]);
  items.push(null,['MIDI learn…',()=>learn(id)]);
  if(midiMap[id]!=null)items.push([`Remove CC ${midiMap[id]}`,()=>{delete midiMap[id];saveMap();renderSrc();toast(d.label+' no longer follows MIDI')}]);
  items.push(null,['Copy value',()=>{clipV={type:d.type,v:st.v[id],n:d.opts?.length};toast('Copied '+disp(d,st.v[id]))}]);
@@ -1844,7 +1934,7 @@ $('#sg').addEventListener('click',e=>{
 $('#setb').onclick=()=>toggleOv('ovSettings');$('#workb').onclick=()=>toggleOv('ovWork');$('#helpb').onclick=()=>toggleOv('ovHelp');
 function toggleOv(id){const was=!$('#'+id).hidden;closeAll();if(was)return;$('#'+id).hidden=false;$('#setb').classList.toggle('on',id==='ovSettings');$('#helpb').classList.toggle('on',id==='ovHelp');
  if(id==='ovPresets'){bSel=null;renderBrowser();setTimeout(()=>$('#psearch').focus(),0)}if(id==='ovSettings')renderSettings();if(id==='ovWork')openWork()}
-function closeAll(){$$('.ov').forEach(o=>o.hidden=true);$('#ctx').hidden=true;$('#dlg').hidden=true;$('#setb').classList.remove('on');$('#helpb').classList.remove('on')}
+function closeAll(){$$('.ov').forEach(o=>o.hidden=true);$('#find').hidden=true;$('#findb')?.classList.remove('on');$('#ctx').hidden=true;$('#dlg').hidden=true;$('#setb').classList.remove('on');$('#helpb').classList.remove('on')}
 $$('[data-close]').forEach(b=>b.onclick=closeAll);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0&&!b.closest('.dlg'))b.blur()});
 let toastT=0;function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),1800)}
@@ -1896,18 +1986,15 @@ const LANES={
  },
  lines(c,now,hl){
   // left: one move a fifth up for each family; right: when a note counts as legato
-  const T=Math.max(60,20+580*Math.pow(V('glide'),1.6)),D=V('drama'),leg=V('legato')===1,x0=12,xw=Math.round(LW*.6)-x0,dur=T*2.2;
-  const fams=[['str','Strings: shift','#5c96c9'],['wnd','Winds: slur','#92974c'],['brs','Brass: lip slur','#bc834f']];
+  // the same numbers as the engine: measured slurs (Players.h), and a slide on top as Drama goes up
+  const T=20+580*Math.pow(V('glide'),1.6),D=V('drama'),leg=V('legato')===1,x0=12,xw=Math.round(LW*.6)-x0,ss=x=>{x=clamp(x);return x*x*(3-2*x)},pace=Math.sqrt(clamp(T/104,.3,4));
+  const fams=[['str','Strings: finger or shift','#5c96c9',6.8,20,32,12,ss((D-.3)/.45),T*.93*(.45+1.1*D)*.85],['wnd','Winds: slur','#92974c',9,13,18,8,.6*ss((D-.6)/.35),30+Math.max(0,D-.6)*150],['brs','Brass: lip slur','#bc834f',8,20,40,34,.7*ss((D-.5)/.3),112]];
+  const dur=Math.max(230,...fams.map(f=>150+f[7]*f[8]*1.5+60*pace));
   if(hl==='glide'||hl==='drama')band(c,x0-4,x0+xw+4);
-  fams.forEach(([f,lab,col],i)=>{
-   const y0=18+i*34,lo=y0+22,hi=y0+2;let tr,dip,over=0;
-   if(f==='str'){tr=D<.2?11+.08*T:T*.85*(.45+1.1*D);dip=D<.2?.05:.12+.25*D}
-   else if(f==='wnd'){tr=(6+.1*T)*(.7+.6*D);dip=.22+.12*.58}
-   else{tr=(16+.22*T*(.7+.6*D)+21);dip=.25+.1*D;over=.12*D}
-   const t0=dur*.3;
-   for(let x=0;x<xw;x+=3){const t=x/xw*dur,u=clamp((t-t0)/tr),cv=f==='str'&&D>=.2?u*u*u*(u*(u*6-15)+10):u*u*(3-2*u),b=u<1&&u>0?Math.sin(Math.PI*u)*u:0;
-    const p=lo+(hi-lo)*(cv+over*b*1.6),ud=(t-t0)/Math.max(tr,f==='wnd'?34:f==='brs'?tr*1.4:tr),bell=ud>0&&ud<1?Math.pow(Math.sin(Math.PI*ud),2):0,a=leg?1-dip*bell:1;
-    c.fillStyle=rgba(col,(.3+.7*a)*(leg?1:.35));sq(c,x0+x,leg?p:(t<t0?lo:hi),2+1.4*a)}
+  fams.forEach(([f,lab,col,dip,fall,rise,jump,slide,sms],i)=>{
+   const y0=18+i*34,lo=y0+22,hi=y0+2,j=Math.max(6,jump*pace),tr=j+(Math.max(j,sms)-j)*slide,fl=clamp(fall*pace,7,45),at=Math.max(0,fl-.5*j)*(1-.7*slide),mid=fl+(at+.6*tr-fl)*slide,db=dip*Math.min(1.35,.35+1.57*D)*(1-.68*slide),t0=dur*.22;
+   for(let x=0;x<xw;x+=3){const t=x/xw*dur-t0,u=clamp((t-at)/tr),cv=slide>.3?u*u*u*(u*(u*6-15)+10):u*u*(3-2*u),r=t-mid,g=t<=0?0:t<mid?-db*Math.pow(t/mid,2):-db*(.74*Math.exp(-r/(rise*pace))+.26*Math.exp(-r/(3*rise*pace))),a=leg?Math.pow(10,g/20):1;
+    c.fillStyle=rgba(col,(.12+.88*a*a)*(leg?1:.35));sq(c,x0+x,leg?lo+(hi-lo)*cv:(t<0?lo:hi),1.2+2.2*a)}
    note(c,lab,x0+xw,y0-1,'right',leg?'#a7aaad':'#5d6164')});
   if(!leg)note(c,'Legato is off: every note starts fresh',x0,LH-2,'left',INK);else note(c,'Transition '+dv('glide')+', drama '+dv('drama'),x0,LH-2,'left',hl==='glide'||hl==='drama'?INK:'#6d7174');
   // gap diagram
@@ -2220,7 +2307,7 @@ LANES.tuning=(c,now,hl)=>{
   if(root){c.beginPath();c.arc(x+13,LH-7,2.5,0,7);c.fill()}
   if(Math.abs(v)>.5||h){c.fillStyle=h||held1?INK:'#8a8e91';c.fillText((v<-.5?'−':v>.5?'+':'')+Math.abs(Math.round(v)),x+20,clamp(y,top+6,bot-6))}}
 };
-function drawLane(now){const c=lctx;c.clearRect(0,0,LW,LH);c.globalAlpha=1;const a=reduced?1:ease((now-laneT)/300);const hl=pg?pg.id:hovParam;hcol=hl?(DP[hl]?.sec?S[DP[hl].sec].col:catCol(hl)):null;if(hovOpt)hcol=catCol(hovOpt.id);LANES[page](c,now,hl);if(a<1){c.fillStyle=`rgba(44,47,50,${1-a})`;c.fillRect(0,0,LW,LH)}}
+function drawLane(now){const c=lctx;c.clearRect(0,0,LW,LH);c.globalAlpha=1;const a=reduced?1:ease((now-laneT)/300);const hl=pg?pg.id:hovParam;hcol=hl?(DP[hl]?.sec?S[DP[hl].sec].col:catCol(hl)):null;if(hovOpt)hcol=catCol(hovOpt.id);LANES[page==='home'?homeLaneFor(hl):page](c,now,hl);if(a<1){c.fillStyle=`rgba(44,47,50,${1-a})`;c.fillRect(0,0,LW,LH)}}
 lane.addEventListener('pointermove',e=>{hovEl=lane;const[x,y]=cpos(lane,e,LW,LH);
 if(['gesture','life','mix','figures','texture'].includes(page)&&y<LH-14){if(page==='figures'&&V('fig_'+techSec)===7&&SECTIONS[laneRow(y)].id===techSec){focusSec=techSec;info(`<b>${S[techSec].name}</b> Click a step once for a note, again for an accent, again to clear it.`);return}const i=laneRow(y);focusSec=SECTIONS[i].id;info(`<b>${SECTIONS[i].name}</b> ${LANEHELP[page]}`)}else{focusSec=null;info(lane.dataset.help)}});
 let tuneHover=-1,tuneDrag=null;
@@ -2340,30 +2427,33 @@ function drawWork(now){
  note(c,depth<2?'no vibrato':'±'+Math.round(depth)+' cents, '+H.vh.toFixed(1)+' Hz',w-2,h-3,'right','#6d7174');
 }
 /* teaching */
-const ASN=['Let it guess','Bowed','Blown','Sung','Plucked'];
+const ASN=['Let it guess','Bowed','Blown','Sung','Plucked'],LOUDN=['By ear','Soft','Medium','Loud'];
+// pp, mf, ff and their longer names in a file name say how loudly it was played
+function levelOf(n){const t=' '+n.toLowerCase().replace(/mezzo[\s_-]*(piano|forte)/,'mf').replace(/[^\p{L}\p{N}]+/gu,' ')+' ';return/ (mp|mf|medium|mid) /.test(t)?1:/ (p{2,4}|pianissimo|soft|softly|quiet|low vel) /.test(t)||/\S.* piano /.test(t)?0:/ (f{2,4}|fortissimo|forte|loud|loudly|hard) /.test(t)?2:-1}
 function startTeach(){teach={as:0,files:[],state:'ask'};renderWork()}
 $('#wteach').onclick=()=>teach?(teach.state==='listen'&&Host.call('learnCancel'),teach=null,renderWork()):startTeach();
 function renderTeach(){
  const T=teach,sec=T.files.reduce((a,f)=>a+f.x.length/48000,0);
- $('#wlearn').innerHTML=`<div class="wdrop" id="wdrop"><b>${T.files.length?T.files.length+' recording'+(T.files.length>1?'s':'')+', '+Math.round(sec)+' s':'Drop recordings of single notes here'}</b><span>${T.files.length?'Drop or click to add more':'or click to choose files: wav, aiff, flac, mp3, ogg'}</span></div>
+ $('#wlearn').innerHTML=`<div class="wdrop${T.files.length?' has':''}" id="wdrop"><b>${T.files.length?T.files.length+' recording'+(T.files.length>1?'s':'')+', '+Math.round(sec)+' s':'Drop recordings of single notes here'}</b><span>${T.files.length?'Drop or click to add more':'or click to choose files: wav, aiff, flac, mp3, ogg'}</span></div>
  <div class="row"><span style="color:var(--dim)">What is it?</span><span class="slash">${ASN.map((a,i)=>`${i?'<i>/</i>':''}<button data-as="${i}" class="${T.as===i?'on':''}">${a}</button>`).join('')}</span><span style="flex:1"></span>${T.files.length?`<button class="chip dim" id="wclear">Clear</button>`:''}<button class="chip" id="wgo" ${T.files.length&&T.state!=='listen'?'':'disabled'} style="color:var(--c2)">${T.state==='listen'?'Listening…':'Listen'}</button></div>
- ${T.state==='listen'?`<div class="wbar"><i style="width:${Math.round((T.prog||0)*100)}%"></i></div>`:''}${T.error?`<p style="color:var(--c7)">${esc(T.error)}</p>`:''}
+ ${T.files.length?`<div class="wfiles">${T.files.map((f,i)=>`<div><span title="${esc(f.name)}">${esc(f.name)}</span><em>${(f.x.length/f.sr).toFixed(1)} s</em><button class="chip dim" data-lv="${i}" data-help="${esc('<b>How loudly</b> Click to say whether this one was played softly, medium or loudly. By ear, it judges from the level.')}">${LOUDN[f.lv+1]}</button><button data-fx="${i}" aria-label="Remove">×</button></div>`).join('')}</div>`:''}${T.state==='listen'?`<div class="wbar"><i style="width:${Math.round((T.prog||0)*100)}%"></i></div>`:''}${T.error?`<p style="color:var(--c7)">${esc(T.error)}</p>`:''}
  <p style="margin-top:14px">Four to twelve notes, spread from low to high, work best. Each a second or longer, close and dry, one at a time and without other instruments. A plucked string should ring out by itself. Several notes in one file are fine if there is a short silence between them.</p>
- <p>It measures the harmonics, tells the body apart from the string, and finds the noise, the vibrato and how notes start or fade. Then it builds a player. The recordings themselves are not kept.</p>`}
-$('#wlearn').addEventListener('click',e=>{if(e.target.closest('#wdrop')&&teach.state!=='listen')$('#wfile').click();const a=e.target.closest('[data-as]');if(a){teach.as=+a.dataset.as;renderTeach()}if(e.target.id==='wclear'){teach.files=[];teach.error='';renderTeach()}if(e.target.id==='wgo')listen()});
+ <p>Record them softly and loudly as well, and the instrument answers your touch the way the real one does. Names with pp, mf or ff are understood; otherwise it judges by ear, or you say so in the list.</p>
+ <p>It measures the harmonics at every height and loudness, tells the body apart from the string, and finds the noise, the vibrato and how notes start or fade. Then it builds a player. The recordings themselves are not kept.</p>`}
+$('#wlearn').addEventListener('click',e=>{if(e.target.closest('#wdrop')&&teach.state!=='listen')$('#wfile').click();const a=e.target.closest('[data-as]');if(a){teach.as=+a.dataset.as;renderTeach()}const lv=e.target.closest('[data-lv]'),fx=e.target.closest('[data-fx]');if((lv||fx)&&teach.state!=='listen'){const y=$('.wfiles').scrollTop;if(lv){const f=teach.files[+lv.dataset.lv];f.lv=(f.lv+2)%4-1}else teach.files.splice(+fx.dataset.fx,1);renderTeach();const w=$('.wfiles');if(w)w.scrollTop=y}if(e.target.id==='wclear'){teach.files=[];teach.error='';renderTeach()}if(e.target.id==='wgo')listen()});
 $('#wfile').onchange=()=>{addClips([...$('#wfile').files]);$('#wfile').value=''};
 function aiff(buf){const d=new DataView(buf),id=o=>String.fromCharCode(d.getUint8(o),d.getUint8(o+1),d.getUint8(o+2),d.getUint8(o+3));if(buf.byteLength<54||id(0)!=='FORM'||!/^AIF/.test(id(8)))return null;let ch=1,bits=16,sr=44100,le=false,o=12,out=null;
  while(o+8<=buf.byteLength){const k=id(o),n=d.getUint32(o+4),b=o+8;if(k==='COMM'){ch=d.getInt16(b);bits=d.getInt16(b+6);const ex=d.getUint16(b+8)&0x7fff;sr=d.getUint32(b+10)*Math.pow(2,ex-16383-31);if(id(8)==='AIFC'&&n>=22){const c=id(b+18);if(c==='sowt')le=true;else if(c!=='NONE'&&c!=='twos')return null}}
   if(k==='SSND'){const p=b+8+d.getUint32(b),by=Math.ceil(bits/8),fr=Math.floor((Math.min(buf.byteLength,b+n)-p)/by/ch);out=new Float32Array(Math.max(0,fr));for(let i=0;i<fr;i++){let s=0;for(let c=0;c<ch;c++){const q=p+(i*ch+c)*by;s+=by===1?d.getInt8(q)/128:by===2?d.getInt16(q,le)/32768:by===3?((le?d.getUint8(q)|d.getUint8(q+1)<<8|d.getInt8(q+2)<<16:d.getUint8(q+2)|d.getUint8(q+1)<<8|d.getInt8(q)<<16))/8388608:d.getInt32(q,le)/2147483648}out[i]=s/ch}}
   o=b+n+(n&1)}return out&&out.length?{sr,x:out}:null}
 async function addClips(files){if(!teach)startTeach();teach.error='';
- for(const f of files.slice(0,48)){if(teach.files.length>=48)break;try{const buf=await f.arrayBuffer();let q=aiff(buf);if(!q){const a=await new OfflineAudioContext(1,1,48000).decodeAudioData(buf),x=new Float32Array(a.length);for(let c=0;c<a.numberOfChannels;c++){const y=a.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/a.numberOfChannels}q={sr:a.sampleRate,x}}
-   if(q.x.length>q.sr*60)q.x=q.x.slice(0,Math.floor(q.sr*60));teach.files.push({...q,name:f.name.replace(/\.\w+$/,'')})}catch(err){teach.error='That file could not be read: '+f.name}}
+ for(const f of files.slice(0,64)){if(teach.files.length>=64)break;try{const buf=await f.arrayBuffer();let q=aiff(buf);if(!q){const a=await new OfflineAudioContext(1,1,48000).decodeAudioData(buf),x=new Float32Array(a.length);for(let c=0;c<a.numberOfChannels;c++){const y=a.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/a.numberOfChannels}q={sr:a.sampleRate,x}}
+   if(q.x.length>q.sr*60)q.x=q.x.slice(0,Math.floor(q.sr*60));teach.files.push({...q,name:f.name.replace(/\.\w+$/,''),lv:levelOf(f.name.replace(/\.\w+$/,''))})}catch(err){teach.error='That file could not be read: '+f.name}}
  if(!$('#ovWork').hidden&&teach)renderWork()}
 function pcm64(x){const b=new Uint8Array(x.length*2);for(let i=0;i<x.length;i++){const v=Math.max(-32768,Math.min(32767,Math.round(x[i]*32767)));b[2*i]=v&255;b[2*i+1]=v>>8&255}let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
 const midiName=m=>nname(Math.round(m));
 async function listen(){const T=teach;if(!PLUGIN){toast('In the plugin, it listens to them now');return}
- T.state='listen';T.prog=0;T.error='';renderTeach();await Host.call('learnClear');for(const f of T.files)await Host.call('learnClip',f.sr,pcm64(f.x));
+ T.state='listen';T.prog=0;T.error='';renderTeach();await Host.call('learnClear');for(const f of T.files)await Host.call('learnClip',f.sr,pcm64(f.x),f.lv);
  const poll=setInterval(()=>Promise.resolve(Host.call('learnProgress')).then(p=>{T.prog=+p||0;const b=$('.wbar i');if(b)b.style.width=Math.round(T.prog*100)+'%'}),250);
  const R=await Host.call('learnRun',T.as);clearInterval(poll);if(teach!==T)return;
  if(!R||!R.ok){T.state='ask';T.error=R?.error||'Something went wrong while listening.';renderTeach();return}
@@ -2371,7 +2461,7 @@ async function listen(){const T=teach;if(!PLUGIN){toast('In the plugin, it liste
  act(()=>{let i=own.slots.findIndex(x=>!x);if(curOwn()==null)i=workSel;if(i<0)i=workSel;workSel=i;own.taught.push({...R.inst,name:nm});const k='t'+(own.taught.length-1);own.slots[i]=newSlot(nm,k,k,k);tidyOwn();ownChanged()});
  if(workSeat){seatOwn(workSeat);workSeat=null}teach=null;renderParts.fresh=true;renderWork();
  const kd=R.inst.plucked?'Plucked':['','Bowed','','A flute','A reed or lips','A free reed','A voice'][R.inst.kind];
- $('#wsay').innerHTML=`<b>${esc(nm)}</b> ${R.notes} note${R.notes>1?'s':''}, ${midiName(R.lowest)} to ${midiName(R.highest)}. ${kd}${R.guessed?', it guessed':''}${R.inst.plucked?', rings for '+R.decayS.toFixed(1)+' s':(R.vibCents>4?', vibrato ±'+Math.round(R.vibCents)+' cents':', no vibrato')+', noise '+Math.round(-R.airDb)+' dB under the tone'}. ${esc((R.remarks||[])[0]||'')}`;toast(nm+' is ready')}
+ $('#wsay').innerHTML=`<b>${esc(nm)}</b> ${R.notes} note${R.notes>1?'s':''}, ${midiName(R.lowest)} to ${midiName(R.highest)}${R.soft&&R.loud?', '+R.soft+' soft and '+R.loud+' loud':''}. ${kd}${R.guessed?', it guessed':''}${R.inst.plucked?', rings for '+R.decayS.toFixed(1)+' s':(R.vibCents>4?', vibrato ±'+Math.round(R.vibCents)+' cents':', no vibrato')+', noise '+Math.round(-R.airDb)+' dB under the tone'}. ${esc((R.remarks||[])[0]||'')}`;toast(nm+' is ready')}
 if(!PLUGIN)lib=store.get('inst',[]);
 addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()});
 addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])].find(x=>/\.(a?scl|txt)$/i.test(x.name));if(f){e.preventDefault();loadScala(f);return}
@@ -2475,8 +2565,9 @@ $('#ksw').addEventListener('click',e=>{
 function khint(){$('#khint').textContent=`Computer keys A to K play from ${nname(kbBase)}. Z and X change octave.`}
 addEventListener('keydown',e=>{
  if(e.key==='Escape'){if(!$('#tour').hidden)endTour();closeAll();return}
+ const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(mod&&k==='f'&&$('.ov:not([hidden])')==null){e.preventDefault();toggleFind(true);return}
  const tg=e.target;if(tg.matches?.('input,textarea'))return;
- const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+ if(k==='/'&&!mod){e.preventDefault();toggleFind(true);return}
  if(mod&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
  if(mod&&k==='y'){e.preventDefault();redo();return}
  if(mod||e.altKey)return;
@@ -2491,7 +2582,7 @@ addEventListener('blur',()=>{if(!hold){for(const n of kdown.values())noteOff(n);
 const TOUR=[
  ['#keys','Play','Use A to K on your computer keyboard, or click the keys. Hold keeps a chord sounding so you can shape it while it plays.',PAL[0]],
  ['#stage','Your orchestra','Every square is a player. Watch them light up as sections enter. Hover a section for details, drag it to reseat, drag You to sit closer or further back.',PAL[1]],
- ['#tabs,#tiles','Shape the sound','Fifteen pages, one row each. Drag bars up and down, click a word to choose it. Double-click goes back to the default.',PAL[2]],
+ ['#tabs,#tiles','Shape the sound','Home gathers what matters for this sound. The other pages have everything, one row each. Drag bars, click words, double-click for the default. The lens finds any control by name.',PAL[2]],
  ['#lane','See what you change','This graph shows what the page does. Hover any control and the part it changes lights up. Hover a word to preview it before you pick it.',PAL[4]],
  ['#macros','Big moves','Size seats more players, Dynamics follows your mod wheel, Motion sets how much it moves and Space how far away it sounds.',PAL[5]],
  ['#plug header .chips','Presets and safety nets','Browse presets, compare A and B, undo anything, or try Random. Settings has MIDI, tuning and window size.',PAL[6]]];
@@ -2592,7 +2683,7 @@ function start(data){
  if(PLUGIN){
   for(const d of D)st.v[d.id]=d.d;curName='Default';base=sound();
   const fresh=!(INIT.extra&&INIT.extra.ui);
-  page='';setPage(store.get('page','arrange'));
+  page='';setPage(store.get('page','home'));
   applyExtra(INIT.extra||{});
   setHold(false);applyPrefs();updAB();updUR();khint();renderKsw();Host.listen();rearrange();renderPresetName();loadUserPresets();
   $('#tag').textContent='Waiting for audio';$('#tag').style.color='var(--dim)';
@@ -2606,8 +2697,8 @@ function start(data){
   if(!store.get('toured',false))setTimeout(startTour,1400);
   return}
  loadPreset(FACT.find(p=>p.name==='Nocturne Bloom'),false);
- if(data&&data.sound){restore(data.sound);curName=data.curName||curName;base='';renderPresetName();setHold(!!data.hold);(data.held||[]).forEach(n=>held.add(n));page='';setPage(data.page||'arrange')}
- else{page='';setPage(store.get('page','arrange'));setHold(true);[50,57,60,64,65].forEach(n=>held.add(n))}
+ if(data&&data.sound){restore(data.sound);curName=data.curName||curName;base='';renderPresetName();setHold(!!data.hold);(data.held||[]).forEach(n=>held.add(n));page='';setPage(data.page||'home')}
+ else{page='';setPage(store.get('page','home'));setHold(true);[50,57,60,64,65].forEach(n=>held.add(n))}
  applyPrefs();updAB();updUR();khint();renderKsw();Host.listen();rearrange();
  info('Hold is on, with a D minor 9 chord sounding. Play your own chords, or click Hold to let go.');
  requestAnimationFrame(loop);

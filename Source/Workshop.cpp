@@ -42,6 +42,22 @@ juce::var toVar (const own::Taught& t)
         for (const auto& b : t.modes) { m.add (std::round (b.hz)); m.add (std::round (b.db * 10.0f) / 10.0); m.add (std::round (b.q * 100.0f) / 100.0); }
         o->setProperty ("string", p); o->setProperty ("modes", m);
     }
+    if (t.grid || t.starts)
+    {   // height and loudness at the sixteen measured harmonics, tenths of a decibel; the beginnings in hundredths
+        using namespace players::data; const auto& M = t.model;
+        if (t.grid)
+        {
+            std::vector<float> v ((size_t) (M.grid.regs * kDyn * kKnots)); players::gather (M.grid, v.data()); juce::Array<juce::var> a; for (float x : v) a.add ((int) std::lround (x * 10.0f));
+            o->setProperty ("grid", a); put ("gridLo", M.grid.lo); put ("gridHi", M.grid.hi); o->setProperty ("gridRegs", M.grid.regs);
+        }
+        if (t.starts)
+        {
+            juce::Array<juce::var> a, b, c; for (int d = 0; d < kDyn; ++d) for (int g = 0; g < 2; ++g) { a.add (std::round (M.start.ms[d][g] * 10.0f) / 10.0); for (int p = 0; p < kParts; ++p) for (int i = 0; i < kTimes; ++i) b.add ((int) std::lround (M.start.part[d][g][p][i] * 100.0f)); }
+            c.add ((double) M.life.slow); c.add ((double) M.life.fast); for (float x : M.life.at) c.add (std::round (x * 1000.0f) / 1000.0);
+            const auto& S = M.slur; for (float x : { S.dip[0][0], S.dip[0][1], S.dip[1][0], S.dip[1][1], S.high, S.fall, S.rise, S.highRise, S.glide[0], S.glide[1] }) c.add ((double) x);
+            o->setProperty ("startMs", a); o->setProperty ("start", b); o->setProperty ("life", c);
+        }
+    }
     return juce::var (o);
 }
 
@@ -64,6 +80,24 @@ bool fromVar (const juce::var& v, own::Taught& t)
         const auto& def = pluck::def (world::LUTE); const float* std_ = &def.t60; float* q = &t.pluck.t60;
         for (int i = 0; i < kPluckFields; ++i) q[i] = num ((*p)[i], std_[i], kPluckLo[i], kPluckHi[i]);
         for (int i = 0; i < kBodyModes; ++i) t.modes[i] = { num ((*m)[3 * i], 500, 30, 18000), num ((*m)[3 * i + 1], 0, -24, 24), num ((*m)[3 * i + 2], 1, 0.2f, 20) };
+        return true;
+    }
+    {   // (instruments taught before 2.1 have none of this: they sound as they did)
+        using namespace players::data; auto& M = t.model; const int regs = (int) num (v["gridRegs"], 0, 0, kReg); auto* g = v["grid"].getArray(); t.grid = t.starts = false;
+        if (g != nullptr && regs > 0 && g->size() == regs * kDyn * kKnots)
+        {
+            std::vector<float> q; for (const auto& x : *g) q.push_back (0.1f * num (x, -600, -2000, 400)); const float lo = num (v["gridLo"], 48, 0, 127); players::spread (q.data(), regs, lo, num (v["gridHi"], 84, 0, 127), M.grid); t.grid = true;
+            t.body.resize ((size_t) players::kBins + 2); for (int b = 0; b < players::kBins + 2; ++b) t.body[(size_t) b] = world::Tables::at (d.curve, 20.0f * std::exp2 ((float) b / players::kBinsPerOct));
+        }
+        auto *a = v["startMs"].getArray(), *b = v["start"].getArray(), *c = v["life"].getArray();
+        if (a != nullptr && b != nullptr && c != nullptr && a->size() == 2 * kDyn && b->size() == 2 * kDyn * kParts * kTimes && c->size() == 2 + kParts + 10)
+        {
+            for (int i = 0; i < 2 * kDyn; ++i) { M.start.ms[i / 2][i % 2] = num ((*a)[i], 100, 4, 1000); for (int p = 0; p < kParts; ++p) for (int k = 0; k < kTimes; ++k) M.start.part[i / 2][i % 2][p][k] = 0.01f * num ((*b)[(i * kParts + p) * kTimes + k], 100, 0, 200); }
+            M.life.slow = num ((*c)[0], 1, 0, 4); M.life.fast = num ((*c)[1], 1, 0, 4); for (int p = 0; p < kParts; ++p) M.life.at[p] = num ((*c)[2 + p], 1, 0, 3);
+            float* S[10] = { &M.slur.dip[0][0], &M.slur.dip[0][1], &M.slur.dip[1][0], &M.slur.dip[1][1], &M.slur.high, &M.slur.fall, &M.slur.rise, &M.slur.highRise, &M.slur.glide[0], &M.slur.glide[1] };
+            for (int i = 0; i < 10; ++i) *S[i] = num ((*c)[2 + kParts + i], 10, i < 5 ? 0.0f : 3.0f, i < 5 ? 24.0f : 200.0f);
+            t.starts = true;
+        }
     }
     return true;
 }
@@ -126,12 +160,12 @@ bool remove (const juce::String& name) { const auto f = fileFor (name); return f
 void reveal (const juce::String& name) { const auto f = fileFor (name); if (name.isNotEmpty() && f.existsAsFile()) f.revealToUser(); else folder().startAsProcess(); }
 
 // ---------------------------------------------------------------- listening
-bool Teacher::add (double sampleRate, const juce::String& base64)
+bool Teacher::add (double sampleRate, const juce::String& base64, int level)
 {
     if (isThreadRunning() || clips.size() >= 64 || sampleRate < 8000.0 || sampleRate > 400000.0) return false;
     juce::MemoryOutputStream m; if (! juce::Base64::convertFromBase64 (m, base64)) return false;
     const auto n = m.getDataSize() / 2; if (n < 1000 || n > 48000u * 95u * 5u) return false;
-    learn::Clip c; c.sr = sampleRate; c.x.resize (n); const auto* b = static_cast<const juce::uint8*> (m.getData());
+    learn::Clip c; c.sr = sampleRate; c.level = juce::jlimit (-1, 2, level); c.x.resize (n); const auto* b = static_cast<const juce::uint8*> (m.getData());
     for (size_t i = 0; i < n; ++i) c.x[i] = (float) (juce::int16) juce::ByteOrder::littleEndianShort (b + 2 * i) / 32768.0f;
     clips.push_back (std::move (c)); return true;
 }
@@ -145,7 +179,7 @@ void Teacher::run()
     {
         o->setProperty ("inst", toVar (r.inst)); o->setProperty ("notes", r.notes); o->setProperty ("lowest", (double) r.lowest); o->setProperty ("highest", (double) r.highest);
         o->setProperty ("vibCents", (double) r.vibCents); o->setProperty ("vibHz", (double) r.vibHz); o->setProperty ("airDb", (double) r.airDb); o->setProperty ("attackMs", (double) r.attackMs);
-        o->setProperty ("decayS", (double) r.decayS); o->setProperty ("range", (double) r.range); o->setProperty ("guessed", r.guessed);
+        o->setProperty ("decayS", (double) r.decayS); o->setProperty ("range", (double) r.range); o->setProperty ("soft", r.soft); o->setProperty ("medium", r.medium); o->setProperty ("loud", r.loud); o->setProperty ("guessed", r.guessed);
         juce::Array<juce::var> m; for (const auto& s : r.remarks) m.add (juce::String (s)); o->setProperty ("remarks", m);
     }
     juce::MessageManager::callAsync ([cb = finished, v = juce::var (o)] { if (cb != nullptr) cb (v); });

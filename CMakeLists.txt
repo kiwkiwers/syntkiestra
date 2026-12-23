@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.22)
-project (syntkiestra VERSION 2.0.0 LANGUAGES C CXX)
+project (syntkiestra VERSION 2.1.0 LANGUAGES C CXX)
 
 set (CMAKE_CXX_STANDARD 17)
 # static C runtime on Windows: the plugin loads without the Visual C++ redistributable
@@ -109,4 +109,10 @@ if (SYNTKIESTRA_HOST_TEST)
     target_sources (syntkiestra_host_test PRIVATE Tests/HostTest.cpp)
     target_compile_definitions (syntkiestra_host_test PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     target_link_libraries (syntkiestra_host_test PRIVATE juce::juce_audio_processors juce::juce_audio_utils juce::juce_recommended_config_flags)
+    # saves a taught instrument as text and reads it back
+    juce_add_console_app (syntkiestra_workshop_test PRODUCT_NAME "syntkiestra_workshop_test")
+    target_sources (syntkiestra_workshop_test PRIVATE Tests/workshop.cpp Source/Workshop.cpp)
+    target_include_directories (syntkiestra_workshop_test PRIVATE Source)
+    target_compile_definitions (syntkiestra_workshop_test PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JucePlugin_VersionString="test")
+    target_link_libraries (syntkiestra_workshop_test PRIVATE syntkiestra_engine juce::juce_audio_processors juce::juce_recommended_config_flags)
 endif ()

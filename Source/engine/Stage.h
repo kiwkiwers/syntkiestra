@@ -98,63 +98,70 @@ public:
         const float bleedGain = bleed * 0.22f;
         const int bd1 = (int) (0.0090f * sr), bd2 = (int) (0.0135f * sr);
 
-        for (int i = 0; i < n; ++i)
+        // section by section; the reflections of a whole block at once, four samples at a time
+        constexpr int kMost = 64; alignas (16) float bl[kMost] {}, oL[kMost] {}, oR[kMost] {}, wA[kMost], wB[kMost], el[kMost + 4], eR[kMost + 4];
+        n = std::min (n, kMost);
+        const bool fading = fadePos < kFade;
+        if (fading) for (int i = 0; i < n; ++i) { const float f = fadePos + i < kFade ? (float) (fadePos + i) / (float) kFade : 1.0f; wA[i] = std::sin (0.5f * kPi * f); wB[i] = f < 1.0f ? std::cos (0.5f * kPi * f) : 0.0f; }
+        for (int s = 0; s < kNumSections; ++s)
         {
-            const bool fading = fadePos < kFade;
-            const float fade = fading ? (float) fadePos / (float) kFade : 1.0f;
-            const float wA = fading ? std::sin (0.5f * kPi * fade) : 1.0f, wB = fading ? std::cos (0.5f * kPi * fade) : 0.0f;
-            float bl = 0, oL = 0.0f, oR = 0.0f;
-            for (int s = 0; s < kNumSections; ++s)
+            float* const sl = secL[s]; float* const sr_ = secR[s];
+            const bool silent = ! secActive[s] && quietCount[s] > kErLen;
+            for (int i = 0; i < n; ++i)
             {
-                // smoothed direct delay, gain and air absorption per section
+                // smoothed direct delay, gain and air absorption
                 dDel[s] += (dDelT[s] - dDel[s]) * smoothK;
                 dGain[s] += (dGainT[s] - dGain[s]) * smoothK;
-                const float xl = secL[s][i], xr = secR[s][i];
+                const float xl = sl[i], xr = sr_[i];
                 dirL[s].push (xl); dirR[s].push (xr);
                 const float m = 0.5f * (xl + xr);
                 er[s].push (m);
-                if (! secActive[s] && quietCount[s] > kErLen) { secL[s][i] = secR[s][i] = 0.0f; continue; }
+                if (silent) { sl[i] = sr_[i] = 0.0f; continue; }
                 const float dg = dGain[s] * kDirect[s];
-                float yl = hermite (dirL[s], dDel[s]) * dg;
-                float yr = hermite (dirR[s], dDel[s]) * dg;
-                yl = airL[s].process (yl); yr = airR[s].process (yr);
-                bl += m * dGain[s];
-                float el = 0.0f, erR = 0.0f;
-                if (erLevel > 0.0f)
-                {
-                    const auto& ta = A.t[s];
-                    for (int k = 0; k < kTaps; ++k)
-                    {
-                        const float x = er[s].read (ta.d[k]);
-                        el += x * ta.gl[k] * wA; erR += x * ta.gr[k] * wA;
-                    }
-                    if (fading)
-                    {
-                        const auto& tb = B.t[s];
-                        for (int k = 0; k < kTaps; ++k)
-                        {
-                            const float x = er[s].read (tb.d[k]);
-                            el += x * tb.gl[k] * wB; erR += x * tb.gr[k] * wB;
-                        }
-                    }
-                    const float eg = erLevel * kEr[s];
-                    el = erAirL[s].process (el) * eg; erR = erAirR[s].process (erR) * eg;
-                }
-                // reflections ride with the section, or go to the room bus (dry stems, wet return)
-                if (erApart != nullptr && erApart[s]) { secL[s][i] = yl; secR[s][i] = yr; oL += el; oR += erR; }
-                else { secL[s][i] = yl + el; secR[s][i] = yr + erR; }
+                sl[i] = airL[s].process (hermite (dirL[s], dDel[s]) * dg);
+                sr_[i] = airR[s].process (hermite (dirR[s], dDel[s]) * dg);
+                bl[i] += m * dGain[s];
             }
-            bleedBufL.push (bl); bleedBufR.push (bl);
+            if (silent || erLevel <= 0.0f) continue;
+            for (int i = 0; i < n; ++i) el[i] = eR[i] = 0.0f;
+            taps (er[s], A.t[s], fading ? wA : nullptr, n, el, eR);
+            if (fading) taps (er[s], B.t[s], wB, n, el, eR);
+            const float eg = erLevel * kEr[s]; const bool apart = erApart != nullptr && erApart[s];
+            for (int i = 0; i < n; ++i)
+            {   // reflections ride with the section, or go to the room bus (dry stems, wet return)
+                const float a = erAirL[s].process (el[i]) * eg, b = erAirR[s].process (eR[i]) * eg;
+                if (apart) { oL[i] += a; oR[i] += b; } else { sl[i] += a; sr_[i] += b; }
+            }
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            bleedBufL.push (bl[i]); bleedBufR.push (bl[i]);
             bleedL[i] = bleedLp[0].process (bleedBufL.read (bd1)) * bleedGain;
             bleedR[i] = bleedLp[1].process (bleedBufR.read (bd2)) * bleedGain;
-            erOutL[i] = oL; erOutR[i] = oR;
-            if (fadePos < kFade) ++fadePos;
+            erOutL[i] = oL[i]; erOutR[i] = oR[i];
         }
+        fadePos = std::min (kFade, fadePos + n);
         for (int s = 0; s < kNumSections; ++s) quietCount[s] = secActive[s] ? 0 : quietCount[s] + n;
     }
 
 private:
     struct SecTaps { int d[kTaps]; float gl[kTaps], gr[kTaps]; };
+    // adds the reflections of the last n samples, each tap a straight run through the delay line
+    template <typename Line> static void taps (const Line& line, const SecTaps& t, const float* w, int n, float* L, float* R)
+    {
+        const float* const b = line.buf.data(); const int size = line.mask + 1;
+        for (int k = 0; k < kTaps; ++k)
+        {
+            const int from = (line.w - n - t.d[k]) & line.mask; const float gl = t.gl[k], gr = t.gr[k];
+            if (from + n > size || w != nullptr) { for (int i = 0; i < n; ++i) { const float x = b[(size_t) ((from + i) & line.mask)] * (w != nullptr ? w[i] : 1.0f); L[i] += x * gl; R[i] += x * gr; } continue; }
+            const float* const x = b + from; int i = 0;
+           #if SK_SIMD_SSE
+            const __m128 l4 = _mm_set1_ps (gl), r4 = _mm_set1_ps (gr);
+            for (; i + 4 <= n; i += 4) { const __m128 v = _mm_loadu_ps (x + i); _mm_store_ps (L + i, _mm_add_ps (_mm_load_ps (L + i), _mm_mul_ps (v, l4))); _mm_store_ps (R + i, _mm_add_ps (_mm_load_ps (R + i), _mm_mul_ps (v, r4))); }
+           #endif
+            for (; i < n; ++i) { L[i] += x[i] * gl; R[i] += x[i] * gr; }
+        }
+    }
     struct TapSet { SecTaps t[kNumSections]; };
     // horns face their bells away from the audience: less direct sound, more room. Trumpets point at you.
     static constexpr float kDirect[kNumSections] = { 1, 1, 1, 1, 1, 1, 0.62f, 1.08f, 0.95f, 1.1f };

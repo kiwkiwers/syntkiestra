@@ -26,3 +26,9 @@ Credit: Ghost Note Audio, the original authors of the Cloud Seed algorithm.
 8. `DSP/ModulatedAllpass.h`, `DSP/ModulatedDelay.h`: `ClearBuffers` also restarts the modulation
    at its first phase, so a cleared reverb always sounds the same. syntkiestra clears it when an
    export starts, which makes exports repeatable.
+
+9. `DSP/ModulatedAllpass.h`: between two modulation updates, and away from the end of the buffer, four samples
+   are worked out at a time with SSE2. The same sums in the same order: the output is identical to the last bit.
+
+10. `DSP/ReverbChannel.h`, `DSP/DelayLine.h`, `DSP/ModulatedAllpass.h`: switches and gains have starting values,
+    so setting up never reads uninitialised memory.

@@ -1,7 +1,10 @@
 #include "Learn.h"
 #include <algorithm>
 #include <cmath>
+#include <array>
 #include <complex>
+#include <cstring>
+#include <functional>
 #include <numeric>
 
 namespace sk::learn
@@ -75,6 +78,7 @@ struct Note
     int K = 0; std::vector<float> h, nz;   // power of each harmonic, and noise power around it, over the steady part
     std::vector<std::vector<float>> ht;    // the same through time (dB), every step of 'hop' seconds
     float hop = 0.02f;
+    int hint = -1; float dyn = 0.55f, power = -100.0f;   // how loudly it was played: what we were told, what we made of it; its level, dB
 };
 constexpr int kStep = 240;   // 5 ms
 
@@ -88,7 +92,7 @@ std::vector<float> envelope (const std::vector<float>& x)
 }
 
 // cut a recording into its notes: at silences, and where the level jumps up again
-void segment (std::vector<float> x, std::vector<Note>& out)
+void segment (std::vector<float> x, int hint, std::vector<Note>& out)
 {
     // a gentle high-pass: rumble would hide the silences
     { float px = 0, py = 0; for (auto& v : x) { const float y = v - px + 0.9965f * py; px = v; py = y; v = y; } }
@@ -113,7 +117,7 @@ void segment (std::vector<float> x, std::vector<Note>& out)
         if (len > 36)   // 180 ms
         {
             Note N; const int pre = std::min (a, 10), post = again ? 0 : std::min (n - b, 4);
-            N.x.assign (x.begin() + (a - pre) * kStep, x.begin() + (b + post) * kStep); N.on = pre * kStep; N.floorDb = flo;
+            N.x.assign (x.begin() + (a - pre) * kStep, x.begin() + (b + post) * kStep); N.on = pre * kStep; N.floorDb = flo; N.hint = hint;
             if (N.x.size() > (size_t) (8.0 * kSr)) N.x.resize ((size_t) (8.0 * kSr));
             N.env = envelope (N.x);
             out.push_back (std::move (N));
@@ -318,6 +322,228 @@ template <typename LevelOf> Fit fitBody (const std::vector<Note*>& notes, LevelO
     return R;
 }
 
+
+// ---------------------------------------------------------------- how loudly each note was played
+// Told by whoever dropped the files, or heard: the level against what is usual at that height. 0.2 soft, 0.55 medium, 0.9 loud
+void loudness (std::vector<Note*>& notes)
+{
+    std::vector<float> x, y;
+    for (auto* N : notes) { double t = 0; for (float h : N->h) t += h; N->power = dbOf (t); x.push_back (std::log2 (N->f0 / 220.0f)); y.push_back (N->power); }
+    std::vector<float> g; for (size_t i = 0; i < x.size(); ++i) for (size_t j = i + 1; j < x.size(); ++j) if (std::fabs (x[j] - x[i]) > 0.3f) g.push_back ((y[j] - y[i]) / (x[j] - x[i]));
+    const float slope = g.size() > 12 ? clampf (median (g), -4.0f, 4.0f) : 0.0f; for (size_t i = 0; i < x.size(); ++i) y[i] -= slope * x[i];
+    const float lo = percentile (y, 0.1f), hi = percentile (y, 0.92f), range = hi - lo;
+    bool told = false; for (auto* N : notes) told = told || N->hint >= 0;
+    // a take of soft and loud notes covers 10 dB or more; less than that is how evenly somebody plays
+    for (size_t i = 0; i < notes.size(); ++i)
+    {
+        auto& N = *notes[i];
+        if (N.hint >= 0) N.dyn = N.hint == 0 ? 0.2f : N.hint == 1 ? 0.55f : 0.9f;
+        else if (told || range < 9.0f || notes.size() < 4) N.dyn = 0.55f;
+        else N.dyn = clampf (0.2f + 0.7f * (y[i] - lo) / std::max (range, 14.0f) + (range < 14.0f ? 0.35f * (1.0f - range / 14.0f) : 0.0f), 0.12f, 0.95f);
+    }
+}
+
+// what louder does to a harmonic when nobody has shown it: the same as spectrum() in World.h
+float usual (const world::Def& D, float f, int k, float dyn) { return world::Tables::at (D.loud, f) * (dyn - 0.5f) - D.soft * (1.0f - dyn) * std::log2 ((float) k); }
+
+// ---------------------------------------------------------------- height and loudness
+// What the body and one fixed source leave unexplained, spread over a grid. Smooth, and nothing where nothing was heard.
+template <typename LevelOf> float fitGrid (const std::vector<Note*>& notes, LevelOf&& level, const Fit& F, const world::Def& D, players::Grid& G)
+{
+    using namespace players::data;
+    float lo = 200.0f, hi = 0.0f; for (auto* N : notes) { const float m = 69.0f + 12.0f * std::log2 (N->f0 / 440.0f); lo = std::min (lo, m); hi = std::max (hi, m); }
+    int heights = 0; { std::vector<float> h; for (auto* N : notes) h.push_back (12.0f * std::log2 (N->f0)); std::sort (h.begin(), h.end()); for (size_t i = 0; i < h.size(); ++i) heights += i == 0 || h[i] > h[i - 1] + 0.7f; }
+    const int R = std::clamp (std::min ((int) std::lround ((hi - lo) / 5.0f) + 1, (2 * heights) / 3 + 1), 1, kReg), U = R * kDyn * kKnots;   // no finer than the notes are spread
+    float lk[kKnots]; for (int i = 0; i < kKnots; ++i) lk[i] = std::log2 (kKnot[i]);
+    struct Obs { int n; int id[8]; float v[8]; float e, w; bool most; }; std::vector<Obs> obs;
+    auto fixed = [&F, &D] (float f, int k, float dyn)
+    {
+        const float x = clampf (std::log2 (f / 55.0f) * 4.0f, 0.0f, (float) Fit::J - 1.001f); const int j = (int) x;
+        return F.c[j] + (x - (float) j) * (F.c[j + 1] - F.c[j]) - 6.0f * std::log2 ((float) k) + ((k & 1) == 0 && k <= 12 ? D.even * (1.0f - (float) k / 14.0f) : 0.0f) + (k == 1 ? D.h1 : 0.0f) + usual (D, f, k, dyn);
+    };
+    for (size_t q = 0; q < notes.size(); ++q)
+    {
+        const auto& N = *notes[q]; const float m = 69.0f + 12.0f * std::log2 (N.f0 / 440.0f), r = R > 1 ? clampf ((m - lo) / (hi - lo), 0.0f, 1.0f) * (float) (R - 1) : 0.0f; const int r0 = std::min (std::max (0, R - 2), (int) r), r1 = std::min (r0 + 1, R - 1); const float rx = r - (float) r0;
+        const int d0 = N.dyn < kDynAt[1] ? 0 : 1; const float dx = clampf ((N.dyn - kDynAt[d0]) / (kDynAt[d0 + 1] - kDynAt[d0]), 0.0f, 1.0f);
+        for (int k = 1; k <= std::min (N.K, kMaxPartials); ++k)
+        {
+            float w = 1.0f, l = level (N, k, w); const bool most = w < 0.5f / (1.0f + 0.04f * (float) k);   // drowned in the noise: all that is known is how loud it can be at most
+            if (most) { l = dbOf (std::max (N.h[(size_t) k - 1], N.nz[(size_t) k - 1])); w = 0.35f / (1.0f + 0.04f * (float) k); if (l < -140.0f) continue; }
+            const float x = std::log2 ((float) k); int i = 1; while (i < kKnots - 1 && x > lk[i]) ++i; const float kx = clamp01 ((x - lk[i - 1]) / (lk[i] - lk[i - 1]));
+            Obs o; o.n = (int) q; o.e = l - fixed (N.f0 * (float) k, k, N.dyn); o.w = w; o.most = most; int c = 0;
+            for (int a = 0; a < 2; ++a) for (int b = 0; b < 2; ++b) for (int g = 0; g < 2; ++g) { o.id[c] = ((a ? r1 : r0) * kDyn + d0 + b) * kKnots + i - 1 + g; o.v[c++] = (a ? rx : 1.0f - rx) * (b ? dx : 1.0f - dx) * (g ? kx : 1.0f - kx); }
+            obs.push_back (o);
+        }
+    }
+    std::vector<float> off (notes.size(), 0.0f); std::vector<double> sol ((size_t) U, 0.0); float left = 0.0f;
+    for (int pass = 0; pass < 4; ++pass)
+    {
+        // each note's own level, then the grid
+        for (size_t q = 0; q < notes.size(); ++q) { double s = 0, w = 0; for (const auto& o : obs) if (o.n == (int) q && ! o.most) { double p = 0; for (int c = 0; c < 8; ++c) p += o.v[c] * sol[(size_t) o.id[c]]; const double e = o.e - p, z = o.w / (1.0 + std::pow ((e - off[q]) / 8.0, 2.0) * (pass > 0 ? 1.0 : 0.0)); s += z * e; w += z; } off[q] = w > 0 ? (float) (s / w) : 0.0f; }
+        std::vector<double> A ((size_t) (U * U), 0.0), b ((size_t) U, 0.0); double s2 = 0, sw = 0;
+        for (const auto& o : obs)
+        {
+            double p = 0; for (int c = 0; c < 8; ++c) p += o.v[c] * sol[(size_t) o.id[c]]; const double e = o.e - off[(size_t) o.n], r = e - p; if (o.most && (r > 0.0 || pass == 0)) continue; const double w = o.w / (1.0 + (r / 7.0) * (r / 7.0)); if (! o.most) { s2 += o.w * r * r; sw += o.w; }
+            for (int x = 0; x < 8; ++x) if (o.v[x] > 0.0f) { b[(size_t) o.id[x]] += w * o.v[x] * e; for (int y = 0; y < 8; ++y) A[(size_t) (o.id[x] * U + o.id[y])] += w * o.v[x] * o.v[y]; }
+        }
+        left = (float) std::sqrt (s2 / std::max (sw, 1.0e-9));
+        auto pen = [&A, U] (std::initializer_list<int> id, std::initializer_list<double> v, double l) { for (size_t x = 0; x < id.size(); ++x) for (size_t y = 0; y < id.size(); ++y) A[(size_t) (id.begin()[x] * U + id.begin()[y])] += l * v.begin()[x] * v.begin()[y]; };
+        auto at = [] (int r, int d, int k) { return (r * kDyn + d) * kKnots + k; };
+        for (int r = 0; r < R; ++r) for (int d = 0; d < kDyn; ++d) for (int k = 0; k < kKnots; ++k)
+        {
+            pen ({ at (r, d, k) }, { 1.0 }, 0.22);
+            if (k >= 6 && k + 1 < kKnots) pen ({ at (r, d, k - 1), at (r, d, k), at (r, d, k + 1) }, { 1, -2, 1 }, 1.2);
+            if (r + 1 < R) pen ({ at (r, d, k), at (r + 1, d, k) }, { 1, -1 }, 0.25);
+            if (r > 0 && r + 1 < R) pen ({ at (r - 1, d, k), at (r, d, k), at (r + 1, d, k) }, { 1, -2, 1 }, 0.8);
+            if (d + 1 < kDyn) pen ({ at (r, d, k), at (r, d + 1, k) }, { 1, -1 }, 0.5);
+        }
+        if (! solve (A, b, U)) return left; sol = b;
+    }
+    std::vector<float> v ((size_t) U);
+    for (int r = 0; r < R; ++r) for (int d = 0; d < kDyn; ++d)
+    {
+        const float f0 = 440.0f * std::exp2 (((R > 1 ? lerpf (lo, hi, (float) r / (float) (R - 1)) : lo) - 69.0f) / 12.0f); float* q = v.data() + (r * kDyn + d) * kKnots, top = -300.0f;
+        for (int i = 0; i < kKnots; ++i)
+        {
+            const int k = (int) kKnot[i]; const float ev = (k & 1) == 0 && k <= 12 ? D.even * (1.0f - (float) k / 14.0f) : 0.0f;
+            q[i] = -6.0f * std::log2 ((float) k) + ev + (k == 1 ? D.h1 : 0.0f) + usual (D, f0 * (float) k, k, kDynAt[d]) + clampf ((float) sol[(size_t) ((r * kDyn + d) * kKnots + i)], -24.0f, 24.0f); top = std::max (top, q[i]);
+        }
+        for (int i = 0; i < kKnots; ++i) q[i] = std::max (q[i] - top, -120.0f);
+    }
+    players::spread (v.data(), R, lo, hi, G);
+    return left;
+}
+
+// ---------------------------------------------------------------- how a note begins, and how still it is held
+struct Begin { bool ok = false; float ms = 100.0f; float part[players::data::kParts][players::data::kTimes] {}; bool has[players::data::kParts] {}; float slow[players::data::kParts] {}, fast[players::data::kParts] {}; };
+Begin beginning (const Note& N)
+{
+    using namespace players::data; Begin B; static const int first[kParts + 1] = { 1, 2, 3, 5, 8, 13, 21 };
+    int per = 32; while ((double) per < 1.02 * kSr / N.f0) per <<= 1; int M = 4; while ((double) M / N.f0 < 0.010) M <<= 1; const int F = per * M;
+    // straightened, as in harmonics(), from a little before the start
+    const long len = (long) N.x.size(); std::vector<float> y; std::vector<double> at; double p = std::max (13.0, (double) N.on - 0.03 * kSr); static const Sinc sinc (0.97f);
+    while (p < (double) len - 14.0) { at.push_back (p); y.push_back (sinc.at (N.x.data(), len, p)); const double i = p / kStep; const int j = std::min ((int) N.f.size() - 1, (int) i), j1 = std::min ((int) N.f.size() - 1, j + 1); p += kSr / std::max (N.f[(size_t) j] + (N.f[(size_t) j1] - N.f[(size_t) j]) * (i - j), 20.0) / per; }
+    const int hop = std::max (1, (int) (0.004 * N.f0 * per)), T = ((int) y.size() - F) / hop; if (T < 40) return B;
+    std::vector<cf> a ((size_t) F); std::vector<float> win ((size_t) F); for (int i = 0; i < F; ++i) win[(size_t) i] = 0.5f - 0.5f * std::cos (2.0f * kPiF * ((float) i + 0.5f) / (float) F);
+    std::vector<std::array<float, kParts + 1>> e ((size_t) T); std::vector<float> ms ((size_t) T);
+    for (int t = 0; t < T; ++t)
+    {
+        for (int i = 0; i < F; ++i) a[(size_t) i] = cf (y[(size_t) (t * hop + i)] * win[(size_t) i], 0.0f);
+        fft (a); auto& r = e[(size_t) t]; r.fill (0.0f); ms[(size_t) t] = (float) (1000.0 * (at[(size_t) (t * hop + F / 2)] - N.on) / kSr);
+        for (int k = 1; k <= std::min (N.K, 40); ++k) { const int c = k * M; if (c + 1 >= F / 2) break; const float q = std::norm (a[(size_t) c - 1]) + std::norm (a[(size_t) c]) + std::norm (a[(size_t) c + 1]); r[kParts] += q; for (int g = 0; g < kParts; ++g) if (k >= first[g] && k < first[g + 1]) r[(size_t) g] += q; }
+        for (float& v : r) v = std::sqrt (v);
+    }
+    const float t0 = 1000.0f * (float) (N.s0 * kStep - N.on) / (float) kSr, t1 = 1000.0f * (float) (N.s1 * kStep - N.on) / (float) kSr;
+    std::array<float, kParts + 1> held {}; for (int g = 0; g <= kParts; ++g) { std::vector<float> v; for (int t = 0; t < T; ++t) if (ms[(size_t) t] > t0 && ms[(size_t) t] < t1) v.push_back (e[(size_t) t][(size_t) g]); if (v.size() < 8) return B; held[(size_t) g] = std::max (median (v), 1.0e-9f); }
+    int o = 0; while (o < T - 2 && e[(size_t) o][kParts] < 0.1f * held[kParts]) ++o; int n = o; while (n < T - 2 && e[(size_t) n][kParts] < 0.9f * held[kParts]) ++n;
+    int most = o; while (most < T - 2 && e[(size_t) most][kParts] < 0.7f * held[kParts]) ++most;
+    // (a player who goes on swelling has long begun: then it is the time to most of it that counts)
+    B.ms = std::max (6.0f, std::min (ms[(size_t) n] - ms[(size_t) o], 2.1f * (ms[(size_t) most] - ms[(size_t) o]))); if (B.ms > 900.0f) return B;
+    for (int g = 0; g < kParts; ++g)
+    {
+        B.has[g] = held[(size_t) g] > 0.006f * held[kParts];
+        for (int i = 0; i < kTimes; ++i) { const float want = ms[(size_t) o] + kTime[i] * B.ms; int t = o; while (t < T - 2 && ms[(size_t) t + 1] < want) ++t; const float x = clamp01 ((want - ms[(size_t) t]) / std::max (0.01f, ms[(size_t) t + 1] - ms[(size_t) t])); B.part[g][i] = clampf (lerpf (e[(size_t) t][(size_t) g], e[(size_t) t + 1][(size_t) g], x) / held[(size_t) g], 0.0f, 1.6f); }
+        // restlessness: the level in dB, against its own average over 0.4 s, and what is quicker than that average over 80 ms
+        std::vector<float> d; for (int t = 0; t < T; ++t) if (ms[(size_t) t] > t0 && ms[(size_t) t] < t1) d.push_back (20.0f * std::log10 (std::max (e[(size_t) t][(size_t) g], 1.0e-9f))); const int m = (int) d.size(); if (m < 60) continue;
+        auto mean = [&d, m] (int i, int w) { float s = 0; int c = 0; for (int j = std::max (0, i - w); j <= std::min (m - 1, i + w); ++j) { s += d[(size_t) j]; ++c; } return s / (float) c; };
+        double ss = 0, sf = 0; for (int i = 0; i < m; ++i) { const float q = mean (i, 10); const float l = q - mean (i, 75), f = d[(size_t) i] - q; ss += l * l; sf += f * f; } B.slow[g] = (float) std::sqrt (ss / m); B.fast[g] = (float) std::sqrt (sf / m);
+    }
+    B.ok = true; return B;
+}
+
+// the beginnings of all notes together, by loudness and height; what wasn't heard comes from what was
+bool beginnings (const std::vector<Note*>& notes, const players::Model& usualOne, players::Model& M)
+{
+    using namespace players::data; struct One { Begin b; float dyn, place; }; std::vector<One> all; float lo = 1.0e9f, hi = 0.0f; for (auto* N : notes) { lo = std::min (lo, N->f0); hi = std::max (hi, N->f0); }
+    for (auto* N : notes) { auto b = beginning (*N); if (b.ok) all.push_back ({ b, N->dyn, hi > lo * 1.02f ? std::log2 (N->f0 / lo) / std::log2 (hi / lo) : 0.5f }); }
+    if (all.empty()) return false;
+    std::vector<float> med; for (const auto& o : all) med.push_back (o.b.ms / std::max (4.0f, players::startMs (usualOne.start, o.place, o.dyn))); const float pace = clampf (median (med), 0.12f, 8.0f);   // against the relative: how much slower or quicker
+    M.start = usualOne.start;
+    for (int d = 0; d < kDyn; ++d) for (int g = 0; g < 2; ++g)
+    {
+        // near notes count most; the relative fills in where there are none
+        double w = 0.0, m = 0.0; for (const auto& o : all) { const float a = (o.dyn - kDynAt[d]) / 0.22f, c = (o.place - (float) g) / 0.55f; const double q = std::exp (-0.5 * (double) (a * a + c * c)); w += q; m += q * std::log (o.b.ms); }
+        const double far = 0.35; M.start.ms[d][g] = clampf ((float) std::exp ((m + far * std::log (usualOne.start.ms[d][g] * pace)) / (w + far)), 5.0f, 900.0f);
+        for (int p = 0; p < kParts; ++p) for (int t = 0; t < kTimes; ++t)
+        {
+            double v = 0.3 * usualOne.start.part[d][g][p][t], c = 0.3; for (const auto& o : all) if (o.b.has[p]) { const float a = (o.dyn - kDynAt[d]) / 0.3f, h = (o.place - (float) g) / 0.7f; const double q = std::exp (-0.5 * (double) (a * a + h * h)); v += q * o.b.part[p][t]; c += q; }
+            M.start.part[d][g][p][t] = (float) (v / c);
+        }
+    }
+    // restlessness: the medians, a little less than heard (vibrato and the body add their own)
+    float s4 = 0.0f, f4 = 0.0f; { std::vector<float> s, f; for (const auto& o : all) if (o.b.has[3] && o.b.slow[3] + o.b.fast[3] > 0.0f) { s.push_back (o.b.slow[3]); f.push_back (o.b.fast[3]); } s4 = s.empty() ? usualOne.life.slow : median (s); f4 = f.empty() ? usualOne.life.fast : median (f); }
+    M.life = usualOne.life; M.life.slow = clampf (0.85f * s4, 0.1f, 3.0f); M.life.fast = clampf (0.75f * f4, 0.1f, 3.0f);
+    for (int p = 0; p < kParts; ++p) { std::vector<float> r; for (const auto& o : all) if (o.b.has[p] && o.b.slow[p] + o.b.fast[p] > 0.0f) r.push_back ((o.b.slow[p] + o.b.fast[p]) / std::max (0.2f, s4 + f4)); if (r.size() >= 2) M.life.at[p] = clampf (median (r), 0.05f, 2.2f); }
+    M.slur = usualOne.slur;
+    return true;
+}
+
+// ---------------------------------------------------------------- playing it back
+// Thirds of an octave from 100 Hz: how strong, dB, between two moments
+constexpr int kBandsP = 22; float bandHz (int b) { return 100.0f * std::exp2 ((float) b / 3.0f); }
+bool bandsOf (const float* x, long n, float from, float to, float* db)
+{
+    const long a = (long) (from * kSr), b = std::min (n, (long) (to * kSr)); if (b - a < 2400) return false; int N = 1; while (N < b - a) N <<= 1;
+    std::vector<cf> f ((size_t) N); for (long i = a; i < b; ++i) { const float u = (float) (i - a) / (float) (b - a), w = u < 0.06f ? smoothstep (u / 0.06f) : u > 0.7f ? smoothstep ((1.0f - u) / 0.3f) : 1.0f; f[(size_t) (i - a)] = x[i] * w; }
+    fft (f); double p[kBandsP] {}; const double bin = kSr / N; for (int i = 1; i < N / 2; ++i) { const int j = (int) std::lround (3.0 * std::log2 (i * bin / 100.0)); if (j >= 0 && j < kBandsP) p[j] += std::norm (f[(size_t) i]); }
+    for (int j = 0; j < kBandsP; ++j) db[j] = dbOf (p[j] / ((double) N * (double) (b - a))); return true;
+}
+void playString (const pluck::Def& d, const Mode* m, float hz, float vel, uint32_t seed, std::vector<float>& out)
+{
+    pluck::String s; s.prepare ((float) kSr, seed); Bell b[kBodyModes]; for (int i = 0; i < kBodyModes; ++i) b[i].set (std::min (m[i].hz, 0.42f * (float) kSr), m[i].q, m[i].db, (float) kSr);
+    s.strike (d, hz, vel, 1.0f, 0.5f, 0.0f); s.gL = s.gR = 1.0f; float l[64], r[64];
+    for (size_t at = 0; at + 64 <= out.size(); at += 64) { std::memset (l, 0, sizeof l); std::memset (r, 0, sizeof r); s.setPitch (hz, 64); s.process (l, r, 64, 1.0f, 1.0f); for (int i = 0; i < 64; ++i) { float x = l[i]; for (auto& q : b) x = q.process (x); out[at + (size_t) i] = x; } }
+}
+// Plays the string that was worked out, compares it with what was recorded, corrects the body, the edge of the pluck
+// and how long the top rings, and does it again
+float refine (const std::vector<Note*>& notes, Fit& F, own::Taught& I, const std::function<bool()>& stop)
+{
+    std::vector<Note*> some; for (auto* N : notes) if ((long) N->x.size() - N->on > (long) (0.45 * kSr)) some.push_back (N);
+    std::sort (some.begin(), some.end(), [] (Note* a, Note* b) { return a->f0 < b->f0; }); if (some.size() > 12) { std::vector<Note*> k; for (int i = 0; i < 12; ++i) k.push_back (some[(size_t) i * some.size() / 12]); some.swap (k); }
+    if (some.empty()) return 0.0f;
+    const size_t n = some.size(); std::vector<std::array<float, kBandsP>> early (n), late (n), first (n); std::vector<bool> long_ (n);
+    for (size_t i = 0; i < n; ++i) { auto& N = *some[i]; const float* x = N.x.data() + N.on; const long len = (long) N.x.size() - N.on; bandsOf (x, len, 0.0f, 0.12f, first[i].data()); bandsOf (x, len, 0.03f, 0.43f, early[i].data()); long_[i] = len > (long) (1.05 * kSr) && bandsOf (x, len, 0.65f, 1.05f, late[i].data()); }
+    // Several places to pluck and every way to round the edge were guesses: keep whatever comes closest
+    const float heard = I.pluck.t60, heardHf = I.pluck.t60Hf;   // the slopes themselves are the better witness: only so far from them
+    pluck::Def best = I.pluck; Fit bestF = F; Mode bestM[kBodyModes]; std::copy (I.modes, I.modes + kBodyModes, bestM); float bestE = 1.0e9f; std::vector<float> y ((size_t) (1.06 * kSr));
+    for (int pass = 0; pass < 7; ++pass)
+    {
+        if (stop()) return bestE;
+        double re[kBandsP] {}, we[kBandsP] {}, top[3] {}, topW[3] {}, lowRate = 0, lowW = 0, hiRate = 0, hiW = 0, err = 0, errW = 0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const auto& N = *some[i]; const float vel = N.dyn < 0.38f ? 0.25f : N.dyn < 0.72f ? 0.62f : 1.0f; const int lv = N.dyn < 0.38f ? 0 : N.dyn < 0.72f ? 1 : 2;
+            playString (I.pluck, I.modes, N.f0, vel, 91u + (uint32_t) i, y); float a[kBandsP], b[kBandsP]; bandsOf (y.data(), (long) y.size(), 0.03f, 0.43f, a); if (long_[i]) bandsOf (y.data(), (long) y.size(), 0.65f, 1.05f, b);
+            float mx = -300.0f; for (int j = 0; j < kBandsP; ++j) mx = std::max (mx, early[i][(size_t) j]);
+            double ls = 0, lw = 0; for (int j = 0; j < kBandsP; ++j) { const float want = early[i][(size_t) j]; if (want < mx - 40.0f || bandHz (j) < 0.8f * N.f0) continue; const double w = std::pow (10.0, 0.03 * (want - mx)); ls += w * (want - a[j]); lw += w; } const float lev = lw > 0.0 ? (float) (ls / lw) : 0.0f;   // set level by the strong bands
+            for (int j = 0; j < kBandsP; ++j)
+            {
+                const float want = early[i][(size_t) j]; if (want < mx - 48.0f || bandHz (j) < 0.8f * N.f0) continue;
+                const float w = want > mx - 30.0f ? 1.0f : 0.5f, e = clampf (want - a[j] - lev, -20.0f, 20.0f); re[j] += w * e; we[j] += w; err += w * std::fabs (e); errW += w;
+                if (bandHz (j) > 2600.0f) { top[lv] += w * e; topW[lv] += w; }
+                if (long_[i] && late[i][(size_t) j] > N.floorDb - 30.0f)
+                {   // how much faster it should have died away, dB a second
+                    const float d = clampf (((late[i][(size_t) j] - want) - (b[j] - a[j])) / 0.62f, -60.0f, 60.0f); if (bandHz (j) < 900.0f) { lowRate += w * d; lowW += w; } else if (bandHz (j) > 2300.0f && late[i][(size_t) j] > mx - 70.0f) { hiRate += w * d; hiW += w; }
+                }
+            }
+        }
+        const float e = (float) (err / std::max (errW, 1.0e-9)); if (e < bestE) { bestE = e; best = I.pluck; bestF = F; std::copy (I.modes, I.modes + kBodyModes, bestM); }
+        if (pass == 6) break;
+        const float ease = pass < 3 ? 0.8f : 0.55f;
+        // decay first: a rate in dB a second is 60 over the time to -60
+        auto slower = [ease] (float t60, double r, double w) { return w < 1.0 ? t60 : clampf (60.0f / clampf (60.0f / t60 - ease * (float) (r / w), 1.6f, 900.0f), t60 * 0.4f, t60 * 2.5f); };
+        I.pluck.t60 = clampf (slower (I.pluck.t60, lowRate, lowW), std::max (0.3f, 0.7f * heard), std::min (24.0f, 1.45f * heard)); I.pluck.t60Hf = clampf (slower (I.pluck.t60Hf, hiRate, hiW), std::max (0.03f, 0.5f * heardHf), std::min (I.pluck.t60, 3.0f * heardHf));
+        // the edge: what a soft pluck lacks at the top is roundness, what a loud one lacks is a nail
+        const float hard = topW[1] + topW[2] > 1.0 ? (float) ((top[1] + top[2]) / (topW[1] + topW[2])) : 0.0f, soft = topW[0] > 1.0 ? (float) (top[0] / topW[0]) : hard;
+        I.pluck.hardMs = clampf (I.pluck.hardMs * std::exp2 (-ease * hard / 9.0f), 0.02f, 1.2f); I.pluck.softMs = clampf (I.pluck.softMs * std::exp2 (-ease * soft / 9.0f), std::max (0.06f, I.pluck.hardMs), 2.4f);
+        // the rest is the body
+        float r[kBandsP]; for (int j = 0; j < kBandsP; ++j) r[j] = we[j] > 0.6 ? (float) (re[j] / we[j]) - (bandHz (j) > 2600.0f ? 0.6f * hard : 0.0f) : 0.0f; float sm[kBandsP]; for (int j = 0; j < kBandsP; ++j) sm[j] = 0.2f * r[std::max (0, j - 1)] + 0.6f * r[j] + 0.2f * r[std::min (kBandsP - 1, j + 1)];
+        for (int j = 0; j < Fit::J; ++j) { const float x = clampf (3.0f * std::log2 (Fit::hz (j) / 100.0f), 0.0f, (float) kBandsP - 1.001f); const int q = (int) x; F.c[j] = clampf (F.c[j] + ease * lerpf (sm[q], sm[q + 1], x - (float) q), -60.0f, 40.0f); }
+        std::vector<world::Pt> c; for (int j = 0; j < Fit::J; ++j) c.push_back ({ Fit::hz (j), F.c[j] }); own::modesFromCurve (c, I.modes);
+    }
+    I.pluck = best; F = bestF; std::copy (bestM, bestM + kBodyModes, I.modes); return bestE;
+}
+
 struct Vib { float cents = 0.0f, hz = 5.5f, delayMs = 350.0f, amDb = 0.0f, rough = 1.0f, scoop = 0.0f; bool any = false; };
 Vib vibrato (const Note& N)
 {
@@ -370,19 +596,19 @@ Result learn (const std::vector<Clip>& clips, int as, std::atomic<float>* progre
     Result R; auto fail = [&R] (const char* why) { R.ok = false; R.error = why; return R; };
     auto tell = [progress] (float x) { if (progress != nullptr) progress->store (x); }; auto stop = [cancel] { return cancel != nullptr && cancel->load(); };
     std::vector<Note> all;
-    for (size_t i = 0; i < clips.size() && all.size() < 48; ++i)
+    for (size_t i = 0; i < clips.size() && all.size() < 96; ++i)
     {
         if (stop()) return fail ("stopped");
         std::vector<float> x = clips[i].x; for (float& v : x) if (! std::isfinite (v)) v = 0.0f;
         if (std::fabs (clips[i].sr - kSr) > 1.0 && clips[i].sr > 4000.0)
         { const double r = clips[i].sr / kSr; const Sinc s ((float) std::min (0.97, 0.97 / r)); std::vector<float> y ((size_t) ((double) x.size() / r)); for (size_t k = 0; k < y.size(); ++k) y[k] = s.at (x.data(), (long) x.size(), (double) k * r); x.swap (y); }
         if (x.size() > (size_t) (90.0 * kSr)) x.resize ((size_t) (90.0 * kSr));
-        segment (std::move (x), all); tell (0.15f * (float) (i + 1) / (float) clips.size());
+        segment (std::move (x), clips[i].level, all); tell (0.15f * (float) (i + 1) / (float) clips.size());
     }
     if (all.empty()) return fail ("No notes in there: the recording is silent or too short.");
     std::vector<Note*> use; int done = 0, voted = 0;
     for (auto& N : all) { if (stop()) return fail ("stopped"); if (findPitch (N)) { shape (N); use.push_back (&N); } tell (0.15f + 0.45f * (float) ++done / (float) all.size()); }
-    if (use.size() > 32) { std::sort (use.begin(), use.end(), [] (Note* a, Note* b) { return a->f0 < b->f0; }); std::vector<Note*> some; for (int i = 0; i < 32; ++i) some.push_back (use[(size_t) i * use.size() / 32]); use.swap (some); }
+    if (use.size() > 60) { std::sort (use.begin(), use.end(), [] (Note* a, Note* b) { return a->f0 < b->f0; }); std::vector<Note*> some; for (int i = 0; i < 60; ++i) some.push_back (use[(size_t) i * use.size() / 60]); use.swap (some); }
     if (use.empty()) return fail ("No steady pitch in there. Single notes work best, one at a time.");
     int long_ = 0; for (auto* N : use) if (N->env.size() > 90) { ++long_; voted += N->plucked ? 1 : 0; }
     const bool plucked = as == A_PLUCKED || (as == A_GUESS && 2 * voted > std::max (1, long_));
@@ -394,6 +620,7 @@ Result learn (const std::vector<Clip>& clips, int as, std::atomic<float>* progre
     std::vector<float> midi; for (auto* N : use) midi.push_back (69.0f + 12.0f * std::log2 (N->f0 / 440.0f));
     R.lowest = *std::min_element (midi.begin(), midi.end()); R.highest = *std::max_element (midi.begin(), midi.end());
     std::vector<float> atk; for (auto* N : use) atk.push_back (N->attackMs); R.attackMs = median (atk);
+    loudness (use); for (auto* N : use) ++(N->dyn < 0.38f ? R.soft : N->dyn < 0.72f ? R.medium : R.loud);
     auto& I = R.inst; auto& D = I.def; I.plucked = plucked; D.name = "taught"; D.top = 127; D.ringing = 0.0f; D.spread = 1.0f;
 
     if (! plucked)
@@ -451,6 +678,17 @@ Result learn (const std::vector<Clip>& clips, int as, std::atomic<float>* progre
             const float base = much[1] > 8.0 ? g[1].db : 0.0f; float grown = 0.0f; for (size_t i = 0; i < g.size(); ++i) { const float v = i < 2 || much[i] < 12.0 ? 0.0f : std::max (0.0f, g[i].db - base); grown = std::max (grown, v); g[i].db = grown; }
             if (g.back().db > 4.0f) { D.loud = g; D.soft = 1.0f; }
         }
+        // height and loudness, the beginnings, the restlessness
+        const float mid = 0.5f * (R.lowest + R.highest);
+        const auto& kin = players::model (kind == world::K_BOWED ? (mid >= 69.0f ? players::VIOLIN : mid >= 58.0f ? players::VIOLA : mid >= 45.0f ? players::CELLO : players::DBASS) : kind == world::K_FLUTE ? players::FLUTE : players::OBOE);
+        R.ripple = fitGrid (use, level, F, D, I.model.grid); I.grid = true; D.ripple = clampf (R.ripple * 1.15f, 1.0f, 7.5f);
+        I.body.resize ((size_t) players::kBins + 2); for (int b = 0; b < players::kBins + 2; ++b) I.body[(size_t) b] = world::Tables::at (D.curve, 20.0f * std::exp2 ((float) b / players::kBinsPerOct));
+        I.starts = beginnings (use, kin, I.model);
+        if (I.starts)
+        {
+            if (kind == world::K_VOICE) I.model.slur = { { { 2.0f, 2.0f }, { 3.0f, 3.0f } }, 1.0f, 30, 40, 50, { 55, 70 } };   // singers glide
+            D.attack = kind == world::K_FLUTE || kind == world::K_REED ? 0.6f : 1.0f;   // (the time is in the beginnings now)
+        }
         if (F.hi < 5000.0f) R.remarks.push_back ("There is little above " + std::to_string ((int) (F.hi / 100.0f) * 100) + " Hz to measure; a brighter recording says more about the body.");
     }
     else
@@ -493,7 +731,9 @@ Result learn (const std::vector<Clip>& clips, int as, std::atomic<float>* progre
               if (m >= 6) { const double v = m * sxx - sx * sx, g = (m * sxy - sx * sy) / v, c = (sy - g * sx) / m; bs.push_back ((float) std::max (0.0, g / c) / std::exp2 (0.9f * std::log2 (N->f0 / 220.0f))); } }
           Q.stiff = bs.empty() ? 6.0e-5f : clampf (median (bs), 5.0e-6f, 6.0e-4f); }
         Q.nail = clampf (0.35f * std::exp2 ((F.c[26] + 10.0f) / 14.0f), 0.04f, 0.6f); Q.moveCents = 0.8f; Q.level = 0.0f; Q.jaw = 0.0f; Q.softPitch = 0.0f; Q.rollHz = 11.0f;
-        own::modesFromCurve (points (F), I.modes); D.curve = points (F); D.kind = world::K_PLUCKED; D.family = STRINGS; D.orn = world::O_PLUCK; D.tilt = -6.0f; D.soft = 3.0f; D.vibCents = 12.0f; D.vibHz = 5.3f; D.vibVar = 0.5f; D.vibDelay = 1.2f; D.attack = 1.0f; D.glide = 1.0f; D.scoop = 0.1f; D.breaths = 0.0f; D.ripple = clampf (F.resid, 0.0f, 6.0f); D.airClass = air::VIOLIN; D.airSize = 1.0f;
+        own::modesFromCurve (points (F), I.modes); tell (0.92f);
+        R.ripple = refine (use, F, I, stop); if (stop()) return fail ("stopped");
+        R.decayS = Q.t60; Q.ring = Q.t60 > 4.0f ? 0.9f : 0.3f; D.curve = points (F); D.kind = world::K_PLUCKED; D.family = STRINGS; D.orn = world::O_PLUCK; D.tilt = -6.0f; D.soft = 3.0f; D.vibCents = 12.0f; D.vibHz = 5.3f; D.vibVar = 0.5f; D.vibDelay = 1.2f; D.attack = 1.0f; D.glide = 1.0f; D.scoop = 0.1f; D.breaths = 0.0f; D.ripple = clampf (F.resid, 0.0f, 6.0f); D.airClass = air::VIOLIN; D.airSize = 1.0f;
         { const Vib v = vibrato (*use[0]); if (v.any) { D.vibCents = clampf (v.cents * 2.0f, 2.0f, 120.0f); D.vibHz = v.hz; R.vibCents = v.cents; R.vibHz = v.hz; } }
     }
     if (use.size() < 4) R.remarks.push_back ("Four or more notes, spread from low to high, separate the string from the body better.");

@@ -27,7 +27,7 @@ public:
     ~Teacher() override { cancel(); }
     using Done = std::function<void (juce::var)>;
     void clear() { cancel(); clips.clear(); }
-    bool add (double sampleRate, const juce::String& base64);   // 16-bit samples
+    bool add (double sampleRate, const juce::String& base64, int level = -1);   // 16-bit samples; 0 soft, 1 medium, 2 loud, -1 not said
     void run (int as, Done done);                               // answers on the message thread
     void cancel() { stop.store (true); stopThread (8000); }
     float progress() const { return amount.load(); }

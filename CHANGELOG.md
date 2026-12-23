@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.1.0
+
+The orchestra, measured
+- The twelve solo players were measured again, from about 6,000 single notes: every height and four loudnesses instead of
+  one average. A low horn, a high one and a loud one are now three different sounds.
+- Horns, trumpets and low brass play these instruments too. They were up to 10 dB too bright around 1 kHz when soft and
+  too thin low down. They now stay dark when soft and open up as you play harder.
+- The woodwinds are flutes, oboes, clarinets and bassoons, seated by the height of the note, instead of one mixture.
+- The strings keep their tone and gain the differences between low and high, soft and loud.
+- Other bowed and blown instruments change a little with height, as their nearest relative does.
+
+How notes begin
+- Every instrument starts its own way: soft strings bloom, a horn speaks at once and its brightness follows a tenth of a
+  second later, a clarinet's harmonics come one after another. Quick playing still gets quick starts.
+
+How notes connect
+- Legato follows real slurs, up and down, step and leap: the tone dips, the pitch jumps at the bottom of the dip and the
+  tone comes back. It used to glide with hardly any dip. Drama goes from notes that melt together, through real
+  slurs in the lower half, to slides at the top.
+
+Held notes
+- No harmonic of a held note stays quite still, and each goes its own way, as much as it does on the real instrument.
+
+Teaching
+- Teach it soft and loud notes and the instrument answers your touch. File names with pp, mf or ff are understood.
+- It learns how the instrument changes with height, how its notes begin and how still they are held.
+- Plucked strings are played back, compared with the recording and corrected.
+- Instruments taught before sound as they did. Teach them again to gain all this.
+
+Finding your way
+- A home page with the eight controls that matter for the sound you loaded. Pin your own with a right-click.
+- Find anything by typing: press / or click the lens. It knows controls, instruments, techniques, rhythms and settings, and
+  the words other people use for them.
+
+Lighter
+- Choirs need between a quarter and nearly a half less processor time.
+
+Existing projects open as they were, but they will sound different: note starts, slurs, brass and woodwinds above all.
+
 ## 2.0.0
 
 The workshop: instruments that don't exist

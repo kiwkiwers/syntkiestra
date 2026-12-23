@@ -60,21 +60,22 @@ namespace Cloudseed
 		Hp1 highPass;
 		Lp1 lowPass;
 
-		int delayLineSeed;
-		int postDiffusionSeed;
+		// syntkiestra patch 10: known values from the start, so setting up never depends on what was in memory
+		int delayLineSeed = 0;
+		int postDiffusionSeed = 0;
 
 		// Used the the main process loop
-		int lineCount;
+		int lineCount = 0;
 
-		bool lowCutEnabled;
-		bool highCutEnabled;
-		bool multitapEnabled;
-		bool diffuserEnabled;
-		float inputMix;
-		float dryOut;
-		float earlyOut;
-		float lineOut;
-		float crossSeed;
+		bool lowCutEnabled = false;
+		bool highCutEnabled = false;
+		bool multitapEnabled = false;
+		bool diffuserEnabled = false;
+		float inputMix = 0;
+		float dryOut = 0;
+		float earlyOut = 0;
+		float lineOut = 0;
+		float crossSeed = 0;
 		ChannelLR channelLr;
 
 	public:

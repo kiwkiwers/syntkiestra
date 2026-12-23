@@ -6,6 +6,12 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
+ #include <emmintrin.h>
+ #define SK_SIMD_SSE 1
+#else
+ #define SK_SIMD_SSE 0
+#endif
 
 namespace sk
 {
@@ -51,6 +57,38 @@ inline float fastSinCycles (float x)
 inline float fastPow (float b, float e) { return b <= 0.0f ? 0.0f : fastExp2 (e * fastLog2 (b)); }
 inline float fastDbToGain (float db) { return fastExp2 (db * 0.1660964047f); }
 inline float fastMidiToHz (float m, float a4) { return a4 * fastExp2 ((m - 69.0f) * (1.0f / 12.0f)); }
+
+// The same, four at a time where the processor can: whole spectra are worked out this way
+#if SK_SIMD_SSE
+inline __m128 exp2x4 (__m128 x)
+{
+    x = _mm_min_ps (_mm_max_ps (x, _mm_set1_ps (-126.0f)), _mm_set1_ps (126.0f));
+    __m128i i = _mm_cvttps_epi32 (x); __m128 xi = _mm_cvtepi32_ps (i);
+    const __m128 below = _mm_cmpgt_ps (xi, x); xi = _mm_sub_ps (xi, _mm_and_ps (below, _mm_set1_ps (1.0f))); i = _mm_add_epi32 (i, _mm_castps_si128 (below));   // floor
+    const __m128 f = _mm_sub_ps (x, xi);
+    __m128 p = _mm_add_ps (_mm_set1_ps (0.00961812911f), _mm_mul_ps (f, _mm_set1_ps (0.00133335581f)));
+    p = _mm_add_ps (_mm_set1_ps (0.0555041087f), _mm_mul_ps (f, p)); p = _mm_add_ps (_mm_set1_ps (0.240226507f), _mm_mul_ps (f, p));
+    p = _mm_add_ps (_mm_set1_ps (0.693147182f), _mm_mul_ps (f, p)); p = _mm_add_ps (_mm_set1_ps (1.0f), _mm_mul_ps (f, p));
+    return _mm_mul_ps (p, _mm_castsi128_ps (_mm_slli_epi32 (_mm_add_epi32 (i, _mm_set1_epi32 (127)), 23)));
+}
+inline __m128 log2x4 (__m128 x)
+{
+    const __m128i b = _mm_castps_si128 (x); const __m128 e = _mm_cvtepi32_ps (_mm_sub_epi32 (_mm_and_si128 (_mm_srli_epi32 (b, 23), _mm_set1_epi32 (255)), _mm_set1_epi32 (127)));
+    const __m128 m = _mm_castsi128_ps (_mm_or_si128 (_mm_and_si128 (b, _mm_set1_epi32 (0x007FFFFF)), _mm_set1_epi32 (0x3F800000))), one = _mm_set1_ps (1.0f);
+    const __m128 t = _mm_div_ps (_mm_sub_ps (m, one), _mm_add_ps (m, one)), t2 = _mm_mul_ps (t, t);
+    __m128 p = _mm_add_ps (_mm_set1_ps (0.577078016f), _mm_mul_ps (t2, _mm_set1_ps (0.412198583f))); p = _mm_add_ps (_mm_set1_ps (0.961796694f), _mm_mul_ps (t2, p)); p = _mm_add_ps (_mm_set1_ps (2.885390082f), _mm_mul_ps (t2, p));
+    return _mm_add_ps (e, _mm_mul_ps (t, p));
+}
+#endif
+// a[i] = 10^(db[i]/20). Both sixteen-byte aligned; writes up to three past n
+inline void dbToGains (const float* db, float* a, int n)
+{
+#if SK_SIMD_SSE
+    const __m128 c = _mm_set1_ps (0.1660964047f); for (int i = 0; i < n; i += 4) _mm_store_ps (a + i, exp2x4 (_mm_mul_ps (c, _mm_load_ps (db + i))));
+#else
+    for (int i = 0; i < n; ++i) a[i] = fastDbToGain (db[i]);
+#endif
+}
 
 // ---------------------------------------------------------------- random
 inline uint32_t hash32 (uint32_t x)

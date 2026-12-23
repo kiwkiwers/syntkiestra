@@ -7,11 +7,16 @@
 #pragma once
 #include "Pluck.h"
 #include <memory>
+#include <vector>
 
 namespace sk::own
 {
 // An instrument made from recordings (Learn.h)
-struct Taught { world::Def def {}; pluck::Def pluck {}; Mode modes[kBodyModes] {}; bool plucked = false; };
+struct Taught
+{
+    world::Def def {}; pluck::Def pluck {}; Mode modes[kBodyModes] {}; bool plucked = false;
+    bool grid = false, starts = false; players::Model model {}; std::vector<float> body;   // its harmonics at several heights and loudnesses, how its notes begin, and the resonances that go with them
+};
 
 struct Part { int id = world::SOLO_VIOLIN; std::shared_ptr<const Taught> taught; };   // taught wins when it is there
 struct Recipe

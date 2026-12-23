@@ -16,20 +16,13 @@
 //    in the bore that makes brass "brassy"). Horns, trumpets and low brass have their own bells.
 //  - brass mutes: resonant filter sets (straight, cup, harmon).
 #pragma once
-#if defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
- #include <xmmintrin.h>
- #define SK_SIMD_SSE 1
-#else
- #define SK_SIMD_SSE 0
-#endif
 #include "Dsp.h"
+#include "Players.h"
 #include "Arranger.h"
 #include "Params.h"
 
 namespace sk
 {
-constexpr int kMaxPartials = 64;
-
 struct SpecIn
 {
     int family = STRINGS;
@@ -49,7 +42,7 @@ struct SpecIn
 
 struct SpecOut
 {
-    float a[kMaxPartials] {};
+    alignas (32) float a[kMaxPartials] {};
     int K = 1;
     float levelDb = 0.0f;    // technique level offset
     float noise = 1.0f;      // noise multiplier

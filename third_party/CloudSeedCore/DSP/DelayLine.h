@@ -120,11 +120,11 @@ namespace Cloudseed
 		float feedback;
 
 	public:
-		bool DiffuserEnabled;
-		bool LowShelfEnabled;
-		bool HighShelfEnabled;
-		bool CutoffEnabled;
-		bool TapPostDiffuser;
+		bool DiffuserEnabled = false;
+		bool LowShelfEnabled = false;
+		bool HighShelfEnabled = false;
+		bool CutoffEnabled = false;
+		bool TapPostDiffuser = false;
 
 		DelayLine() :
 			lowShelf(Biquad::FilterType::LowShelf, 48000),

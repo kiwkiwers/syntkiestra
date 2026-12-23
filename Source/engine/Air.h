@@ -123,17 +123,20 @@ struct Player
 struct Tone
 {
     SVF hp[2], l1[2], l2[2]; Bell b1[2], b2[2]; float norm = 1.0f, key[9] {}; bool fresh = true;
+    const Colour* was = nullptr; float wasScale = 0.0f, wasTop = 0.0f, wasRate = 0.0f; bool still = false;   // nothing to do while nothing moves
     // cls: colour; scale: a bigger or smaller instrument; top: octaves the upper end moves
     void set (const Colour& c, float scale, float top, float sr)
     {
+        if (still && ! fresh && was == &c && wasScale == scale && wasRate == sr && std::fabs (top - wasTop) < 0.01f) return;
         const float want[9] = { std::log2 (c.hp * scale), std::log2 (c.lp * scale) + top, std::log2 (c.b1 * scale), c.d1, c.q1, std::log2 (c.b2 * scale) + 0.5f * top, c.d2, c.q2, sr };
         bool moved = fresh;
         for (int i = 0; i < 9; ++i)
         {   // glide between instruments
             const float d = want[i] - key[i];
-            if (std::fabs (d) > (i == 3 || i == 6 ? 0.05f : 0.004f)) moved = true;
+            if (std::fabs (d) > (i == 3 || i == 6 ? 0.05f : 0.012f)) moved = true;
             key[i] = fresh ? want[i] : key[i] + 0.12f * d;
         }
+        still = ! moved; was = &c; wasScale = scale; wasTop = top; wasRate = sr;
         if (! moved) return;
         fresh = false; key[8] = sr;
         const float fh = std::exp2 (key[0]), fl = std::min (std::exp2 (key[1]), 0.45f * sr), f1 = std::exp2 (key[2]), f2 = std::min (std::exp2 (key[5]), 0.45f * sr);

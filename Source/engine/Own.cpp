@@ -65,7 +65,7 @@ float pluckedRef()
 // a throat, singing "ah", as a response like any other
 std::vector<world::Pt> curveOfVoice (int tract)
 {
-    float db[kMaxPartials], lv, nz; const int K = 40; world::tractResponse (tract, 3.0f, 110.0f, 1.0f, 1u, K, db, lv, nz);
+    alignas (32) float db[kMaxPartials]; float lv, nz; const int K = 40; world::tractResponse (tract, 3.0f, 110.0f, 1.0f, 1u, K, db, lv, nz);
     std::vector<world::Pt> c { { 55.0f, db[0] - 8.0f } }; for (int k = 0; k < K; ++k) c.push_back ({ 110.0f * (float) (k + 1), db[k] }); c.push_back ({ 7000.0f, db[K - 1] - 18.0f }); c.push_back ({ 14000.0f, db[K - 1] - 40.0f });
     float m = -200.0f; for (auto& p : c) m = std::max (m, p.db); for (auto& p : c) p.db -= m - 6.0f;
     return c;
@@ -85,6 +85,22 @@ void modesFromCurve (const std::vector<world::Pt>& curve, Mode* out)
         out[m] = { f[pk], clampf (h, -14.0f, 14.0f), q };
         for (int i = 0; i < n; ++i) r[i] -= bellDb (out[m], f[i]);
     }
+    // then every bell is moved, raised and widened a little at a time, for as long as that brings the whole closer
+    float w[n]; for (int i = 0; i < n; ++i) w[i] = f[i] < 160.0f ? 0.4f : f[i] > 7000.0f ? 0.6f : 1.0f;
+    float step = 1.0f, own_[n], cand[n];
+    for (int round = 0; round < 9; ++round, step *= 0.75f)
+        for (int m = 0; m < kBodyModes; ++m)
+        {
+            for (int i = 0; i < n; ++i) own_[i] = bellDb (out[m], f[i]);
+            float now = 0.0f; for (int i = 0; i < n; ++i) now += w[i] * r[i] * r[i];
+            for (int t = 0; t < 6; ++t)
+            {
+                Mode c = out[m]; const float sg = (t & 1) ? -1.0f : 1.0f;
+                if (t < 2) c.db = clampf (c.db + sg * 3.0f * step, -18.0f, 18.0f); else if (t < 4) c.hz = clampf (c.hz * std::exp2 (sg * 0.25f * step), 60.0f, 14000.0f); else c.q = clampf (c.q * std::exp2 (sg * 0.6f * step), 0.4f, 10.0f);
+                float e = 0.0f; for (int i = 0; i < n; ++i) { cand[i] = bellDb (c, f[i]); const float x = r[i] + own_[i] - cand[i]; e += w[i] * x * x; }
+                if (e < now - 1.0e-3f) { now = e; out[m] = c; for (int i = 0; i < n; ++i) { r[i] += own_[i] - cand[i]; own_[i] = cand[i]; } }
+            }
+        }
 }
 
 std::vector<world::Pt> curveFromModes (const Mode* m)
@@ -137,7 +153,17 @@ void compose (const Recipes& R, pluck::Bank& B, uint32_t serial)
             p.softMs *= edge; p.hardMs *= edge; p.nail *= std::exp2 (4.0f * z - 1.6f * (q.start - 0.5f)); p.t60 *= std::exp2 (0.35f * o.shift); p.level = 0.0f;
             p.level = clampf (pluckedRef() - pluckedDb (p, B.body[i]), -24.0f, 24.0f); B.string[i] = p;
         }
-        o.def = D; Tables::fill (o.def, OWN1 + i, o); o.on = true;
+        // one whole instrument, not two halves: then everything that was measured about it holds
+        const bool whole = ! pl && o.shift > -0.02f && o.shift < 0.02f; o.like = -1; o.knows = o.starts = false; const float* resonances = nullptr;
+        if (q.source.taught != nullptr && ! pl)
+        {
+            const auto& T = *q.source.taught; o.starts = T.starts;
+            if (T.starts || T.grid) o.mine = T.model;
+            if (whole && T.grid && q.body.taught == q.source.taught && T.body.size() >= (size_t) kBins + 2) { o.knows = true; resonances = T.body.data(); }
+            else if (T.starts) { o.mine.grid = {}; }
+        }
+        else if (whole && o.src >= SOLO_VIOLIN && o.src <= SOLO_TUBA && o.body == o.src) { o.like = o.src - SOLO_VIOLIN; resonances = players::tables().body[o.like]; }
+        o.def = D; Tables::fill (o.def, OWN1 + i, o, resonances); o.on = true;
         if (! pl)
         {   // level it against the others
             o.def.levelDb = 0.0f; float l; { const BankScope mine (&B); l = sustainedDb (OWN1 + i); }

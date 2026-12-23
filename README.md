@@ -119,9 +119,13 @@ second or longer, close and dry, one at a time. Plucked strings should ring out 
 file are fine with a short silence between them. Wav, aiff, flac, mp3 and ogg can be read; drop the files on the
 plugin or choose them.
 
+Record each note softly and loudly as well, if you can. Then the instrument grows brighter and starts faster as you play
+harder, by as much as the real one does. File names with pp, mf or ff (or soft, medium, loud) are understood. Without
+them it judges by level, and you can say so yourself in the list.
+
 It guesses whether the instrument is bowed, blown or plucked. If it guesses wrong, or for a voice, choose it yourself and listen again.
-What it finds: the pitch of every note, all of its harmonics, the noise between them, vibrato, unsteadiness and attack; and for plucked
-strings the decay of every harmonic, stiffness and the place where they were plucked. It can't learn what isn't in the notes: ornaments
+What it finds: the pitch of every note, all of its harmonics at every height and loudness, the noise between them, vibrato, how a note begins
+and how still it is held; and for plucked strings the decay of every harmonic, stiffness and the place where they were plucked. It can't learn what isn't in the notes: ornaments
 and slides come from the habits of an instrument you choose. Chords, drums and noises have no steady pitch, so it can't use them.
 
 The recordings are only measured. Nothing of them is kept, in the project or anywhere else.
@@ -175,9 +179,10 @@ the notes before them as a group, upper to upper and lower to lower, without cro
 don't have to be exact; when two notes land a few milliseconds apart, the first waits up to 26 ms for
 the other while the old notes keep sounding. A note added to a held chord starts normally.
 
-**Transition** sets how long a move takes and **drama** how much of it you hear: low drama is a clean
-change of finger, high drama an expressive shift with the bow lightening, a dip in the breath, a horn
-smear or a trombone glissando. Strings, winds and brass each move their own way.
+**Transition** sets how long a move takes and **drama** how it sounds. At 0% notes melt together. Around
+35% they change the way recorded players change them: the tone dips, the pitch jumps, the tone comes back,
+and up is not the same as down, nor a step the same as a leap. Higher up strings slide, horns smear and
+trombones use the slide. Every instrument moves its own way.
 
 ## Exporting
 
@@ -223,6 +228,11 @@ player to player, which is what your own offsets are for.
 
 ## The pages
 
+- **home** (the house): the eight controls that matter most for the sound you loaded, from whichever page they live
+  on. What the preset changed comes first. Hover one and the graph shows its page; click the name below it to go
+  there. Right-click any control to **pin it to home**.
+- **find** (the lens, or `/`): type a word and go straight to a control, an instrument, a technique, a rhythm or a
+  setting. *Reverb*, *portamento* and *staccato* work too.
 - **players**: who sits on the stage. **Orchestra** seats one of eleven:
   - *symphony*;
   - *chinese*: erhu, zhonghu, gehu, pipa, dizi, sheng, suona (also gaohu, guzheng, ruan, xiao, guan);
@@ -276,7 +286,7 @@ player to player, which is what your own offsets are for.
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
   settles as chords are held, weight, and **intensity**: a multiplier (×1 to ×4) on all of them plus
   timing, detune and colour wander, for players far more restless than real ones.
-- **tone**: colour, body resonance, **air** (bow and breath noise; a quarter of the way up is what a microphone hears), bite, detune, octave. **Vowel** is what the choirs sing, from
+- **tone**: colour, body resonance, **air** (bow and breath noise; a quarter of the way up is what a microphone hears), bite (at 40% notes start as on the real instrument), detune, octave. **Vowel** is what the choirs sing, from
   humming through oo, oh, ah and eh to ee; every section can lean its own way with *vowel* on the tech page.
   **Ringing** is the second set of strings under Hardanger fiddle, nyckelharpa, sarangi and sitar, which
   nobody plays, and the open strings of harps, zithers, folk fiddles and hurdy-gurdy; its upper half gives them
@@ -317,7 +327,7 @@ player to player, which is what your own offsets are for.
   everyone holds still, now and then one player does something small), *sinking* (the pitch sags by up to a quarter
   tone and comes home), *blossom* (straight at first, the vibrato opens late). Amount and pace are shared.
 - **tuning**: see [Tuning](#tuning) below.
-- **shape**: attack, swell and its time, release, dynamic range, velocity, shorts (quick notes are
+- **shape**: attack (around the way each instrument starts by itself), swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
   brass notes blat, strings catch with a short scrape).
 - **hall**: studio, hall or cathedral; decay, pre-delay, distance, width, bleed, mix.
@@ -355,14 +365,25 @@ explained in the line at the bottom as you hover it.
   low-pass (tasto) or a high boost with a bow-point comb (pont); the sordino lowers and damps the
   bridge resonances; tremolo, flutter and growl modulate each player at its own speed. Extended
   techniques change how the tone moves more than how much noise there is.
-- **Brass** uses a bell-and-bore model: a horn bell passes high partials above its cutoff and the bore
-  rolls them off steeply when soft and gently when loud, so the sound opens up and gets brassy as you
-  play harder (the way air pressure makes real brass brighter). Loud notes rasp, partials arrive in
-  order at the start of a note, and every note is tongued.
-- **Legato** transitions are shaped per family: the pitch curve, its timing spread across a section,
-  a dip in level and brightness while the note changes, and overshoot for brass going up.
-- **Bodies** are banks of resonant filters per section (violin, viola, cello, bass, wind and brass
-  formants). Brass gets an anti-aliased saturator for cuivré and loud playing.
+- **The players of the symphony orchestra** (`Source/engine/Players.h`) are measured. About 6,000 single notes played by
+  members of the [Philharmonia Orchestra](https://philharmonia.co.uk/resources/sound-samples/) say how strong each
+  harmonic is at every height and four loudnesses. One fit takes them apart into the resonances of the body and a grid over
+  height and loudness; it leaves 2 to 3 dB from note to note. The sections and soloists of the
+  [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0) and the
+  [Sonatina Symphonic Orchestra](https://github.com/peastman/sso) balance out what belongs to one player or one microphone.
+  Played by the engine, the twelve solo players stay within 1 to 3 dB of that grid. The string sections keep the tone they
+  had and take only the differences between heights and loudnesses. No recordings are included; the tools are in
+  `tools/measure`.
+- **The start of a note** is measured from the same recordings, part by part: a horn's fundamental is there after 15 ms,
+  its upper harmonics after 100, and they overshoot before they settle. Soft notes take longer than loud ones.
+- **Legato** comes from the same players' slurs over every interval, up and down. The pitch takes about 10 ms, even over
+  an octave, at the bottom of a dip of 5 to 12 dB that falls quickly and recovers slowly; in winds and brass the high
+  harmonics dip further and come back last. In a section nobody moves at quite the same moment. Slides are laid over it
+  by drama, and by the habits of instruments that slide anyway.
+- **Held notes**: the level of every harmonic wanders by itself, by as much as measured, slowly in winds and brass,
+  quickly under a bow.
+- **Bodies** are banks of resonant filters per section for the strings of the symphony; every
+  other player carries the resonances in its own harmonics. Brass gets an anti-aliased saturator for cuivré and loud playing.
 - **The Chinese and Mongolian instruments** (`Source/engine/World.h`) are additive too, but every player
   carries their own resonances: a response curve with fine, narrow peaks that differ from player to
   player, read at the frequency of every partial. Vibrato and slides move the partials across those
@@ -389,14 +410,12 @@ explained in the line at the bottom as you hover it.
   rebec, hurdy-gurdy, portative organ, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
   from descriptions and related instruments. The lengths of cuts and taps, the lilt of a reel and the speed and
   depth of Korean vibrato come from published studies.
-- **The solo players of the symphony orchestra** were measured from the
-  [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0; viola and cello from its sections) with the same code that
-  learns your instruments, dynamics included: a trumpet gains about 20 dB above 2 kHz from soft to loud.
 - **Teaching** (`Source/engine/Learn.cpp`): each note is straightened to a constant pitch, so that vibrato doesn't smear its
   harmonics, and every harmonic and the noise between them is measured. A harmonic's strength depends on its number (the
   source) and on its frequency (the body); with notes of different pitch, both are solved for together by least squares.
-  Attack, vibrato and decay are measured directly. Taught its own erhu, oboe, bansuri, lute and guzheng, what it builds
-  stays within about 5 dB of the original in every half octave that matters (`Tests/learn.cpp`).
+  What is left over is spread over a grid of height and loudness, smoothly, and only where notes were heard. A plucked string
+  is played back, compared with the recording and corrected, several times over. Taught its own erhu, oboe, bansuri, lute, guzheng and
+  trumpet, what it builds stays within about 4 dB of the original in every half octave that matters (`Tests/learn.cpp`).
 - **Put-together instruments** (`Source/engine/Own.cpp`) take the source, the response and the habits from different descriptions.
   A plucked string goes through a bowed body as ten resonances fitted to its curve. Each result is levelled against the others.
 - **Reading ahead** (`Source/engine/Ahead.h`): notes wait in a queue while the players look at it. Without delay, the
@@ -421,7 +440,7 @@ explained in the line at the bottom as you hover it.
 - A no-lookahead safety limiter keeps playing immediate (no added latency).
 - **CPU**: the spectrum of each player is recomputed every few milliseconds rather than every block
   unless something fast is happening, quiet release tails lose their top partials first, and the
-  nine body resonators run side by side. 1.1 uses about half the CPU of 1.0, and the reverb about
+  nine body resonators run side by side. Whole spectra, vocal tracts, reflections and the reverb's diffusers are worked out four samples or harmonics at a time. 1.1 uses about half the CPU of 1.0, and the reverb about
   9 MB of memory at 48 kHz instead of 67 MB.
 
 ## Building from source
@@ -437,7 +456,8 @@ cmake --build build --config Release --target syntkiestra_VST3
 JUCE 8.0.18 is downloaded automatically (or pass `-DSYNTKIESTRA_JUCE_DIR=path\to\JUCE`). The engine
 has no JUCE dependency; `syntkiestra_render` renders test phrases to WAV files headlessly.
 `-DSYNTKIESTRA_HOST_TEST=ON` adds `syntkiestra_host_test`, which loads the built VST3 like a DAW and
-checks the audio, the outputs, keyswitches and saving.
+checks the audio, the outputs, keyswitches and saving, and `syntkiestra_workshop_test`, which saves a taught
+instrument and reads it back.
 
 Every push runs the engine tests, the host test and [pluginval](https://github.com/Tracktion/pluginval)
 at its strictest level. A push to `main` that passes them becomes a release.
