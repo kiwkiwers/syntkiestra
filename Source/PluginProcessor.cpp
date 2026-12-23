@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Workshop.h"
 #include "engine/Arranger.h"
 
 namespace
@@ -327,6 +328,7 @@ void SyntkiestraProcessor::setExtra (const juce::String& key, const juce::var& v
     else if (key == "figures") engine.pushFigures (toFigures (value));
     else if (key == "morphB") engine.pushMorph (toMorph (value));
     else if (key == "scala") engine.pushScale (toScale (value));
+    else if (key == "own") engine.pushOwn (workshop::toRecipes (value));
     else if (key == "midimap")
     {
         clearMidiMap();
@@ -356,7 +358,7 @@ void SyntkiestraProcessor::clearMidiMap() { for (auto& m : ccMap) m.store (-1); 
 
 void SyntkiestraProcessor::pushExtraToEngine()
 {
-    for (auto key : { "stage", "settings", "routes", "midimap", "figures", "morphB", "scala" })
+    for (auto key : { "stage", "settings", "routes", "midimap", "figures", "morphB", "scala", "own" })
         setExtra (key, getExtra (key));
 }
 

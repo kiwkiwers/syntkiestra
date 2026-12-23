@@ -37,8 +37,13 @@ struct Def
     float jaw;               // how far the string buzzes along its bridge
     float softPitch;         // how much rounder the pluck gets per octave up (fingertips on short strings)
 };
+// your own instruments, with their strings and bodies (world::Bank holds the rest)
+struct Bank : world::Bank { Def string[world::kOwn]; Mode body[world::kOwn][kBodyModes]; uint64_t key[world::kOwn] {}; };
+inline const Bank* ownBank() { return static_cast<const Bank*> (world::bank); }
+
 inline const Def& def (int id)
 {
+    if (world::ownOf (id) != nullptr) return ownBank()->string[id - world::OWN1];
     static const Def d[] = {
         // pipa: wood, frets, plucked with nails close to the bridge
         { 3.0f, 0.55f, 0.50f, 1.3e-4f, 0.11f, 0.30f, 0.055f, 0.60f, 3.2f, 0.30f, 0.9f, 0.0f, 0.12f, 12.5f, 0 },
@@ -93,6 +98,7 @@ inline const Def& def (int id)
 // Bodies, for the section bus
 inline const Mode* body (int id)
 {
+    if (world::ownOf (id) != nullptr) return ownBank()->body[id - world::OWN1];
     static const Mode pipa[kBodyModes] = { { 170, -5, 1.5f }, { 440, 5, 5 }, { 590, 4, 7 }, { 660, 5, 7 }, { 880, 6, 6 }, { 1250, -6, 3 }, { 1700, 2, 5 }, { 2400, -2, 3 }, { 3400, 3, 2.5f }, { 8000, 3, 0.7f } };
     static const Mode zheng[kBodyModes] = { { 95, -7, 1.3f }, { 185, 3, 4 }, { 300, 2, 6 }, { 440, 3, 6 }, { 620, 1, 5 }, { 800, 2, 6 }, { 1500, -6, 1.0f }, { 2500, 2, 1.6f }, { 5200, 3, 1.0f }, { 9500, 8, 0.7f } };
     static const Mode ruan[kBodyModes] = { { 110, 3, 4 }, { 205, 6, 5 }, { 330, 4, 6 }, { 520, 3, 6 }, { 760, -1, 5 }, { 1150, 0, 4 }, { 1800, -5, 2 }, { 2700, -4, 2 }, { 4200, -5, 1.2f }, { 8000, -4, 0.7f } };

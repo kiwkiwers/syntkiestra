@@ -59,7 +59,7 @@ html.plugin #plug{box-shadow:none}
 #pname{min-width:220px;max-width:260px;display:flex;gap:8px;align-items:baseline;justify-content:center}
 #pn{overflow:hidden;text-overflow:ellipsis}#pmod{color:var(--c7);font-size:13px}
 #pfav.on{color:var(--c7)}
-#psave{color:var(--c1)}#rand{color:var(--c5)}
+#psave{color:var(--c1)}#rand{color:var(--c5)}#workb{color:var(--c2)}
 .ab b{font-weight:400;color:var(--faint);transition:color .2s}.ab b.on{color:var(--c3)}.ab i{font-style:normal;color:var(--faint);padding:0 3px}
 .gap{width:6px}
 .slash{display:inline-flex;align-items:baseline;flex-wrap:wrap;white-space:nowrap}
@@ -82,6 +82,7 @@ html.plugin #plug{box-shadow:none}
     <button class="chip" id="undo" data-help="Undo the last change. Ctrl+Z">Undo</button>
     <button class="chip" id="redo" data-help="Redo. Ctrl+Shift+Z">Redo</button>
     <button class="chip" id="rand" data-help="New random settings on every page that isn't locked. Right-click a page name to lock it.">Random</button>
+    <button class="chip" id="workb" data-help="&lt;b&gt;Workshop&lt;/b&gt; Put an instrument together from the string of one, the body of another and the habits of a third, or teach it one from recordings.">Workshop</button>
     <button class="chip" id="setb" data-help="MIDI, MPE, tuning, quality and window size.">Settings</button>
     <button class="chip" id="helpb" aria-label="Help" data-help="How to use the controls, keyboard shortcuts and a short tour.">?</button>
   </div>
@@ -244,6 +245,27 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:14px 0 4px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .facts div{display:flex;flex-direction:column;font-size:13px;color:var(--dim)}.facts b{font-weight:400;font-size:17px;color:var(--ink);display:flex;align-items:center;gap:7px}
 .note{margin:10px 0 0;font-size:13px;color:var(--faint)}
+.wk{display:grid;grid-template-columns:168px minmax(0,716px) minmax(0,1fr);gap:28px;flex:1;min-height:0}
+#wslots{display:flex;flex-direction:column;overflow:auto;font-size:15px}#wslots h3,#wcols h3,#wside h3{font-size:13px;font-weight:400;color:var(--dim);margin:0 0 4px}
+#wslots button{background:none;border:0;text-align:left;padding:4px 0;color:var(--dim);cursor:pointer;display:flex;align-items:center;gap:9px;white-space:nowrap}
+#wslots button:hover,#wslots button.on{color:var(--ink)}#wslots button .dot{width:8px;height:8px;flex:none}#wslots button:not(.full) .dot{background:var(--off)}#wslots button:not(.full){color:var(--faint)}
+#wslots .lib{margin-top:16px;display:flex;flex-direction:column}#wslots .lib div{display:flex}#wslots .lib div button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}#wslots .x{opacity:0;padding:4px}#wslots .lib div:hover .x{opacity:1}
+#wmid,#wlearn{display:flex;flex-direction:column;min-height:0;min-width:0}#wmid[hidden],#wlearn[hidden]{display:none}
+#wcv{width:716px;height:132px}#wsay{margin:6px 0 12px;font-size:14px;color:var(--dim);min-height:20px}#wsay b{font-weight:400;color:var(--ink)}
+#wcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;flex:1;min-height:0}
+.wcol{display:flex;flex-direction:column;min-height:0}.wcol h3{color:var(--ink);font-size:15px;display:flex;align-items:center;gap:8px}.wcol h3 .dot{width:8px;height:8px}
+.wcol .cur{font-size:19px;margin:0 0 8px;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wl{overflow:auto;border-top:1px solid var(--line);padding-top:6px;font-size:13.5px;flex:1}.wl h4{margin:8px 0 2px;font-size:12px;font-weight:400;color:var(--faint)}.wl h4:first-child{margin-top:0}
+.wl button{display:flex;align-items:center;gap:7px;background:none;border:0;padding:1.5px 0;color:var(--dim);cursor:pointer;width:100%;text-align:left}.wl button::before{content:"";width:5px;height:5px;flex:none}
+.wl button:hover{color:var(--ink)}.wl button.on{color:var(--ink)}.wl button.on::before{background:var(--c)}
+#wside{display:flex;flex-direction:column;gap:9px;min-width:0}
+.ws{display:grid;grid-template-columns:1fr auto;gap:3px 8px;font-size:13.5px;cursor:ew-resize;touch-action:none;padding:2px 0}.ws b{font-weight:400;color:var(--dim)}.ws:hover b{color:var(--ink)}
+.ws i{grid-column:1/3;height:10px;background:var(--track);position:relative;display:block}.ws i::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--faint)}.ws i u{position:absolute;top:0;bottom:0;background:var(--c)}
+.wseats{display:flex;flex-wrap:wrap;gap:4px}.wseats button{background:var(--chip);border:0;border-radius:2px;padding:4px 8px;font-size:13px;color:var(--dim);cursor:pointer}.wseats button:hover{color:var(--ink)}.wseats button.on{color:var(--bg);background:var(--c)}
+#wside .btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.wdrop{flex:none;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px dashed var(--faint);border-radius:2px;color:var(--dim);cursor:pointer;font-size:14px;text-align:center}.wdrop:hover,.wdrop.over{border-color:var(--c2);color:var(--ink)}.wdrop b{font-weight:400;font-size:19px;color:var(--ink)}
+#wlearn .row{display:flex;align-items:center;gap:16px;margin:16px 0;font-size:15px}#wlearn p{margin:0 0 8px;font-size:14px;color:var(--dim);max-width:62ch}
+.wbar{height:6px;background:var(--track);position:relative}.wbar i{position:absolute;left:0;top:0;bottom:0;background:var(--c2);width:0}
 .sg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;overflow:auto}
 .sg h3,.hg h3{font-size:15px;font-weight:400;margin:0 0 6px;display:flex;align-items:center;gap:8px}
 .sr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}
@@ -278,6 +300,14 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
   <div class="pb"><nav id="pcats"></nav><ul id="plist" role="listbox" tabindex="0"></ul><aside id="pinfo"></aside></div>
   <p class="note" id="pnote">Sample presets for this preview. Click to audition, double-click to load and close, arrow keys to step through.</p><input type="file" id="pfile" accept=".skpreset,application/json" multiple hidden>
 </section>
+<section class="ov" id="ovWork" hidden aria-label="Workshop">
+  <div class="ovh"><h2>Workshop</h2><span class="sp note" style="margin:0;font-size:14px">The string of one instrument, the body of another, the habits of a third. Play while you change them.</span><button class="chip" id="wrand" data-help="Three instruments drawn at random.">Surprise me</button><button class="chip" id="wteach" style="color:var(--c2)" data-help="Make an instrument from recordings of single notes. The recordings are measured, not played back.">Teach it an instrument</button><button class="chip" data-close>Close</button></div>
+  <div class="wk"><nav id="wslots"></nav>
+    <div id="wmid"><canvas id="wcv" width="716" height="132"></canvas><p id="wsay"></p><div id="wcols"></div></div>
+    <div id="wlearn" hidden></div>
+    <aside id="wside"></aside></div>
+  <input type="file" id="wfile" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg,.m4a" multiple hidden>
+</section>
 <section class="ov" id="ovSettings" hidden aria-label="Settings">
   <div class="ovh"><h2>Settings</h2><span class="sp"></span><button class="chip" data-close>Close</button></div>
   <div class="sg" id="sg"></div>
@@ -305,6 +335,7 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
       <dt>Drones</dt><dd>With uilleann pipes, bagpipe or hurdy-gurdy on stage, a low key holds the drones and your top note is the tune.</dd>
       <dt>Long notes</dt><dd>On the texture page: held chords that swell, wander through colours, sink or bloom by themselves. The words above the keyboard set every section at once.</dd>
       <dt>Soloist</dt><dd>On the players page: one player steps out in front and takes your top note, or your newest one. The orchestra gives way as far as Ducking says.</dd>
+      <dt>Workshop</dt><dd>In the header. The string of one instrument, the body of another, the habits of a third, or an instrument it learns from your recordings of single notes.</dd>
       <dt>Overtones</dt><dd>With throat singers on stage, hold a low key for the drone and play the overtone melody with higher keys.</dd>
       <dt>Drag a section</dt><dd>Reseat it. Left and right is panning, further back is more distant.</dd>
       <dt>Click a section</dt><dd>Open its level, mute and solo.</dd>
@@ -483,9 +514,29 @@ const INS=[['Symphonic','','','orch','','The players this seat has in the sympho
  ['Psaltery','Psalt','Medieval','pluck','str','Metal strings on a box: bright, thin and long.'],
  ['Lute','Lute','Medieval','pluck','str','Pairs of gut strings, plucked with the fingertips.'],
  ['Bray harp','Bray','Medieval','pluck','str','The gothic harp with wooden pins that touch the strings and make them buzz. Buzz on the tone page sets how much.'],
- ['Chant voices','Chant','Medieval','voice','wnd','A few men in unison, straight and calm, for plainchant.']];
+ ['Chant voices','Chant','Medieval','voice','wnd','A few men in unison, straight and calm, for plainchant.'],
+ ['Solo violin','S vln','Solo players','bow','str','One violin, measured from recordings of a single player.'],
+ ['Solo viola','S vla','Solo players','bow','str','One viola: darker, with a little sand in it.'],
+ ['Solo cello','S vc','Solo players','bow','str','One cello, singing and dark.'],
+ ['Solo double bass','S cb','Solo players','bow','str','One double bass, broad and close.'],
+ ['Flute','Flute','Solo players','flute','wnd','The orchestral flute, with a gentle vibrato in the breath.'],
+ ['Oboe','Oboe','Solo players','reed','wnd','Two thin reeds: plaintive and clear, strongest around 1.2 kHz.'],
+ ['Clarinet','Clar','Solo players','reed','wnd','Hollow at the bottom, where only the odd harmonics sound, open and round above.'],
+ ['Bassoon','Bsn','Solo players','reed','wnd','The low double reed: woody, dry and a little comic.'],
+ ['Solo horn','S hn','Solo players','reed','wnd','One horn: round and dark when soft, brassy when pushed.'],
+ ['Solo trumpet','S tpt','Solo players','reed','wnd','One trumpet. It grows much brighter as it gets louder.'],
+ ['Solo trombone','S tbn','Solo players','reed','wnd','One trombone, with slides between the notes.'],
+ ['Solo tuba','Tuba','Solo players','reed','wnd','One tuba: a soft, wide floor.']];
+const OWN0=INS.length;for(let i=1;i<=8;i++)INS.push(['Own '+i,'Own '+i,'Own','bow','str','']);   // your own instruments (engine: Own.h)
+// for drawing: harmonics, body and vibrato of every instrument, as [dB per octave, even harmonics, first harmonic, bow or plucking point, vibrato in cents, its speed, its delay, scoop, body from 80 Hz in quarter octaves]
+const SHAPE=[[-6,0,0,0,24,5.5,1,0,'66666666666666666666666666666666'],[-5.6,0,0,0.085,72,6.1,0.75,0.75,'oqrtuxz12456666634zz2324zyvutoia'],[-6,0,0,0.09,80,5.8,0.8,0.85,'oqrtuxz12456666634zz2324zyvutoia'],[-6.2,0,0,0.095,64,5.4,0.9,0.7,'oqrtuxz12456666634zz2324zyvutoia'],[-6.2,0,0,0.11,42,5.2,1,0.4,'34556666455432321yxxxxuspmjfcYTS'],[-6,0,0,0.11,26,5.8,1,0.3,'110zyy0123546450y121245444444433'],[-6,0,0,0.145,50,5.4,1.2,0.5,'vuvwy0zz0z0zzzywwvxz012356666544'],[-6,0,0,0.17,20,5.4,1,0.2,'44544664644532221zxxxwxxxyyz0011'],[-11.5,-6.5,0,0,18,5.4,0.8,0.4,'mmmmmnnooooooooooppqruz465zuvuni'],[-13,-4,0,0,20,4.7,0.9,0.55,'666666666666666665554321zyvtqooo'],[-5.4,0,0,0,1.5,5,1.5,0,'yyy012334555654422456641ywspkhbY'],[-4,0,0,0,62,5.6,0.7,0.8,'jjjjjkmnpqsuwy1342z05651uojdZTOO'],[-5.6,-9,0,0,60,5.2,0.8,0.85,'11123445566665432456530wtplidYVV'],[-6.4,0,0,0.12,42,5.3,1,0.6,'yz0234665355364243zyyyuspmkgdaWU'],[-6.4,0,0,0.13,26,4.8,1.2,0.3,'6666556534542110ywvusqolifcZVTTT'],[-6,0,0,0.17,46,5.2,1.2,0.5,'001255464543321zxwwwwy0134455555'],[-10.5,-2.5,0,0,36,5,0.7,0.6,'1111111222233333333333566630wttt'],[-6.5,-3,0,0,28,5,1,0.5,'0234455666654310zywvsqolifbXUUUU'],[-7.5,0,0,0,12,5,1.5,0.5,'xyz0011345642z0yvsssxzwqnjgbWTTT'],[-7.8,0,0,0,140,5.1,1,0.8,'wwwxyz00123566452xvx263wspkhcXUU'],[-5.2,0,0,0,34,5.7,0.9,0.1,'rrqpppqqrstvz6331qkikqnegdZWTNHF'],[-5.3,0,0,0,32,5.5,0.95,0.1,'rrqqpqqqrsux2624xokinnmcaXTQMHBA'],[-5.6,0,0,0,34,5.5,1,0.12,'nnnoooopqsuz6zy2smjm2xgXKHDAAAAA'],[-5.7,0,0,0,28,5.2,1.1,0.1,'qqqrrrsstwz65123snnt6vbPIFBAAAAA'],[-6.1,0,0,0,9,5.6,1.2,0.08,'rrqpopppqqstw2614wnjhnlocZVSPJEC'],[-4.6,0,0,0,7,5.6,1.4,0.55,'noqrsstuvx160vttxumjn2ulaXTQNHCA'],[-5.7,0,0,0.09,12,5.6,1.3,0.35,'rrrrsv041366335322256630xtqmhdXU'],[-6,0,0,0.1,8,5.3,1.4,0.1,'vvvwz45446665443323442zwtqmifbWU'],[-6,0,0,0.14,10,4.8,1.4,0.45,'z13456666555334310yyxutqolhfcYUS'],[-6,0,0,0.1,11,5.1,1.3,0.1,'233445566662ywvuurmrqokhgbXSQMKK'],[-10,-2,0,0,8,5,1.2,0.3,'3333333445566666666654320yvtqmjj'],[-7,-1,0,0,12,5,1.2,0.45,'zzzzz1234566665421zyvtqmkgcXVVVV'],[-6.5,0,0,0,8,5,1.3,0.4,'wwwxy0123456666655421zxtqnifaVTT'],[-6,0,0,0.23,6,5,1.2,0,'4445655656544321z0zyzzzz00111222'],[-5.6,0,0,0.11,34,5.4,1.1,0.9,'pqsuwy02356654565313440xuqmjfZUU'],[-6.2,0,0,0.12,26,5.2,1.1,0.7,'z12344566665554320yz0ywtplieaVTT'],[-12,-2.5,0,0,24,5,1,0.8,'5555556666666666554433210xwtpljj'],[-4.2,0,0,0,30,5.6,0.9,0.8,'kkkklmoprttuvxy02660urokhbYUSSSS'],[-4.5,2,0,0,1,5,1.5,0,'wxyz0231z146664423032zwtsoeZUUUU'],[-6,0,0,0.09,38,5.2,1.2,0.4,'10123446444454655666655433222222'],[-6,0,0,0.1,22,5.2,1.2,0.5,'xxy02335656464444432222222111122'],[-6,0,0,0.38,0,5,1,0,'rqqqqqrsux0246644210zyxxwwwwwxyy'],[-9,0,0,0,26,5.2,0.9,0.65,'xxxxxyz023456666544321zywuspljjj'],[-6,-9,0,0,40,4.9,0.9,0.75,'1123445555466420xvsqomjgcaXTQPPP'],[-3.8,0,0,0,26,5.6,1,0.55,'llllllmoqrtvwz1356544662xrmhaZZZ'],[-5.9,0,0,0.11,30,5.5,1,0.75,'ttttwy0346664465302330xuqmjfaWUU'],[-5.9,0,0,0.12,26,5.6,1,0.7,'sssvxz235666454232000ywsplieaVTT'],[-6,0,0,0.12,24,5,1.1,0.65,'3455666545643342100yxuspnkfcZVRQ'],[-6,0,0,0.135,26,5.4,1,0.45,'454456555655453100yyyyxyyzzzz011'],[-6,0,0,0.1,8,5.4,1,0.1,'0yyz1244455655454444444544444333'],[-5.9,0,0,0.1,11,5.4,1.6,0.45,'nnnnpz564141zyxy0yxxwvsojcXSOIFF'],[-8,1.5,0,0,11,4.9,1.5,0.35,'2222222345566666651zwuspnjfbaaaa'],[-8,-2,7,0,13,5.2,1.5,0.35,'6666666666666666666655431zxuqnnn'],[-8.5,-1,5,0,14,4.9,1.4,0.6,'6666666666666666666655431zxuqnnn'],[-6,0,0,0,13,5.4,1.7,0.4,'qqqqqqqqrrssttvy001562vqmhbUTTTT'],[-5.6,-1,0,0,0,5,1,0,'vvvwz112344455565456653zwsoieYUU'],[-4.6,0,0,0,0,5,1,0,'wwyz356665432zvz222yutupnljWOHHH'],[-6,0,0,0.28,0,5,1,0,'22235555565555544444455555555544'],[-6,0,0,0.42,0,5,1,0,'33456566555655433210000zz0000122'],[-6,0,0,0.15,6,5.4,1.2,0.1,'22233644445443332233444443333333'],[-6,0,0,0.1,5,5.4,1.2,0.1,'wvuvxyy133465656545445431zzyyyzz'],[-5.4,0,0,0,6,5.2,1.6,0.4,'pppppppqqrtw160z6snmxpmjWTPMJDAA'],[-5.4,0,0,0.13,95,4.1,1.3,0.8,'nnnnnqsuvxz1420036623200smhcXUUU'],[-5.6,0,0,0.12,82,4.1,1.4,0.6,'23456666545543454300zxvrplheaWSS'],[-6,0,0,0.16,75,4.5,1.3,0.5,'334465555656566664310zyxxxxxyz00'],[-6,0,0,0.09,70,4.2,1.3,0.5,'44465565656555454332100zzyyyz001'],[-6,-2,0,0,60,4.6,1.4,0.7,'666666666666653220xrnmokkkjhdaWW'],[-8.5,-2,5,0,40,4.6,1.4,0.6,'666666666666666665554321zyvtqooo'],[-5,-7,0,0,78,4.5,1.3,0.8,'zzzz0233444555444566652zwsokeYXX'],[-4,0,0,0,85,4.8,1.1,0.75,'kkkkkklnpqsuwy1343225651wpkdZUPO'],[-4.8,0,0,0,100,4.4,1.4,0.85,'lmnopppqqrtw16114tpr62qbSPLIFAAA'],[-6,0,0,0.11,5,5,1.6,0.15,'y01234566666644532111xvrokheZUSS'],[-5.6,0,0,0.12,6,5.2,1.5,0.2,'rrrrsuwy02466655533332zwsojgbWSS'],[-5.2,0,0,0.08,4,5.5,1.5,0,'y0023445566556666556663zwsnkfZVU'],[-6,-11,9,0,4,4.6,1.6,0.1,'66666666666665431011231zysohcXWW'],[-4.4,0,0,0,9,5.4,1.3,0.3,'pppppqstuwxz135665446653ypjcXRLK'],[-5.4,-10,0,0,0,5,1,0,'11234555555555555666666665430vss'],[-5.3,0,0,0,2,5.4,1.5,0,'xxyzzz00124454366666222ywqnaTMMM'],[-8.5,-3,4,0,0,5,1,0,'66666666666666666554220xwtplllll'],[-6,0,0,0.075,0,5,1,0,'10yyz012345556566665666665554444'],[-6,0,0,0.17,10,5.4,1.2,0.1,'4444466566565443221000zzzzzz0112'],[-6,0,0,0.32,0,5,1,0,'22234556556565666665554322111122'],[-5.8,0,0,0,5,5.2,1.6,0.08,'qqqrrrsstwz65123snnt6vbPIFBAAAAA'],[-6,-1.8,-7,0,30,5.7,1,0.12,'mnpqrtuy003642330yy01110xtrnlkhh'],[-6,-0.4,-6.5,0,28,5.4,1.1,0.12,'efginv15566531000110z0wvsomiihff'],[-6,-1.6,-7.1,0,28,5.2,1.1,0.12,'3566555565113310zxxxwusomlifbZVV'],[-6,-0.6,-0.1,0,16,4.8,1.3,0.1,'4564342zy11yxwx0zzupqmjihhhebaXX'],[-6,-3.1,0.9,0,14,5,1.1,0.1,'tuvwyz12456666543210wrpmjgedbZXX'],[-6,-0.5,-4.3,0,16,5.1,1.1,0.1,'ijlmopqrx000002565ytrssrnicZYZZZ'],[-6,-5.1,-1.8,0,2,5,1.4,0.1,'pqsuvwz35653zvvx0yvssqpmkfbZYZZZ'],[-6,-2.5,-7.9,0,9,4.9,1.2,0.1,'hptuvvvxz256630usnkhcbaZUSUVUOLL'],[-6,2.9,5.6,0,3,4.8,1.3,0.14,'QSUdlsy112564zwtqmjgcZWUQNKGECAA'],[-6,0,-0.6,0,11,5.3,1.2,0.14,'tuwxz023444455556530zxtqmkhfbWTT'],[-6,0.4,-2.2,0,8,4.9,1.3,0.16,'ttuvwy0125656641xvsoligeaWTRPMKK'],[-6,-0.9,5.1,0,3,4.6,1.3,0.12,'ty01256423440xtqpmigfdbZXWVTSRPP']];
+const SHC='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
 const WSEAT=[[0,0,0,0,0,0,0,0,0,0],[2,2,3,4,4,8,10,11,5,2],[13,13,13,14,14,16,18,19,15,13],[20,21,22,23,23,24,22,20,23,20],[25,25,25,25,23,25,25,25,23,25],[26,27,28,29,29,30,31,32,33,26],[34,34,35,35,41,36,38,37,39,36],[45,46,47,47,47,42,43,49,48,43],[50,50,55,0,0,51,54,52,57,53],[62,62,63,63,63,66,68,64,65,62],[71,72,73,71,71,74,78,75,81,71]];
 const INSO=['As the orchestra',...INS.map(x=>x[0])];
+let own={slots:Array(8).fill(null),taught:[]};   // saved with the project
+const ownOf=k=>k>=OWN0?own.slots[k-OWN0]:null,taughtOf=p=>typeof p==='string'?own.taught[+p.slice(1)]:null;
+const partOf=(k,w)=>{const o=ownOf(k);return o?(typeof o[w]==='number'?o[w]:-1):k};   // whose string, body or habits instrument k has
 const insSide=(id,b)=>{const v=V((b?'im_':'in_')+id);return v?v-1:WSEAT[V(b?'world2':'world')][SIX[id]]};
 const insDom=id=>insSide(id,V('wmorph')>=.5);
 const insOf=id=>{const k=insDom(id);return k?INS[k]:null};
@@ -493,8 +544,8 @@ const insFam=id=>{const k=insOf(id);return k?k[4]:S[id].fam};
 const insKind=id=>insOf(id)?.[3]||'orch';
 const lab=s=>{const k=insDom(s.id);if(!k||s.id==='so')return s.short;let n=0;for(const x of SECTIONS){if(x.id===s.id)break;if(insDom(x.id)===k)n++}return INS[k][1]+[' ',' II',' III',' IV',' V',' VI',' VII',' VIII',' IX'][n].trimEnd()};
 const full=s=>{const k=insOf(s.id);return k?(s.id==='so'?'Solo '+k[0].toLowerCase():k[0]):s.name};
-const anyThroat=()=>seats().some(s=>insDom(s.id)===18);
-const sings=id=>{const k=insDom(id);return k>=20&&k<=25||k===61||k===70||k===82},anySung=()=>seats().some(s=>sings(s.id)),anyBuzz=()=>seats().some(s=>[39,40,41,73,81].includes(insDom(s.id))),hasDrone=id=>[54,73,77].includes(insDom(id)),anyDrone=()=>seats().some(s=>hasDrone(s.id));
+const anyThroat=()=>seats().some(s=>partOf(insDom(s.id),'src')===18);
+const throat=k=>k>=20&&k<=25||k===61||k===70||k===82,sings=id=>{const k=insDom(id);return k>=OWN0?throat(partOf(k,'body'))&&insKind(id)!=='pluck':throat(k)},anySung=()=>seats().some(s=>sings(s.id)),anyBuzz=()=>seats().some(s=>[39,40,41,73,81].includes(partOf(insDom(s.id),'src'))),hasDrone=id=>[54,73,77].includes(partOf(insDom(id),'src')),anyDrone=()=>seats().some(s=>hasDrone(s.id));
 const VOW=['mm','oo','oh','ah','eh','ee'],vowFmt=v=>{const x=clamp(v)*5,a=Math.min(4,Math.floor(x)),q=Math.round((x-a)*100);return q<8?VOW[a]:q>92?VOW[a+1]:VOW[a]+' to '+VOW[a+1]+' '+q+'%'};
 P('players','world','Orchestra',0,{opts:WORLDS,menu:'world'},'Which orchestra sits on the stage. Every seat can still have its own instrument: click it in the list below.');
 P('players','world2','Morph to',1,{opts:WORLDS,menu:'world'},'The second orchestra. The Morph control turns every player into theirs.');
@@ -617,14 +668,14 @@ const VOICET=['Normale','Rolled r','Breathy','Rough','Consonant','Trill ½','Tri
 const VOICEH=['Ordinary singing.','A rolled r running through the note.','Half whispered: soft, with a lot of breath.','A pressed, gritty voice.','Every new note starts with a t.','Every singer trills a half step up at their own speed. Rate sets the speed.','A whole-step trill.','Whispered: only breath, no voice.','The vowel flickers between two colours on one note. Rate sets the speed.','A thin, high overtone over a trace of the voice.'];
 function techName(id,i){
  const f=S[id].fam,g=insFam(id);
- if(sings(id)){const k=f==='wnd'?i:mapTech(f,i,'wnd');return k==null?null:VOICET[k]}
+ if(insKind(id)==='voice'){const k=f==='wnd'?i:mapTech(f,i,'wnd');return k==null?null:VOICET[k]}
  if(insKind(id)==='pluck'){const k=f==='str'?i:mapTech(f,i,'str');return k==null?null:PLUCKT[k]}
  if(f===g)return TECHO[f][i];
  const k=mapTech(f,i,g);return k==null?null:TECHO[g][k];
 }
 function mapTech(from,i,to){if(!i)return 0;const r=KSWMAP.find(r=>r[FAMIX[from]]===i)||TEXMAP.find(r=>r[FAMIX[from]]===i),k=r?r[FAMIX[to]]:0;return k||null}
 function techHelp(id,i){
- if(sings(id)){const f=S[id].fam,k=f==='wnd'?i:mapTech(f,i,'wnd');return k==null?'Singers have nothing like this and sing normally.':VOICEH[k]}
+ if(insKind(id)==='voice'){const f=S[id].fam,k=f==='wnd'?i:mapTech(f,i,'wnd');return k==null?'Singers have nothing like this and sing normally.':VOICEH[k]}
  const f=S[id].fam,g=insFam(id),pl=insKind(id)==='pluck',k=f===(pl?'str':g)?i:mapTech(f,i,pl?'str':g);
  return k==null?'The '+full(S[id]).toLowerCase()+' has nothing like this and plays normally.':pl?PLUCKH[k]:TECHHELP[g][k];
 }
@@ -1366,14 +1417,14 @@ function after(id){
 
 /* ---------- Undo, A/B, presets ---------- */
 const undoS=[],redoS=[];let pend=null;
-const snap=()=>JSON.stringify({v:st.v,mute:st.mute,solo:st.solo,routes:st.routes,geo,seating,ldir,seed,figs});
+const snap=()=>JSON.stringify({v:st.v,mute:st.mute,solo:st.solo,routes:st.routes,geo,seating,ldir,seed,figs,own});
 function pushUndo(){if(pend==null)pend=snap()}
 function commitUndo(){if(pend==null)return;if(snap()!==pend){undoS.push(pend);if(undoS.length>200)undoS.shift();redoS.length=0}pend=null;updUR()}
 function act(fn){pushUndo();fn();commitUndo()}
 function restore(js){
- const o=JSON.parse(js),keep=st.v.morph;Object.assign(st.v,o.v);st.v.morph=keep;st.mute=o.mute||{};st.solo=o.solo||{};st.routes=o.routes||[];if(o.figs)figs=o.figs;
+ const o=JSON.parse(js),keep=st.v.morph;Object.assign(st.v,o.v);st.v.morph=keep;st.mute=o.mute||{};st.solo=o.solo||{};st.routes=o.routes||[];if(o.figs)figs=o.figs;if(o.own){own=o.own;ownChanged(true)}
  if(o.geo)for(const k in o.geo)geo[k]=o.geo[k];seating=o.seating||seating;if(o.ldir)ldir=o.ldir;if(o.seed)seed=o.seed;
- layoutChairs();renderSeat();D.forEach(d=>{upd(d.id);Host.set(d.id,st.v[d.id])});renderMS();rearrange();markEdited();if(page)renderTiles(false);
+ layoutChairs();renderSeat();D.forEach(d=>{upd(d.id);Host.set(d.id,st.v[d.id])});renderMS();rearrange();markEdited();if(page)renderTiles(false);if(!$('#ovWork').hidden&&!teach)renderWork();
 }
 function undo(){if(!undoS.length)return;redoS.push(snap());restore(undoS.pop());updUR();toast('Undone')}
 function redo(){if(!redoS.length)return;undoS.push(snap());restore(redoS.pop());updUR();toast('Redone')}
@@ -1417,6 +1468,13 @@ const FACT=[
  {name:'Erhu Concerto',cat:'World',tags:['chinese','erhu','soloist','orchestra'],desc:'An erhu in front of a symphony orchestra, sliding and shaking in its own way while the strings hold the harmony.',v:{soloist:1,roomfor:.42,in_so:3,idiom:.85,size:.66,style:0,dyn:.52,vib:.5,vibdelay:.25,glide:.45,drama:.6,scoop:.4,swell:.4,attack:.22,release:.42,lv_so:.82,lv_tp:0,lv_lb:.5,lv_br:.6,space:.52,decay:.54,mix:.4,foresight:.6}},
  {name:'Whistle and Strings',cat:'World',tags:['irish','low whistle','soloist','slow air'],desc:'A low whistle over a cushion of strings. Slow airs, with chords in the left hand.',v:{soloist:1,roomfor:.42,in_so:54,idiom:.75,size:.5,orch:1,style:3,dyn:.46,vib:.3,glide:.35,attack:.28,release:.45,lv_so:.82,lv_ww:0,lv_br:0,lv_tp:0,lv_lb:0,tp_v1:.4,tp_v2:.4,space:.56,decay:.55,mix:.42,foresight:.6}},
  {name:'It Remembers',cat:'Minimal',tags:['ahead','loop','walk-ins','strings'],desc:'Play the same few chords round and round. From the second time the players know what comes: they breathe in, lean into the changes, and the low strings walk between them.',v:{style:0,size:.58,dyn:.5,orch:1,foresight:.85,walkin:.6,vib:.35,glide:.36,drama:.5,attack:.35,release:.45,shape:1,spread:.25,space:.52,decay:.54,mix:.42,lv_ww:.7,lv_br:.55,lv_tp:0,lv_lb:0}},
+ {name:'Sung Haegeum',cat:'Impossible',tags:['impossible','soloist','voice','korean'],desc:'The bow of a haegeum in the throat of a soprano, in front of soft strings. Vowel on the tone page, or Slide, shapes the mouth.',own:{slots:{0:{name:'Sung haegeum',src:62,body:20,hab:62}},taught:[]},v:{soloist:1,roomfor:.4,in_so:96,idiom:.8,size:.5,orch:1,style:3,dyn:.5,vowel:.6,vib:.55,glide:.5,drama:.7,attack:.25,release:.45,lv_so:.82,lv_ww:0,lv_br:0,lv_tp:0,lv_lb:0,space:.56,decay:.56,mix:.42,foresight:.6}},
+ {name:'Strings that Sing',cat:'Impossible',tags:['impossible','choir','strings','pad'],desc:'Violins, violas and celli with throats instead of wooden boxes. Move vowel, and the whole string section opens its mouth.',own:{slots:{0:{name:'Singing violin',src:83,body:20,hab:83},1:{name:'Singing viola',src:84,body:21,hab:84},2:{name:'Singing cello',src:85,body:23,hab:85}},taught:[]},v:{in_v1:96,in_v2:96,in_va:97,in_vc:98,in_cb:98,size:.62,orch:1,style:0,vowel:.55,vib:.45,breath:.6,swell:.5,attack:.36,release:.5,lv_ww:0,lv_br:0,lv_tp:0,lv_lb:0,space:.55,decay:.58,mix:.42}},
+ {name:'Kantele Choir',cat:'Impossible',tags:['impossible','plucked','voice','bells'],desc:'Kantele strings that ring inside a choir: every pluck says ah.',own:{slots:{0:{name:'Kantele choir',src:33,body:21,hab:33,bright:0.56},1:{name:'Low kantele choir',src:33,body:23,hab:33,size:0.62}},taught:[]},v:{in_v1:96,in_v2:96,in_va:96,in_vc:97,in_cb:97,in_ww:96,lv_v1:.62,lv_v2:.62,lv_va:.64,lv_ww:.6,size:.5,orch:1,style:2,ringing:.45,lv_br:0,lv_tp:0,lv_lb:0,release:.7,space:.62,decay:.62,mix:.46}},
+ {name:'Breath in a Cello',cat:'Impossible',tags:['impossible','flute','cello','soft'],desc:'A flute blown through the body of a cello, with the slides and the shadows of a ney.',own:{slots:{0:{name:'Breath in a cello',src:87,body:85,hab:42,size:0.56,noise:0.62}},taught:[]},v:{in_v1:96,in_v2:96,in_va:96,in_vc:96,in_ww:96,size:.4,orch:4,style:3,idiom:.6,air:.26,vib:.4,glide:.45,attack:.36,release:.5,lv_cb:.5,lv_br:0,lv_tp:0,lv_lb:0,space:.6,decay:.6,mix:.46}},
+ {name:'Seoul Bagpipe',cat:'Impossible',tags:['impossible','drone','korean','mpe'],desc:'A bagpipe that shakes and bends like a haegeum. Hold a low key for the drone and play the tune on top.',own:{slots:{0:{name:'Seoul bagpipe',src:77,body:77,hab:62,bright:0.42}},taught:[]},v:{soloist:0,arranger:1,zones:2,orch:2,in_ww:96,lv_ww:1,size:.5,idiom:.9,vib:.65,glide:.55,drama:.6,drones:0,space:.44,decay:.42,mix:.34,distance:.12,dyn:.75}},
+ {name:'Giant Music Box',cat:'Impossible',tags:['impossible','plucked','bells','minimal'],desc:'A psaltery as big as a room.',own:{slots:{0:{name:'Giant music box',src:79,body:86,hab:79,size:0.8,start:0.58}},taught:[]},v:{in_v1:96,in_v2:96,in_va:96,in_vc:96,in_cb:96,in_ww:96,size:.45,orch:1,style:3,fig_v1:5,fdiv_v1:1,flen_v1:.8,lv_br:0,lv_tp:0,lv_lb:0,ringing:.4,release:.75,space:.62,decay:.64,mix:.46}},
+ {name:'Reeds of Wood',cat:'Impossible',tags:['impossible','brass','dark','duduk'],desc:'Horns, trumpets and trombones speaking through a duduk: brass without the metal.',own:{slots:{0:{name:'Wooden trumpet',src:92,body:43,hab:43,size:0.54},1:{name:'Wooden trombone',src:93,body:43,hab:34,size:0.68}},taught:[]},v:{in_br:96,in_tp:96,in_lb:97,in_ww:96,size:.8,style:1,dyn:.55,vib:.35,glide:.35,attack:.32,release:.45,lv_v1:.55,lv_v2:.55,lv_va:.6,space:.55,decay:.56,mix:.42}},
  {name:'Quartet at Dusk',cat:'Chamber',tags:['intimate','solo'],desc:'Soloists in a small room. Close, expressive and a little fragile.',v:{size:.06,style:2,room:0,decay:.25,mix:.22,vib:.58,glide:.45,shape:0,human:.5}},
  {name:'Big Screen',cat:'Cinematic',tags:['epic','wide'],desc:'Full tutti with wide voicing, octave doublings and heavy low brass.',v:{size:.95,style:1,voicing:2,double:.85,dyn:.76,weight:.7,shape:2,spread:.3,mix:.45}},
  {name:'Pedal Point',cat:'Cinematic',tags:['drone','tension'],desc:'Basses hold the first low note while the harmony moves above.',v:{pedal:1,shape:1,style:1,size:.78,spread:.4}},
@@ -1524,7 +1582,7 @@ function savedToast(name,ok){toast(ok===false?'Couldn\'t save "'+name+'". Check 
 let curName='Nocturne Bloom',base='';
 const allP=()=>[...FACT,...user.map(p=>({...p,cat:'User',user:true}))];
 const h32=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)};
-const sound=()=>h32(JSON.stringify([D.map(d=>d.id==='volume'||d.id==='morph'?0:Math.round(st.v[d.id]*1e4)),st.mute,st.solo,st.routes,geo,seed,figs]));
+const sound=()=>h32(JSON.stringify([D.map(d=>d.id==='volume'||d.id==='morph'?0:Math.round(st.v[d.id]*1e4)),st.mute,st.solo,st.routes,geo,seed,figs,usedOwn()]));
 // presets from 1.1 and earlier have one brass section: horns, trumpets and low brass all take its settings
 const BRASSP=['t_','ta_','tp_','tr_','tm_','fig_','fdiv_','flen_','fshift_','lv_'];
 function migratePreset(p){
@@ -1540,7 +1598,8 @@ function loadPreset(p0,undoable=true){
  const f=()=>{
   const keepT=id=>locks.tuning&&DP[id]?.page==='tuning';   // a locked tuning page stays as it is
   for(const d of D)if(d.id!=='volume'&&d.id!=='morph'&&!keepT(d.id))st.v[d.id]=d.d;
-  for(const k in p.v){const d=DP[k],x=+p.v[k];if(!d||d.id==='volume'||d.id==='morph'||keepT(k)||!Number.isFinite(x))continue;st.v[k]=d.type==='choice'?clamp(Math.round(x),0,d.opts.length-1):clamp(x)}
+  const seatOwn=p.own?placeOwn(p.own,p.v):{};
+  for(const k in p.v){const d=DP[k],x=/^i[nm]_/.test(k)&&seatOwn[+p.v[k]-1-OWN0]!=null?OWN0+1+seatOwn[+p.v[k]-1-OWN0]:+p.v[k];if(!d||d.id==='volume'||d.id==='morph'||keepT(k)||!Number.isFinite(x))continue;st.v[k]=d.type==='choice'?clamp(Math.round(x),0,d.opts.length-1):clamp(x)}
   if(p.user){st.mute=p.mute||{};st.solo=p.solo||{}}else{st.mute={};st.solo={}}st.routes=(p.routes||[]).filter(r=>r&&SRCC[r.src]&&DP[r.dest]&&DP[r.dest].type==='cont').slice(0,16).map(r=>({src:r.src,dest:r.dest,depth:clamp(+r.depth||0,-1,1)}));
   if(p.scala&&Array.isArray(p.scala.cents)&&!locks.tuning){scala={name:String(p.scala.name||'Scale'),cents:p.scala.cents.map(Number)};Host.extra('scala',scala)}
   figs=FIGDEF();if(p.figs&&Array.isArray(p.figs.steps))SECTIONS.forEach((s,i)=>{const a=+p.figs.steps[i],b=+(p.figs.accents||[])[i];if(Number.isFinite(a))figs.steps[i]=a&0xffff;if(Number.isFinite(b))figs.accents[i]=b&0xffff});
@@ -1611,7 +1670,7 @@ $('#psave').onclick=()=>{
   const name=f.querySelector('#sname').value.trim();if(!name){f.querySelector('p').textContent='Give the preset a name first.';return false}
   if(FACT.some(p=>p.name===name)){f.querySelector('p').textContent='A factory preset already uses that name. Pick another.';return false}
   const v={...st.v};delete v.volume;
-  const p={name,tags:f.querySelector('#stags').value.split(',').map(t=>t.trim()).filter(Boolean),desc:'',v,mute:{...st.mute},solo:{...st.solo},routes:JSON.parse(JSON.stringify(st.routes)),geo:JSON.parse(JSON.stringify(geo)),seating,figs:JSON.parse(JSON.stringify(figs)),...(V('tscale')===SCALA&&scala?{scala}:{})};
+  const p={name,tags:f.querySelector('#stags').value.split(',').map(t=>t.trim()).filter(Boolean),desc:'',v,mute:{...st.mute},solo:{...st.solo},routes:JSON.parse(JSON.stringify(st.routes)),geo:JSON.parse(JSON.stringify(geo)),seating,figs:JSON.parse(JSON.stringify(figs)),...(V('tscale')===SCALA&&scala?{scala}:{}),...(Object.keys(usedOwn().slots).length?{own:JSON.parse(JSON.stringify(usedOwn()))}:{})};
   user=user.filter(x=>x.name!==name);user.push(p);curName=name;base=sound();renderPresetName();
   if(PLUGIN)Promise.resolve(Host.call('presetSave',name,p)).then(ok=>{savedToast(name,ok);refreshUser()});else{store.set('user',user);savedToast(name)}
  });
@@ -1706,12 +1765,12 @@ function insMenu(id,b,e){
  const p=(b?'im_':'in_')+id,cur=V(p),ctx=$('#ctx'),base=INS[WSEAT[V(b?'world2':'world')][SIX[id]]][0];
  const col=(h,L)=>`<div><h4>${h}</h4>${L.map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}</div>`;
  const g=n=>INS.map((x,i)=>[i+1,x[0]]).filter((_,i)=>INS[i][2]===n);
- ctx.innerHTML=`<div class="insm" style="--c3:${S[id].col}">${col(b?'Morphs to':S[id].short,[[0,'As the orchestra'],[1,S[id].name]]).replace('</div>',`<h4>Choir</h4>${g('Choir').map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}</div>`)}${['Chinese','Mongolian','North','Indian','Middle East','Irish','Korean','Medieval'].map(n=>col(n,g(n))).join('')}</div>`;
+ ctx.innerHTML=`<div class="insm" style="--c3:${S[id].col}">${col(b?'Morphs to':S[id].short,[[0,'As the orchestra'],[1,S[id].name]]).replace('</div>',`<h4>Choir</h4>${g('Choir').map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}</div>`)}${[['Chinese'],['Mongolian','Indian'],['North','Middle East'],['Irish'],['Korean'],['Medieval']].map(L=>L.map(n=>col(n,g(n))).join('').replace(/<\/div><div>/g,'')).join('')}${col('Solo players',g('Solo players')).replace(/<\/div>$/,`<h4>Your own</h4>${g('Own').filter(([i])=>own.slots[i-1-OWN0]||i===cur).map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}<button role="menuitem" data-work>Workshop…</button></div>`)}</div>`;
  const r=plug.getBoundingClientRect();ctx.style.left='0';ctx.hidden=false;
  ctx.style.left=clamp((e.clientX-r.left)/scale-20,4,W-ctx.offsetWidth-4)+'px';ctx.style.top=clamp((e.clientY-r.top)/scale-ctx.offsetHeight/2,4,H-ctx.offsetHeight-4)+'px';
  const say=v=>v===0?`<b>As the orchestra</b> Follows ${b?'Morph to':'Orchestra'}: ${base.toLowerCase()}.`:v===1?`<b>${S[id].name}</b> ${INS[0][5]}`:`<b>${INS[v-1][0]}</b> ${INS[v-1][5]}`;
  ctx.onpointermove=ev=>{const q=ev.target.closest('[data-v]');if(q)info(say(+q.dataset.v))};
- ctx.onclick=ev=>{const q=ev.target.closest('[data-v]');if(!q)return;ctx.hidden=true;ctx.onpointermove=null;act(()=>setV(p,+q.dataset.v));markEdited();toast(S[id].name+(b?' morph to ':': ')+(+q.dataset.v?+q.dataset.v===1?S[id].name:INS[+q.dataset.v-1][0]:'as the orchestra').toLowerCase())};
+ ctx.onclick=ev=>{if(ev.target.closest('[data-work]')){ctx.hidden=true;ctx.onpointermove=null;workSeat=b?null:id;if(cur>OWN0)workSel=cur-1-OWN0;toggleOv('ovWork');return}const q=ev.target.closest('[data-v]');if(!q)return;ctx.hidden=true;ctx.onpointermove=null;act(()=>setV(p,+q.dataset.v));markEdited();toast(S[id].name+(b?' morph to ':': ')+(+q.dataset.v?+q.dataset.v===1?S[id].name:INS[+q.dataset.v-1][0]:'as the orchestra').toLowerCase())};
 }
 stg.addEventListener('contextmenu',e=>{const[x,y]=cpos(stg,e,SW,SH),h=hitStage(x,y);if(h?.t!=='S')return;e.preventDefault();e.stopPropagation();insMenu(h.s.id,false,e)});
 function dialog(html,ok){
@@ -1782,9 +1841,9 @@ $('#sg').addEventListener('click',e=>{
  if(e.target.id==='panic2')panic();
  store.set('prefs',prefs);updSettings();applyPrefs();
 });
-$('#setb').onclick=()=>toggleOv('ovSettings');$('#helpb').onclick=()=>toggleOv('ovHelp');
+$('#setb').onclick=()=>toggleOv('ovSettings');$('#workb').onclick=()=>toggleOv('ovWork');$('#helpb').onclick=()=>toggleOv('ovHelp');
 function toggleOv(id){const was=!$('#'+id).hidden;closeAll();if(was)return;$('#'+id).hidden=false;$('#setb').classList.toggle('on',id==='ovSettings');$('#helpb').classList.toggle('on',id==='ovHelp');
- if(id==='ovPresets'){bSel=null;renderBrowser();setTimeout(()=>$('#psearch').focus(),0)}if(id==='ovSettings')renderSettings()}
+ if(id==='ovPresets'){bSel=null;renderBrowser();setTimeout(()=>$('#psearch').focus(),0)}if(id==='ovSettings')renderSettings();if(id==='ovWork')openWork()}
 function closeAll(){$$('.ov').forEach(o=>o.hidden=true);$('#ctx').hidden=true;$('#dlg').hidden=true;$('#setb').classList.remove('on');$('#helpb').classList.remove('on')}
 $$('[data-close]').forEach(b=>b.onclick=closeAll);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0&&!b.closest('.dlg'))b.blur()});
@@ -2025,7 +2084,7 @@ const LANES={
    if(a!==b){for(let x=xt;x<=xr;x+=5){c.fillStyle=rgba(s.col,on?.2:.1);sq(c,x,y,1.6)}
     const px=xt+(xr-xt)*m,mo=reduced||!act?0:1;for(let k=0;k<5;k++){const q=Math.sin(now*.0013*(1+k*.13)+k*2.1+i)*4*mo*(m>.001&&m<.999?1:.25);c.fillStyle=rgba(s.col,(on?.9:.3)*(act?1:.6));sq(c,px+(k-2)*6+q,y,3)}}
    c.globalAlpha=1});
-  const t=seats().find(x=>insDom(x.id)===18&&secUp(x)),e=engLive()&&eng.ot;
+  const t=seats().find(x=>partOf(insDom(x.id),'src')===18&&secUp(x)),e=engLive()&&eng.ot;
   note(c,t&&hl==='overtone'||e?(e?`Throat singers: drone ${nname(eng.ot[0])}, overtone ${eng.ot[1]}`:DP.overtone.opts[V('overtone')]+' overtones'):insHover?'Click to choose an instrument':'Click a name to change the instrument in that seat',LW-2,LH-2,'right',e||insHover?INK:DIMC);
  },
  texture(c,now,hl){
@@ -2194,8 +2253,129 @@ const scalaIn=document.createElement('input');scalaIn.type='file';scalaIn.accept
 const scalaPick=()=>scalaIn.click();
 $('#tiles').addEventListener('click',e=>{if(e.target.closest('[data-tmenu]')){const id=e.target.closest('[data-p]').dataset.p;id==='tscale'?tuneMenu(e):worldMenu(id,e);return}const a=e.target.closest('[data-tact]')?.dataset.tact;
  if(a==='load')scalaPick();if(a==='reset'){act(()=>{for(let i=0;i<12;i++)setV('tu_'+i,.5)});markEdited();toast('Offsets cleared')}});
+/* ---------- Workshop: instruments put together or taught (engine: Own.cpp, Learn.cpp) ---------- */
+let workSel=0,workSeat=null,lib=Array.isArray(INIT.instruments)?INIT.instruments:[],teach=null,wasSay='';
+const WPART=[['src','String, reed or voice',CATS.tone[1]],['body','Body',CATS.space[1]],['hab','Habits',CATS.motion[1]]];
+const WKNOB=[['size','Size',v=>{const x=Math.pow(2,(v-.5)*2.4);return Math.abs(v-.5)<.012?'As it is':x>1?'×'+x.toFixed(2)+' bigger':'×'+(1/x).toFixed(2)+' smaller'},'How big the body is. The resonances move down as it grows.'],['bright','Brightness',v=>Math.abs(v-.5)<.012?'As it is':(v>.5?'+':'−')+Math.abs((v-.5)*8).toFixed(1)+' dB per octave','Harder or softer hair, reed or pick.'],['noise','Noise',v=>Math.abs(v-.5)<.012?'As it is':(v>.5?'+':'−')+Math.abs((v-.5)*26).toFixed(0)+' dB','Bow, breath or nail.'],['vib','Vibrato',v=>v<.012?'None':Math.abs(v-.5)<.012?'As it is':'×'+(v*2).toFixed(1),'How far the habit of vibrato goes.'],['start','Start',v=>Math.abs(v-.5)<.012?'As it is':(v>.5?'Softer ×':'Harder ×')+Math.pow(2,Math.abs(v-.5)*4).toFixed(1),'How notes begin.']];
+const newSlot=(name,src,body,hab)=>({name,src,body,hab,size:.5,bright:.5,noise:.5,vib:.5,start:.5});
+const partName=p=>typeof p==='string'?(taughtOf(p)?.name||'Taught'):INS[p][0];
+const KINDS=[,'bow','pluck','flute','reed','reed','voice'];
+const kindOf=p=>{const x=taughtOf(p);return x?x.plucked?'pluck':KINDS[x.kind]||'bow':typeof p==='number'?INS[p][3]:'bow'};
+function cleanOwn(x){
+ const num=(v,d)=>Number.isFinite(+v)&&v!=null?clamp(+v):d,o={slots:Array(8).fill(null),taught:[]};if(!x||typeof x!=='object')return o;
+ const T=Array.isArray(x.taught)?x.taught.filter(y=>y&&typeof y==='object').slice(0,32):[];o.taught=T.map(y=>({...y,name:String(y.name||'Taught').slice(0,40)}));
+ const part=p=>typeof p==='string'&&/^t\d+$/.test(p)&&+p.slice(1)<T.length?p:Number.isInteger(p)&&p>0&&p<OWN0?p:OWN0-12;
+ const L=Array.isArray(x.slots)?x.slots:Object.assign(Array(8).fill(null),x.slots||{});
+ for(let i=0;i<8;i++){const s=L[i];if(s&&typeof s==='object')o.slots[i]={name:String(s.name||'Own '+(i+1)).slice(0,28),src:part(s.src),body:part(s.body),hab:part(s.hab),size:num(s.size,.5),bright:num(s.bright,.5),noise:num(s.noise,.5),vib:num(s.vib,.5),start:num(s.start,.5)}}
+ return o}
+// only what some slots need, with the taught ones they lean on
+function pickOwn(ix){const o={slots:{},taught:[]},at={};for(const i of ix){const s=own.slots[i];if(!s)continue;const q={...s};for(const[w]of WPART)if(typeof q[w]==='string'){const k=q[w];if(at[k]==null){at[k]=o.taught.length;o.taught.push(taughtOf(k))}q[w]='t'+at[k]}o.slots[i]=q}return o}
+const usedOwn=()=>pickOwn([...new Set(SECTIONS.flatMap(s=>[st.v['in_'+s.id],st.v['im_'+s.id]]).filter(v=>v>OWN0).map(v=>v-1-OWN0))].sort());
+// brings slots of a preset or a file in: into the same instrument if it is here already, else an empty place, else the last one
+function bringOwn(o,ix,keep=new Set()){const c=cleanOwn(o),at={};let taken=new Set(keep);
+ for(const i of ix){const s=c.slots[i];if(!s)continue;const q={...s};for(const[w]of WPART)if(typeof q[w]==='string'){const T=c.taught[+q[w].slice(1)],js=JSON.stringify(T);let k=own.taught.findIndex(y=>JSON.stringify(y)===js);if(k<0){k=own.taught.length;own.taught.push(T)}q[w]='t'+k}
+  const js=JSON.stringify(q);let j=own.slots.findIndex(y=>y&&JSON.stringify(y)===js);if(j<0)j=own.slots.findIndex((y,n)=>!y&&!taken.has(n));if(j<0)for(let n=7;n>=0;n--)if(!taken.has(n)){j=n;break}if(j<0)j=7;
+  own.slots[j]=q;taken.add(j);at[i]=j}
+ tidyOwn();return at}
+const placeOwn=(o,v)=>{const ix=[...new Set(Object.keys(v).filter(k=>/^i[nm]_/.test(k)).map(k=>+v[k]-1-OWN0).filter(i=>i>=0&&i<8))],m=bringOwn(o,ix);ownChanged(true);return m};
+function tidyOwn(){const use=[...new Set(own.slots.flatMap(s=>s?WPART.map(([w])=>s[w]).filter(p=>typeof p==='string'):[]))].sort((a,b)=>a.slice(1)-b.slice(1)),T=use.map(taughtOf);for(const s of own.slots)if(s)for(const[w]of WPART)if(typeof s[w]==='string')s[w]='t'+use.indexOf(s[w]);own.taught=T}
+function ownChanged(quiet){
+ own.slots.forEach((s,i)=>{const x=INS[OWN0+i],k=s?kindOf(s.src):'bow';x[0]=s?s.name:'Own '+(i+1);x[1]=(n=>{const w=n.split(' ');return w.length>1&&s?w[0][0]+'. '+w[w.length-1].slice(0,6):n.slice(0,8)})(s?s.name:'Own '+(i+1));x[3]=k;x[4]=k==='bow'||k==='pluck'?'str':'wnd';x[5]=s?`Your own: ${partName(s.src)}, in the body of ${partName(s.body)}, played like ${partName(s.hab)}.`:'An empty place for an instrument of your own. Until there is one, a violin.';INSO[OWN0+1+i]=x[0]});
+ if(quiet)return;insKey='';markEdited();rearrange(true)}
+const curOwn=()=>own.slots[workSel];
+function openWork(){lib=lib||[];if(!curOwn()){const i=own.slots.findIndex(Boolean);if(workSeat==null&&i>=0)workSel=i}if(PLUGIN)Promise.resolve(Host.call('instList')).then(l=>{if(Array.isArray(l)){lib=l;if(!$('#ovWork').hidden)renderSlots()}});teach=null;renderWork()}
+function renderWork(){renderSlots();$('#wmid').hidden=!!teach;$('#wlearn').hidden=!teach;teach?renderTeach():renderParts();renderSide()}
+function renderSlots(){
+ $('#wslots').innerHTML=`<h3>In this project</h3>`+own.slots.map((s,i)=>`<button data-ws="${i}" class="${s?'full':''}${i===workSel?' on':''}" data-help="${esc(s?'<b>'+s.name+'</b> '+INS[OWN0+i][5]:'<b>Empty</b> Click to put a new instrument here.')}"><i class="dot" style="--c:${CATS.space[1]}"></i>${esc(s?s.name:'Empty')}</button>`).join('')+`<div class="lib"><h3>Saved</h3>${lib.length?lib.map((x,i)=>`<div><button data-wl="${i}" data-help="${esc('<b>'+x.name+'</b> Click to bring it into this project.')}">${esc(x.name)}</button><button class="x" data-wx="${i}" aria-label="Delete ${esc(x.name)}">×</button></div>`).join(''):'<span class="note" style="margin:0">Save an instrument to use it in other projects.</span>'}</div>`}
+const WGROUPS=['Solo players','Choir','Chinese','Mongolian','North','Indian','Middle East','Irish','Korean','Medieval'];
+function renderParts(){
+ const s=curOwn(),keep=$$('.wl').map(e=>e.scrollTop);
+ $('#wsay').innerHTML=s?`<b>${esc(s.name)}</b> ${esc(partName(s.src).toLowerCase())}, in the body of ${esc(partName(s.body).toLowerCase())}, played like ${esc(partName(s.hab).toLowerCase())}.`:'Choose an empty place on the left, or press Surprise me.';
+ $('#wcols').innerHTML=WPART.map(([w,l,c])=>`<div class="wcol" style="--c:${c}"><h3><i class="dot"></i>${l}</h3><p class="cur">${s?esc(partName(s[w])):'–'}</p><div class="wl" data-w="${w}">${own.taught.length?`<h4>Taught</h4>`+own.taught.map((x,i)=>`<button data-i="t${i}" class="${s&&s[w]==='t'+i?'on':''}">${esc(x.name)}</button>`).join(''):''}${WGROUPS.map(g=>`<h4>${g}</h4>`+INS.map((x,i)=>x[2]===g?`<button data-i="${i}" class="${s&&s[w]===i?'on':''}">${esc(x[0])}</button>`:'').join('')).join('')}</div></div>`).join('');
+ $$('.wl').forEach((e,i)=>{if(keep.length===3&&!renderParts.fresh)e.scrollTop=keep[i];else{const o=e.querySelector('.on');if(o)e.scrollTop=o.offsetTop-e.offsetTop-60}});renderParts.fresh=false}
+function renderSide(){
+ const s=curOwn(),el=$('#wside');if(!s||teach){el.innerHTML='';return}
+ el.innerHTML=`<label style="font-size:13px;color:var(--dim)">Name<input class="field" id="wname" value="${esc(s.name)}" maxlength="28" autocomplete="off" style="margin-top:4px"></label>${WKNOB.map(([k,l,f,h])=>`<div class="ws" data-k="${k}" tabindex="0" role="slider" aria-label="${l}" style="--c:${k==='size'?CATS.space[1]:k==='vib'?CATS.motion[1]:CATS.tone[1]}" data-help="${esc('<b>'+l+'</b> '+h+' Double-click puts it back.')}"><span>${l}</span><b></b><i><u></u></i></div>`).join('')}<div><h3>Who plays it</h3><div class="wseats" style="--c:${CATS.orch[1]}">${SECTIONS.map(x=>`<button data-we="${x.id}" class="${V('in_'+x.id)===OWN0+1+workSel&&(x.id!=='so'||soloOn())?'on':''}" data-help="${esc('<b>'+x.name+'</b> Click to give them this instrument, or their own back.')}">${esc(x.short)}</button>`).join('')}<button data-we="all" data-help="<b>Everyone</b> All nine sections play it.">Everyone</button></div></div><div class="btns"><button class="chip" id="wsave" style="color:var(--c1)" data-help="Keep it as a file, for other projects.">Save</button><button class="chip dim" id="wdel" data-help="Takes it out of this project. Seats that use it go back to their orchestra.">Remove</button></div>`;
+ WKNOB.forEach(([k])=>knob(k))}
+function knob(k){const s=curOwn(),el=$(`.ws[data-k="${k}"]`);if(!s||!el)return;const v=s[k],a=Math.min(v,.5),b=Math.max(v,.5);el.querySelector('b').textContent=WKNOB.find(x=>x[0]===k)[2](v);const u=el.querySelector('u');u.style.left=a*100+'%';u.style.width=Math.max(.6,(b-a)*100)+'%';el.setAttribute('aria-valuenow',v.toFixed(2))}
+function editOwn(fn){act(()=>{fn();tidyOwn();ownChanged()})}
+function newOwn(i){workSel=i;const pick=[[62,20,62,'Sung haegeum'],[5,85,2,'Cello pipa'],[77,77,62,'Seoul bagpipe'],[92,39,34,'Sitar trumpet'],[88,1,42,'Gaohu flute'],[33,21,33,'Singing kantele'],[91,74,43,'Reed horn'],[73,29,43,'Slow wheel']][i];editOwn(()=>{own.slots[i]=newSlot(pick[3],pick[0],pick[1],pick[2])});if(workSeat){seatOwn(workSeat);workSeat=null}renderParts.fresh=true;renderWork()}
+function seatOwn(id){const v=OWN0+1+workSel;act(()=>{if(id==='all'){const on=ORCH9.every(s=>V('in_'+s.id)===v);for(const s of ORCH9)setV('in_'+s.id,on?0:v)}else if(id==='so'){const on=V('in_so')===v&&soloOn();setV('in_so',on?0:v);if(!on&&!soloOn())setV('soloist',1)}else setV('in_'+id,V('in_'+id)===v?0:v)});markEdited()}
+$('#wslots').addEventListener('click',e=>{const a=e.target.closest('[data-ws]'),b=e.target.closest('[data-wl]'),x=e.target.closest('[data-wx]');
+ if(a){const i=+a.dataset.ws;teach=null;if(!own.slots[i])newOwn(i);else{workSel=i;renderParts.fresh=true;renderWork()}}
+ if(b){const it=lib[+b.dataset.wl];let at;act(()=>{at=bringOwn({slots:{0:it.slot},taught:it.taught||[]},[0]);ownChanged()});workSel=at[0]??workSel;teach=null;renderParts.fresh=true;renderWork();toast(it.name+' is in this project')}
+ if(x){const it=lib[+x.dataset.wx];lib.splice(+x.dataset.wx,1);renderSlots();PLUGIN?Host.call('instDelete',it.name):store.set('inst',lib);toast(it.name+' deleted'+(PLUGIN?', it is in the recycle bin':''))}});
+$('#wcols').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const w=b.closest('.wl').dataset.w,v=b.dataset.i;if(!curOwn())newOwn(workSel);editOwn(()=>{curOwn()[w]=/^t/.test(v)?v:+v});renderWork()});
+$('#wcols').addEventListener('pointermove',e=>{const b=e.target.closest('[data-i]');if(!b)return;const w=b.closest('.wl').dataset.w,k=b.dataset.i;if(/^t/.test(k)){info(`<b>${esc(taughtOf(k).name)}</b> An instrument you taught it.`);return}info(`<b>${esc(INS[k][0])}</b> ${esc(INS[k][5])}`)});
+$('#wside').addEventListener('click',e=>{const s=e.target.closest('[data-we]');if(s){seatOwn(s.dataset.we);renderSide()}
+ if(e.target.id==='wsave'){const c=pickOwn([workSel]),it={name:curOwn().name,slot:c.slots[workSel],taught:c.taught};lib=lib.filter(x=>x.name!==it.name);lib.push(it);lib.sort((a,b)=>a.name.localeCompare(b.name));renderSlots();if(PLUGIN)Promise.resolve(Host.call('instSave',it.name,it)).then(ok=>toast(ok?it.name+' saved in Documents, syntkiestra, instruments':"Couldn't write the file"));else{store.set('inst',lib);toast(it.name+' saved')}}
+ if(e.target.id==='wdel'){const n=curOwn().name;act(()=>{for(const x of SECTIONS)for(const q of['in_','im_'])if(V(q+x.id)===OWN0+1+workSel)setV(q+x.id,0);own.slots[workSel]=null;tidyOwn();ownChanged()});renderWork();toast(n+' removed')}});
+$('#wside').addEventListener('change',e=>{if(e.target.id==='wname'){const v=e.target.value.trim();if(v)editOwn(()=>{curOwn().name=v.slice(0,28)});renderSlots();renderParts()}});
+let wk=null;const wset=(e)=>{const q=wk.el.querySelector('i').getBoundingClientRect();let v=clamp((e.clientX-q.left)/q.width);if(Math.abs(v-.5)<.018&&!e.shiftKey)v=.5;curOwn()[wk.k]=Math.round(v*1000)/1000;knob(wk.k);ownChanged()};
+$('#wside').addEventListener('pointerdown',e=>{const el=e.target.closest('.ws');if(!el||e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);el.focus({preventScroll:true});pushUndo();wk={el,k:el.dataset.k};wset(e)});
+$('#wside').addEventListener('pointermove',e=>{if(wk)wset(e)});const wend=()=>{if(wk){wk=null;commitUndo()}};$('#wside').addEventListener('pointerup',wend);$('#wside').addEventListener('pointercancel',wend);
+$('#wside').addEventListener('dblclick',e=>{const el=e.target.closest('.ws');if(el)editOwn(()=>{curOwn()[el.dataset.k]=.5}),knob(el.dataset.k)});
+$('#wside').addEventListener('keydown',e=>{const el=e.target.closest('.ws');if(!el)return;const d={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02}[e.key];if(!d)return;e.preventDefault();editOwn(()=>{curOwn()[el.dataset.k]=clamp(curOwn()[el.dataset.k]+d)});knob(el.dataset.k)});
+$('#wrand').onclick=()=>{const L=INS.map((x,i)=>i).filter(i=>i>0&&i<OWN0),pk=()=>L[Math.floor(Math.random()*L.length)],a=pk(),b=pk(),c=pk();if(curOwn()&&workSel<7&&own.slots.some(x=>!x)&&!$('#wrand').again)workSel=own.slots.findIndex(x=>!x);$('#wrand').again=true;teach=null;
+ editOwn(()=>{own.slots[workSel]=newSlot((INS[a][1]+' '+INS[b][1]).toLowerCase(),a,b,c)});if(workSeat){seatOwn(workSeat);workSeat=null}renderParts.fresh=true;renderWork()};
+/* the picture: harmonics of a low a, the body they pass through, and a note as it is played */
+function shapeOf(p){const x=taughtOf(p);if(x){const c=[];for(let i=0;i+1<x.curve.length;i+=2)c.push([x.curve[i],x.curve[i+1]]);const m=Math.max(...c.map(q=>q[1]));return{tilt:-6,even:x.even||0,h1:x.h1||0,beta:x.plucked?x.string?.[4]||.16:0,vc:x.vibCents||0,vh:x.vibHz||5.4,vd:x.vibDelay||1,sc:x.scoop||0,at:f=>{if(f<=c[0][0])return c[0][1]-m;for(let i=1;i<c.length;i++)if(f<=c[i][0])return c[i-1][1]+(c[i][1]-c[i-1][1])*Math.log(f/c[i-1][0])/Math.log(c[i][0]/c[i-1][0])-m;return c[c.length-1][1]-m}}}
+ const a=SHAPE[p]||SHAPE[OWN0-12],q=[...a[8]].map(ch=>SHC.indexOf(ch)*1.25-73),m=Math.max(...q);return{tilt:a[0],even:a[1],h1:a[2],beta:a[3],vc:a[4],vh:a[5],vd:a[6],sc:a[7],at:f=>{const u=clamp(Math.log2(f/80)*4,0,30.999),i=Math.floor(u);return q[i]+(q[i+1]-q[i])*(u-i)-m}}}
+function drawWork(now){
+ const cv=$('#wcv');if($('#ovWork').hidden||teach)return;const c=cv.getContext('2d'),w=716,h=132;c.clearRect(0,0,w,h);const s=curOwn();c.font=FONT;if(!s){note(c,'Nothing here yet',0,64,'left',DIMC);return}
+ const A=shapeOf(s.src),B=shapeOf(s.body),H=shapeOf(s.hab),x1=486,F0=95,F1=13000,X=f=>8+(x1-16)*Math.log(f/F0)/Math.log(F1/F0),top=18,bot=h-20,sz=Math.pow(2,(s.size-.5)*2.4),br=(s.bright-.5)*8,Y=d=>bot-(bot-top)*clamp((d+58)/58),cT=CATS.tone[1],cS=CATS.space[1],cM=CATS.motion[1];
+ // the body, as a shore the harmonics stand on
+ c.fillStyle=rgba(cS,.16);for(let x=X(F0);x<x1-8;x+=2){const f=F0*Math.pow(F1/F0,(x-8)/(x1-16)),y=Y(B.at(f*sz));c.fillRect(x,y,2,bot-y)}
+ c.fillStyle=cS;for(let x=X(F0);x<x1-8;x+=5){const f=F0*Math.pow(F1/F0,(x-8)/(x1-16));sq(c,x,Y(B.at(f*sz)),2.4)}
+ const L=[];for(let k=1;k<=110;k++){const f=110*k;if(f>F1)break;let d=(A.tilt+br)*Math.log2(k)+(k%2===0&&k<13?A.even*(1-k/14):0)+(k===1?A.h1:0);if(A.beta)d+=20*Math.log10(.45+.55*Math.sqrt(Math.abs(Math.sin(Math.PI*k*A.beta))));L.push([f,d,d+B.at(f*sz)])}
+ const m1=Math.max(...L.map(q=>q[1])),m2=Math.max(...L.map(q=>q[2]));
+ L.forEach(([f,d,r],i)=>{const x=X(f),dense=i>24;if(!dense||i%2===0){c.fillStyle=rgba(cT,.75);sq(c,x,Y(d-m1),dense?1.8:2.8)}const y=Y(r-m2);c.fillStyle=rgba(INK,dense?.45:.85);if(y<bot)for(let q=bot;q>y;q-=4)sq(c,x,q,dense?1.4:2.2)});
+ for(const[f,l]of[[200,'200 Hz'],[1000,'1 kHz'],[5000,'5 kHz']])note(c,l,X(f),h-3,'center','#6d7174');note(c,'What it sounds like at A2',0,10,'left','#6d7174');
+ // a note, in time
+ const x0=x1+22,xw=w-x0-4,mid=74,T=2600,t0=reduced?1900:now%3400,depth=H.vc*s.vib;note(c,'How a note is played',x0,10,'left','#6d7174');
+ c.fillStyle='#3a3e41';for(let x=x0;x<w-4;x+=6)c.fillRect(x,mid,2,1);
+ const yAt=x=>{const t=x/xw*T,on=clamp((t-250*H.vd)/420),v=depth*on*on*(3-2*on)*Math.sin(2*Math.PI*H.vh*t/1000);return clamp(mid-(v-H.sc*110*Math.exp(-t/70))*.3,14,h-22)},xn=clamp(t0/T)*xw;
+ c.lineWidth=1.6;for(const[a,b,al]of[[xn,xw,.28],[0,xn,1]]){c.strokeStyle=rgba(cM,al);c.beginPath();for(let x=a;x<=b;x+=.8)x===a?c.moveTo(x0+x,yAt(x)):c.lineTo(x0+x,yAt(x));c.stroke()}
+ c.fillStyle=cM;if(t0<T)sq(c,x0+xn,yAt(xn),5);
+ note(c,depth<2?'no vibrato':'±'+Math.round(depth)+' cents, '+H.vh.toFixed(1)+' Hz',w-2,h-3,'right','#6d7174');
+}
+/* teaching */
+const ASN=['Let it guess','Bowed','Blown','Sung','Plucked'];
+function startTeach(){teach={as:0,files:[],state:'ask'};renderWork()}
+$('#wteach').onclick=()=>teach?(teach.state==='listen'&&Host.call('learnCancel'),teach=null,renderWork()):startTeach();
+function renderTeach(){
+ const T=teach,sec=T.files.reduce((a,f)=>a+f.x.length/48000,0);
+ $('#wlearn').innerHTML=`<div class="wdrop" id="wdrop"><b>${T.files.length?T.files.length+' recording'+(T.files.length>1?'s':'')+', '+Math.round(sec)+' s':'Drop recordings of single notes here'}</b><span>${T.files.length?'Drop or click to add more':'or click to choose files: wav, aiff, flac, mp3, ogg'}</span></div>
+ <div class="row"><span style="color:var(--dim)">What is it?</span><span class="slash">${ASN.map((a,i)=>`${i?'<i>/</i>':''}<button data-as="${i}" class="${T.as===i?'on':''}">${a}</button>`).join('')}</span><span style="flex:1"></span>${T.files.length?`<button class="chip dim" id="wclear">Clear</button>`:''}<button class="chip" id="wgo" ${T.files.length&&T.state!=='listen'?'':'disabled'} style="color:var(--c2)">${T.state==='listen'?'Listening…':'Listen'}</button></div>
+ ${T.state==='listen'?`<div class="wbar"><i style="width:${Math.round((T.prog||0)*100)}%"></i></div>`:''}${T.error?`<p style="color:var(--c7)">${esc(T.error)}</p>`:''}
+ <p style="margin-top:14px">Four to twelve notes, spread from low to high, work best. Each a second or longer, close and dry, one at a time and without other instruments. A plucked string should ring out by itself. Several notes in one file are fine if there is a short silence between them.</p>
+ <p>It measures the harmonics, tells the body apart from the string, and finds the noise, the vibrato and how notes start or fade. Then it builds a player. The recordings themselves are not kept.</p>`}
+$('#wlearn').addEventListener('click',e=>{if(e.target.closest('#wdrop')&&teach.state!=='listen')$('#wfile').click();const a=e.target.closest('[data-as]');if(a){teach.as=+a.dataset.as;renderTeach()}if(e.target.id==='wclear'){teach.files=[];teach.error='';renderTeach()}if(e.target.id==='wgo')listen()});
+$('#wfile').onchange=()=>{addClips([...$('#wfile').files]);$('#wfile').value=''};
+function aiff(buf){const d=new DataView(buf),id=o=>String.fromCharCode(d.getUint8(o),d.getUint8(o+1),d.getUint8(o+2),d.getUint8(o+3));if(buf.byteLength<54||id(0)!=='FORM'||!/^AIF/.test(id(8)))return null;let ch=1,bits=16,sr=44100,le=false,o=12,out=null;
+ while(o+8<=buf.byteLength){const k=id(o),n=d.getUint32(o+4),b=o+8;if(k==='COMM'){ch=d.getInt16(b);bits=d.getInt16(b+6);const ex=d.getUint16(b+8)&0x7fff;sr=d.getUint32(b+10)*Math.pow(2,ex-16383-31);if(id(8)==='AIFC'&&n>=22){const c=id(b+18);if(c==='sowt')le=true;else if(c!=='NONE'&&c!=='twos')return null}}
+  if(k==='SSND'){const p=b+8+d.getUint32(b),by=Math.ceil(bits/8),fr=Math.floor((Math.min(buf.byteLength,b+n)-p)/by/ch);out=new Float32Array(Math.max(0,fr));for(let i=0;i<fr;i++){let s=0;for(let c=0;c<ch;c++){const q=p+(i*ch+c)*by;s+=by===1?d.getInt8(q)/128:by===2?d.getInt16(q,le)/32768:by===3?((le?d.getUint8(q)|d.getUint8(q+1)<<8|d.getInt8(q+2)<<16:d.getUint8(q+2)|d.getUint8(q+1)<<8|d.getInt8(q)<<16))/8388608:d.getInt32(q,le)/2147483648}out[i]=s/ch}}
+  o=b+n+(n&1)}return out&&out.length?{sr,x:out}:null}
+async function addClips(files){if(!teach)startTeach();teach.error='';
+ for(const f of files.slice(0,48)){if(teach.files.length>=48)break;try{const buf=await f.arrayBuffer();let q=aiff(buf);if(!q){const a=await new OfflineAudioContext(1,1,48000).decodeAudioData(buf),x=new Float32Array(a.length);for(let c=0;c<a.numberOfChannels;c++){const y=a.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=y[i]/a.numberOfChannels}q={sr:a.sampleRate,x}}
+   if(q.x.length>q.sr*60)q.x=q.x.slice(0,Math.floor(q.sr*60));teach.files.push({...q,name:f.name.replace(/\.\w+$/,'')})}catch(err){teach.error='That file could not be read: '+f.name}}
+ if(!$('#ovWork').hidden&&teach)renderWork()}
+function pcm64(x){const b=new Uint8Array(x.length*2);for(let i=0;i<x.length;i++){const v=Math.max(-32768,Math.min(32767,Math.round(x[i]*32767)));b[2*i]=v&255;b[2*i+1]=v>>8&255}let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+const midiName=m=>nname(Math.round(m));
+async function listen(){const T=teach;if(!PLUGIN){toast('In the plugin, it listens to them now');return}
+ T.state='listen';T.prog=0;T.error='';renderTeach();await Host.call('learnClear');for(const f of T.files)await Host.call('learnClip',f.sr,pcm64(f.x));
+ const poll=setInterval(()=>Promise.resolve(Host.call('learnProgress')).then(p=>{T.prog=+p||0;const b=$('.wbar i');if(b)b.style.width=Math.round(T.prog*100)+'%'}),250);
+ const R=await Host.call('learnRun',T.as);clearInterval(poll);if(teach!==T)return;
+ if(!R||!R.ok){T.state='ask';T.error=R?.error||'Something went wrong while listening.';renderTeach();return}
+ const names=T.files.map(f=>f.name);let nm=names[0]||'Taught';for(const n of names)while(nm&&!n.startsWith(nm))nm=nm.slice(0,-1);nm=(nm.replace(/[\s_\-.#\d]+$/,'')||names[0]||'Taught').replace(/[_]+/g,' ').trim().slice(0,28)||'Taught';
+ act(()=>{let i=own.slots.findIndex(x=>!x);if(curOwn()==null)i=workSel;if(i<0)i=workSel;workSel=i;own.taught.push({...R.inst,name:nm});const k='t'+(own.taught.length-1);own.slots[i]=newSlot(nm,k,k,k);tidyOwn();ownChanged()});
+ if(workSeat){seatOwn(workSeat);workSeat=null}teach=null;renderParts.fresh=true;renderWork();
+ const kd=R.inst.plucked?'Plucked':['','Bowed','','A flute','A reed or lips','A free reed','A voice'][R.inst.kind];
+ $('#wsay').innerHTML=`<b>${esc(nm)}</b> ${R.notes} note${R.notes>1?'s':''}, ${midiName(R.lowest)} to ${midiName(R.highest)}. ${kd}${R.guessed?', it guessed':''}${R.inst.plucked?', rings for '+R.decayS.toFixed(1)+' s':(R.vibCents>4?', vibrato ±'+Math.round(R.vibCents)+' cents':', no vibrato')+', noise '+Math.round(-R.airDb)+' dB under the tone'}. ${esc((R.remarks||[])[0]||'')}`;toast(nm+' is ready')}
+if(!PLUGIN)lib=store.get('inst',[]);
 addEventListener('dragover',e=>{if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault()});
-addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])].find(x=>/\.(a?scl|txt)$/i.test(x.name));if(f){e.preventDefault();loadScala(f)}});
+addEventListener('drop',e=>{const f=[...(e.dataTransfer?.files||[])].find(x=>/\.(a?scl|txt)$/i.test(x.name));if(f){e.preventDefault();loadScala(f);return}
+ const au=[...(e.dataTransfer?.files||[])].filter(x=>/^audio\//.test(x.type)||/\.(wav|aiff?|flac|mp3|ogg|m4a)$/i.test(x.name));if(au.length){e.preventDefault();if($('#ovWork').hidden)toggleOv('ovWork');addClips(au)}});
 let insHover=null;
 const insAt=(x,y)=>y<LH-14&&(x>=88&&x<232||x>=LW-240)?{id:SECTIONS[laneRow(y)].id,b:x>=LW-240}:null;
 lane.addEventListener('pointermove',e=>{if(page!=='players'){insHover=null;return}const[x,y]=cpos(lane,e,LW,LH);insHover=insAt(x,y);lane.style.cursor=insHover?'pointer':'';
@@ -2354,13 +2534,14 @@ function meter(now){
 }
 const stagePayload=()=>{const pan=[],depth=[],mute=[],solo=[];for(const s of SECTIONS){const g=geo[s.id],m=(g[0]+g[1])/2*Math.PI/180;pan.push(Math.round(Math.cos(m)*1e4)/1e4);depth.push(Math.round((g[2]+g[3])/2*1e4)/1e4);mute.push(!!st.mute[s.id]);solo.push(!!st.solo[s.id])}return{pan,depth,mute,solo,lx:Math.round(ldir[0]*1e4)/1e4,ly:Math.round(ldir[1]*1e4)/1e4}};
 const uiPayload=()=>({curName,base,seating,geo,ldir,seed,techSec,modSrc});
-let syncT=0,lastStage='',lastRoutes='',lastUi='',lastFigs='',lastMorph='';
+let syncT=0,lastStage='',lastRoutes='',lastUi='',lastFigs='',lastMorph='',lastOwn='';
 function syncHost(now){
  if(!PLUGIN||now-syncT<150)return;syncT=now;
  const a=JSON.stringify(stagePayload());if(a!==lastStage){lastStage=a;Host.extra('stage',JSON.parse(a))}
  const b=JSON.stringify(st.routes);if(b!==lastRoutes){lastRoutes=b;Host.extra('routes',JSON.parse(b))}
  const c=JSON.stringify(uiPayload());if(c!==lastUi){lastUi=c;Host.extra('ui',JSON.parse(c))}
  const fg=JSON.stringify(figs);if(fg!==lastFigs){lastFigs=fg;Host.extra('figures',JSON.parse(fg))}
+ const ow=JSON.stringify(own);if(ow!==lastOwn){lastOwn=ow;Host.extra('own',JSON.parse(ow))}
  const mp=JSON.stringify(morphPayload());if(mp!==lastMorph){lastMorph=mp;Host.extra('morphB',JSON.parse(mp))}
  if(hostDirty){hostDirty=false;markEdited();const pk=$('[data-pick="sec"] .map');if(pk)pk.textContent=texAll&&page==='texture'?'Every section':secTail(techSec);
   const tk=kswSlot(),mk=mkswSlot();if(kswSeen){if(mk!==kswSeen[1]&&mk>=0)kswView=2;else if(tk!==kswSeen[0]&&tk>0)kswView=0}kswSeen=[tk,mk];renderKsw()}   // the strip follows the keyswitch you played
@@ -2376,6 +2557,7 @@ function applyExtra(x){
  const sg=x.stage;if(sg&&Array.isArray(sg.mute))SECTIONS.forEach((s,i)=>{const j=sg.mute.length===7&&i>6&&i<9?6:i;st.mute[s.id]=!!sg.mute[j];st.solo[s.id]=!!(sg.solo||[])[j]});
  if(u.geo&&u.geo.br&&!u.geo.tp){const plan=SEATING[u.seating]||SEATING.american;for(const k of['br','tp','lb'])geo[k]=[...plan[k]]}
  figs=FIGDEF();if(x.figures&&Array.isArray(x.figures.steps))SECTIONS.forEach((s,i)=>{const a=+x.figures.steps[i],b=+(x.figures.accents||[])[i];if(Number.isFinite(a))figs.steps[i]=a&0xffff;if(Number.isFinite(b))figs.accents[i]=b&0xffff});
+ own=cleanOwn(x.own);lastOwn=JSON.stringify(own);ownChanged(true);
  st.routes=Array.isArray(x.routes)?x.routes.filter(r=>r&&SRCC[r.src]&&DP[r.dest]&&DP[r.dest].type==='cont').slice(0,16).map(r=>({src:r.src,dest:r.dest,depth:clamp(+r.depth||0,-1,1)})):[];
  scala=x.scala&&Array.isArray(x.scala.cents)?{name:String(x.scala.name||'Scale'),cents:x.scala.cents.map(Number)}:null;
  for(const k in midiMap)delete midiMap[k];
@@ -2388,7 +2570,7 @@ let lastDirect=null;
 function loop(now){
  if(direct()!==lastDirect){lastDirect=direct();updArrChip();if(page==='arrange'){renderTiles(false);setPage&&$('#lane')&&($('#lane').dataset.help=`<b>Arrange</b> ${lastDirect?LANEHELP_DIRECT:LANEHELP.arrange}`)}}
  const dt=Math.min(64,now-lastT);lastT=now;stepVoices(now,dt);rec(now);
- const lit=drawStage(now,dt);drawLane(now);drawKb(now,dt);drawMacros(now);drawLiveMods(now);meter(now);syncHost(now);
+ const lit=drawStage(now,dt);drawLane(now);drawKb(now,dt);drawMacros(now);drawLiveMods(now);drawWork(now);meter(now);syncHost(now);
  const seated=seatedFor(V('size')),pk=(engLive()?Math.min(eng.players||0,seated):lit)+' of '+seated+' playing';if(pk!==lastLit){lastLit=pk;$('#players').textContent=pk}
  requestAnimationFrame(loop);
 }
@@ -2397,7 +2579,7 @@ function fit(){
  scale=PLUGIN?Math.max(.3,Math.min(innerWidth/W,innerHeight/H)):prefs.zoom==='Fit'?clamp(avail/W,.3,1.35):parseInt(prefs.zoom)/100;
  plug.style.transform=`scale(${scale})`;const sz=$('#sizer');sz.style.width=W*scale+'px';sz.style.height=H*scale+'px';
  const dpr=window.devicePixelRatio||1,k=dpr*scale;
- for(const[c,w,h]of[[stg,SW,SH],[lane,LW,LH],[kb,KW,KH],...$$('.mg').map(m=>[m,124,22])]){c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').setTransform(k,0,0,k,0,0)}
+ for(const[c,w,h]of[[stg,SW,SH],[lane,LW,LH],[kb,KW,KH],[$('#wcv'),716,132],...$$('.mg').map(m=>[m,124,22])]){c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').setTransform(k,0,0,k,0,0)}
  buildGrids(k);
  if(!$('#tour').hidden)showTour();
 }

@@ -210,6 +210,13 @@ struct TripleBuffer
         out = buf[front];
         return true;
     }
+    // the same without copying: what it points at stays as it is until the next call
+    const T* flip()
+    {
+        if ((middle.load (std::memory_order_acquire) & 4u) == 0) return nullptr;
+        front = (uint8_t) (middle.exchange (front, std::memory_order_acq_rel) & 3u);
+        return &buf[front];
+    }
 };
 
 // Seqlock for engine -> UI snapshots. Audio thread writes, message thread reads.

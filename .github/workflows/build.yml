@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning irish korean medieval session longnotes quiet bariolage ahead soloist
+  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning irish korean medieval session longnotes quiet bariolage ahead soloist workshop
 
 jobs:
   windows:
@@ -24,7 +24,7 @@ jobs:
         run: cmake -S . -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP\nuget" -DSYNTKIESTRA_HOST_TEST=ON
 
       - name: Build
-        run: cmake --build build --config Release --parallel --target syntkiestra_VST3 syntkiestra_Standalone syntkiestra_render syntkiestra_host_test
+        run: cmake --build build --config Release --parallel --target syntkiestra_VST3 syntkiestra_Standalone syntkiestra_render syntkiestra_learn_test syntkiestra_host_test
 
       - name: Engine test
         shell: pwsh
@@ -32,6 +32,12 @@ jobs:
           $exe = Get-ChildItem -Recurse build -Filter syntkiestra_render.exe | Select-Object -First 1
           foreach ($s in $env:SCENARIOS.Split(' ')) { & $exe.FullName "$env:RUNNER_TEMP\$s.wav" $s 48000 256; if ($LASTEXITCODE -ne 0) { exit 1 } }
           $env:OUTPUTS = "1"; & $exe.FullName "$env:RUNNER_TEMP\outs.wav" tutti 44100 333; if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Teaching test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter syntkiestra_learn_test.exe | Select-Object -First 1
+          & $exe.FullName; if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Host test (loads the VST3 like a DAW)
         shell: pwsh
@@ -109,7 +115,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and render
         run: |
-          g++ -std=c++17 -O2 -march=x86-64-v2 -DBUFFER_SIZE=64 -DMAX_STR_SIZE=32 -Ithird_party/CloudSeedCore Tests/render.cpp Source/engine/Engine.cpp Source/engine/Render.cpp Source/engine/Params.cpp third_party/CloudSeedCore/DSP/RandomBuffer.cpp third_party/CloudSeedCore/DSP/Biquad.cpp third_party/CloudSeedCore/Parameters.cpp -o render
+          g++ -std=c++17 -O2 -march=x86-64-v2 -DBUFFER_SIZE=64 -DMAX_STR_SIZE=32 -Ithird_party/CloudSeedCore Tests/render.cpp Source/engine/Engine.cpp Source/engine/Render.cpp Source/engine/Params.cpp Source/engine/Own.cpp Source/engine/Learn.cpp third_party/CloudSeedCore/DSP/RandomBuffer.cpp third_party/CloudSeedCore/DSP/Biquad.cpp third_party/CloudSeedCore/Parameters.cpp -o render
+          g++ -std=c++17 -O2 -march=x86-64-v2 -DBUFFER_SIZE=64 -DMAX_STR_SIZE=32 -Ithird_party/CloudSeedCore Tests/learn.cpp Source/engine/Engine.cpp Source/engine/Render.cpp Source/engine/Params.cpp Source/engine/Own.cpp Source/engine/Learn.cpp third_party/CloudSeedCore/DSP/RandomBuffer.cpp third_party/CloudSeedCore/DSP/Biquad.cpp third_party/CloudSeedCore/Parameters.cpp -o learntest
+          ./learntest
           for s in $SCENARIOS; do ./render /tmp/$s.wav $s 48000 256; done
           ./render /tmp/c96.wav chords 96000 333
           ./render /tmp/f441.wav figures 44100 37
@@ -144,6 +152,12 @@ jobs:
           name: syntkiestra-windows-zip
           path: dist
 
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: interface
+          path: picture
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -155,4 +169,4 @@ jobs:
           printf '\n---\nBuilt from %s. Unzip, copy syntkiestra.vst3 to C:\\Program Files\\Common Files\\VST3, rescan in your DAW.\n' "${GITHUB_SHA::7}" >> notes.md
           # the same version pushed again replaces its release, so the tag always matches what was built
           if gh release view "$tag" > /dev/null 2>&1; then gh release delete "$tag" --cleanup-tag --yes; fi
-          gh release create "$tag" dist/syntkiestra-windows.zip --target "$GITHUB_SHA" --title "syntkiestra $version" --notes-file notes.md --latest
+          gh release create "$tag" dist/syntkiestra-windows.zip $(ls picture/*.png 2>/dev/null) --target "$GITHUB_SHA" --title "syntkiestra $version" --notes-file notes.md --latest

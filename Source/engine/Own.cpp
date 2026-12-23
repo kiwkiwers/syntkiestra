@@ -1,0 +1,148 @@
+#include "Own.h"
+#include <cmath>
+
+namespace sk::own
+{
+namespace
+{
+float bellDb (const Mode& m, float hz)
+{
+    const float A = std::pow (10.0f, m.db / 40.0f), x = hz / m.hz, re = 1.0f - x * x, n = x * A / m.q, d = x / (A * m.q);
+    return 10.0f * std::log10 ((re * re + n * n) / (re * re + d * d));
+}
+float aWeight (float f)   // power
+{
+    const float f2 = f * f, a = 12194.0f * 12194.0f * f2 * f2 / ((f2 + 424.36f) * std::sqrt ((f2 + 11599.3f) * (f2 + 544496.4f)) * (f2 + 148693636.0f)) * 1.2589f;
+    return a * a;
+}
+float at (const std::vector<world::Pt>& c, float hz) { return world::Tables::at (c, hz); }
+
+// how loud a sustained instrument is at one level of the engine, averaged over a few notes
+float sustainedDb (int id)
+{
+    static const int notes[] = { 55, 60, 64, 69, 74 }; float s = 0.0f; SpecOut o; world::Player pl; pl.vowel = 3.0f;
+    const auto& d = world::def (id);
+    for (int m : notes)
+    {
+        SpecIn in; in.family = d.family; in.f0 = 440.0f * std::exp2 (((float) m - 69.0f) / 12.0f); in.dyn = 0.55f; in.kCap = 40;
+        world::spectrum (id, in, pl, 0.5f, o);
+        float p = 0.0f; for (int k = 0; k < o.K; ++k) p += o.a[k] * o.a[k] * aWeight (in.f0 * (float) (k + 1));
+        s += o.levelDb + 10.0f * std::log10 (std::max (p, 1.0e-9f));
+    }
+    return s / 5.0f;
+}
+float sustainedRef()
+{
+    static const float r = [] { const world::BankScope none (nullptr); static const int ids[] = { world::ERHU, world::MORIN, world::GAMBA, world::FIDDLE, world::BANSURI, world::GUAN, world::SHENG, world::HAEGEUM, world::VIELLE, world::HARMONIUM }; float s = 0.0f; for (int i : ids) s += sustainedDb (i); return s / 10.0f; }();
+    return r;
+}
+// a plucked one, by plucking it
+float pluckedDb (const pluck::Def& d, const Mode* m)
+{
+    constexpr float sr = 32000.0f; constexpr int n = 9600; static const int notes[] = { 50, 57, 64, 71 }; float s = 0.0f;
+    pluck::String str; str.prepare (sr, 77u);
+    std::vector<float> l (64), r (64);
+    for (int note : notes)
+    {
+        str.reset(); const float hz = 440.0f * std::exp2 (((float) note - 69.0f) / 12.0f);
+        Bell b[kBodyModes]; for (int i = 0; i < kBodyModes; ++i) b[i].set (std::min (m[i].hz, 0.42f * sr), m[i].q, m[i].db, sr);
+        SVF hi, lo; hi.set (500.0f, 0.6f, sr); lo.set (6500.0f, 0.6f, sr);   // roughly what the ear weighs
+        str.strike (d, hz, 0.75f, 1.0f, 0.5f, 0.0f); str.gL = str.gR = 1.0f; double e = 0.0;
+        for (int at = 0; at < n; at += 64)
+        {
+            std::fill (l.begin(), l.end(), 0.0f); std::fill (r.begin(), r.end(), 0.0f); str.setPitch (hz, 64); str.process (l.data(), r.data(), 64, 1.0f, 1.0f);
+            for (float x : l) { for (auto& q : b) x = q.process (x); hi.tick (x); lo.tick (hi.hp); e += (double) lo.lp * lo.lp; }
+        }
+        s += d.level + 10.0f * (float) std::log10 (std::max (e / n, 1.0e-12));
+    }
+    return s / 4.0f;
+}
+float pluckedRef()
+{
+    static const float r = [] { const world::BankScope none (nullptr); static const int ids[] = { world::PIPA, world::RUAN, world::YATGA, world::OUD, world::LUTE, world::BOUZOUKI }; float s = 0.0f; for (int i : ids) s += pluckedDb (pluck::def (i), pluck::body (i)); return s / 6.0f; }();
+    return r;
+}
+// a throat, singing "ah", as a response like any other
+std::vector<world::Pt> curveOfVoice (int tract)
+{
+    float db[kMaxPartials], lv, nz; const int K = 40; world::tractResponse (tract, 3.0f, 110.0f, 1.0f, 1u, K, db, lv, nz);
+    std::vector<world::Pt> c { { 55.0f, db[0] - 8.0f } }; for (int k = 0; k < K; ++k) c.push_back ({ 110.0f * (float) (k + 1), db[k] }); c.push_back ({ 7000.0f, db[K - 1] - 18.0f }); c.push_back ({ 14000.0f, db[K - 1] - 40.0f });
+    float m = -200.0f; for (auto& p : c) m = std::max (m, p.db); for (auto& p : c) p.db -= m - 6.0f;
+    return c;
+}
+} // namespace
+
+void modesFromCurve (const std::vector<world::Pt>& curve, Mode* out)
+{
+    constexpr int n = 80; float f[n], r[n], mean = 0.0f, wsum = 0.0f;
+    for (int i = 0; i < n; ++i) { f[i] = 95.0f * std::exp2 ((float) i / 12.0f); r[i] = at (curve, f[i]); const float w = f[i] > 200.0f && f[i] < 3000.0f ? 1.0f : 0.2f; mean += w * r[i]; wsum += w; }
+    mean /= wsum; for (float& x : r) x = clampf (x - mean, -22.0f, 18.0f);
+    for (int m = 0; m < kBodyModes; ++m)
+    {   // the largest deviation left, as a bell as wide as it is; the sharpest ones come last
+        int pk = 0; float best = -1.0f; for (int i = 0; i < n; ++i) { float s = 0.0f; int c = 0; const int w = m < 4 ? 4 : 2; for (int j = std::max (0, i - w); j <= std::min (n - 1, i + w); ++j) { s += r[j]; ++c; } s = std::fabs (s / (float) c) * (f[i] < 160.0f || f[i] > 6000.0f ? 0.6f : 1.0f); if (s > best) { best = s; pk = i; } }
+        const float h = r[pk], sg = h < 0.0f ? -1.0f : 1.0f; int a = pk, b = pk; while (a > 0 && sg * r[a] > 0.5f * std::fabs (h)) --a; while (b < n - 1 && sg * r[b] > 0.5f * std::fabs (h)) ++b;
+        const float oct = std::max (0.12f, (float) (b - a) / 12.0f), q = clampf (1.0f / (std::exp2 (0.5f * oct) - std::exp2 (-0.5f * oct)), 0.45f, 8.0f);
+        out[m] = { f[pk], clampf (h, -14.0f, 14.0f), q };
+        for (int i = 0; i < n; ++i) r[i] -= bellDb (out[m], f[i]);
+    }
+}
+
+std::vector<world::Pt> curveFromModes (const Mode* m)
+{
+    std::vector<world::Pt> c; for (float f = 60.0f; f < 16000.0f; f *= 1.1225f) { float s = 0.0f; for (int i = 0; i < kBodyModes; ++i) s += bellDb (m[i], f); c.push_back ({ f, s }); }
+    return c;
+}
+
+void compose (const Recipes& R, pluck::Bank& B, uint32_t serial)
+{
+    using namespace world;
+    B.serial = serial;
+    for (int i = 0; i < kOwn; ++i)
+    {
+        const Recipe& q = R[(size_t) i]; Own& o = B.own[i];
+        if (q.on && o.on && q.key != 0 && q.key == B.key[i]) continue;
+        B.key[i] = q.key; o.on = false; if (! q.on) continue;
+        const BankScope none (nullptr);
+        auto idOf = [] (const Part& p) { return p.taught != nullptr ? -1 : p.id <= SYMPHONIC || p.id >= OWN1 ? (int) SOLO_VIOLIN : p.id; };
+        auto defOf = [&] (const Part& p) -> const Def& { return p.taught != nullptr ? p.taught->def : def (idOf (p)); };
+        auto pluckOf = [&] (const Part& p) -> const pluck::Def& { return p.taught != nullptr ? p.taught->pluck : pluck::def (idOf (p)); };
+        auto modesOf = [&] (const Part& p) { return p.taught != nullptr ? p.taught->modes : pluck::body (idOf (p)); };
+        const Def &S = defOf (q.source), &Y = defOf (q.body), &H = defOf (q.habits);
+        const bool pl = S.kind == K_PLUCKED, ypl = Y.kind == K_PLUCKED;
+        o.src = idOf (q.source); o.body = idOf (q.body); o.hab = idOf (q.habits); o.shift = (q.size - 0.5f) * 2.4f;
+        const float scale = std::exp2 (-o.shift);
+        Def D = S; D.name = "own";
+        // ---- the body
+        const std::vector<Pt> shape = ypl ? curveFromModes (modesOf (q.body)) : Y.tract >= 0 ? curveOfVoice (Y.tract) : Y.curve;
+        D.tract = -1; D.curve = {}; D.ringing = Y.ringing;
+        if (pl)
+        {
+            if (ypl) { const Mode* m = modesOf (q.body); for (int k = 0; k < kBodyModes; ++k) B.body[i][k] = m[k]; } else modesFromCurve (shape, B.body[i]);
+            for (int k = 0; k < kBodyModes; ++k) B.body[i][k].hz = clampf (B.body[i][k].hz * scale, 40.0f, 15000.0f);
+        }
+        else if (! ypl && Y.tract >= 0) { D.tract = Y.tract; D.ripple = Y.ripple; }   // a real throat: its vowels keep moving
+        else { D.curve = shape; D.ripple = ypl ? 4.0f : Y.ripple; }
+        if (o.body >= 0 && ! pl && Y.tract < 0) { D.h1 = S.h1; }
+        // ---- the habits
+        D.orn = H.orn; D.vibCents = H.vibCents; D.vibHz = H.vibHz; D.vibVar = H.vibVar; D.vibDelay = H.vibDelay; D.vibAm = H.vibAm;
+        D.glide = H.glide; D.scoop = H.scoop; if (! pl && H.kind != K_PLUCKED) { D.rough = H.rough; D.attack = std::sqrt (std::max (0.05f, S.attack * H.attack)); }
+        if (! pl && H.kind == K_PLUCKED) D.rough = std::max (0.8f, S.rough);
+        if (sourceOf (o.src) != THROAT && drones (o.src) == nullptr) { D.top = 127; D.bottom = 0; }   // plays anything
+        // ---- the five controls
+        const float b = q.bright - 0.5f, z = q.noise - 0.5f;
+        D.tilt += 8.0f * b; D.airDb += 26.0f * z; D.airSize *= std::exp2 (-0.7f * o.shift); D.vibCents *= 2.0f * q.vibrato; D.attack *= std::exp2 (4.0f * (q.start - 0.5f));
+        if (pl)
+        {
+            pluck::Def p = pluckOf (q.source); const float edge = std::exp2 (-3.4f * b + 2.6f * (q.start - 0.5f));
+            p.softMs *= edge; p.hardMs *= edge; p.nail *= std::exp2 (4.0f * z - 1.6f * (q.start - 0.5f)); p.t60 *= std::exp2 (0.35f * o.shift); p.level = 0.0f;
+            p.level = clampf (pluckedRef() - pluckedDb (p, B.body[i]), -24.0f, 24.0f); B.string[i] = p;
+        }
+        o.def = D; Tables::fill (o.def, OWN1 + i, o); o.on = true;
+        if (! pl)
+        {   // level it against the others
+            o.def.levelDb = 0.0f; float l; { const BankScope mine (&B); l = sustainedDb (OWN1 + i); }
+            o.def.levelDb = clampf (sustainedRef() - l, -24.0f, 24.0f);
+        }
+    }
+}
+} // namespace sk::own

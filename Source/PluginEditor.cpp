@@ -106,6 +106,7 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
         obj->setProperty ("version", JucePlugin_VersionString);
         obj->setProperty ("host", juce::PluginHostType().getHostDescription());
         obj->setProperty ("presets", SyntkiestraProcessor::listPresets());
+        obj->setProperty ("instruments", workshop::list());
         obj->setProperty ("presetFolder", SyntkiestraProcessor::presetFolder().getFullPathName());
         done (juce::var (obj));
     });
@@ -175,6 +176,21 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
     {
         if (a.size() >= 2) proc.engine.uiNote ((int) a[0], (int) a[1]);
         done (true);
+    });
+    // ---- your own instruments
+    o = o.withNativeFunction ("instList", [] (Args, Done done) { done (workshop::list()); });
+    o = o.withNativeFunction ("instSave", [] (Args a, Done done) { done (a.size() >= 2 && workshop::save (a[0].toString(), a[1])); });
+    o = o.withNativeFunction ("instDelete", [] (Args a, Done done) { done (a.size() >= 1 && workshop::remove (a[0].toString())); });
+    o = o.withNativeFunction ("instReveal", [] (Args a, Done done) { workshop::reveal (a.size() >= 1 ? a[0].toString() : juce::String()); done (true); });
+    // teaching: the page decodes the recordings and sends them one by one, then asks for the instrument
+    o = o.withNativeFunction ("learnClear", [this] (Args, Done done) { teacher.clear(); done (true); });
+    o = o.withNativeFunction ("learnClip", [this] (Args a, Done done) { done (a.size() >= 2 && teacher.add ((double) a[0], a[1].toString())); });
+    o = o.withNativeFunction ("learnProgress", [this] (Args, Done done) { done ((double) teacher.progress()); });
+    o = o.withNativeFunction ("learnCancel", [this] (Args, Done done) { teacher.cancel(); done (true); });
+    o = o.withNativeFunction ("learnRun", [this] (Args a, Done done)
+    {
+        juce::Component::SafePointer<juce::Component> safe (this);
+        teacher.run (a.size() >= 1 ? (int) a[0] : 0, [safe, done] (juce::var r) { if (safe != nullptr) done (r); });
     });
     // ---- the take: drag it into the host, or find its file
     o = o.withNativeFunction ("takeInfo", [this] (Args, Done done) { done (proc.takeInfo()); });

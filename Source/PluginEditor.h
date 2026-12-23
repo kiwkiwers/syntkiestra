@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "PluginProcessor.h"
+#include "Workshop.h"
 
 // The interface is a web page (ui/index.html) shown in the system web view (WebView2 on
 // Windows). Every host parameter is bound through a JUCE relay, so automation, undo and
@@ -28,6 +29,7 @@ private:
     std::vector<std::unique_ptr<juce::WebSliderParameterAttachment>> sliderAttachments;
     std::vector<std::unique_ptr<juce::WebComboBoxParameterAttachment>> comboAttachments;
     std::unique_ptr<juce::FileChooser> chooser;
+    workshop::Teacher teacher;   // listens to recordings on its own thread; stops when the window closes
     int seenStateVersion = 0;
     uint32_t lastFrame = 0;
     sk::Snapshot snap;

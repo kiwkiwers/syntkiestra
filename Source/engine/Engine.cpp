@@ -126,6 +126,7 @@ struct Engine::Impl
     Settings settings; StageLayout layout; Routes routes; RouteTable rt; FigurePatterns figs; MorphTarget morphT;
     TripleBuffer<Settings> settingsIn; TripleBuffer<StageLayout> stageIn; TripleBuffer<Routes> routesIn;
     TripleBuffer<FigurePatterns> figsIn; TripleBuffer<MorphTarget> morphIn; TripleBuffer<tuning::Scale> scaleIn;
+    TripleBuffer<pluck::Bank> ownIn; const pluck::Bank* ownBank = nullptr; bool ownNew = false; uint32_t ownSerial = 0; pluck::Bank ownWork;   // your own instruments
     tuning::Table tune; tuning::Scale scaleFile; float tuneKey[16] {}; bool tuneNew = true;
     Spsc<MidiEvent, 512> uiQueue;
     std::atomic<bool> panicFlag { false };
@@ -258,6 +259,7 @@ struct Engine::Impl
         // who sits here: up to four instruments at once while morphing or changing, with their shares
         InstrumentMix mix; int insA = 0, insB = 0, oldA = 0, oldB = 0; float insX = 1.0f, insM = 0.0f, oldM = 0.0f;
         int dom = 0, fam = 0;                  // the one with the largest share decides how the section behaves
+        int src = 0, own = 0;                  // whose string, reed or voice that is, and whose habits (the same instrument, unless it is one of your own)
         float wEth = 0.0f, wPl = 0.0f;         // share of instruments with their own resonances, and of plucked ones
         Habits hab;
         // throat singing
@@ -1116,7 +1118,7 @@ struct Engine::Impl
         for (int s : { (int) V2, (int) VA, (int) VC, (int) HN })
         {
             auto& S = sec[s];
-            if (S.seated == 0 || isPluck (s) || S.figOn || s == ctrSec || hasDrone (s) || S.dom == world::THROAT) continue;
+            if (S.seated == 0 || isPluck (s) || S.figOn || s == ctrSec || hasDrone (s) || S.src == world::THROAT) continue;
             for (auto& v : S.v)
             {
                 if (! v.active() || v.top || v.susTo >= 0 || v.walkFrom >= 0 || v.role != 0) continue;
@@ -1347,7 +1349,7 @@ struct Engine::Impl
             const auto& d = world::def (S.dom);
             const int was = S.otHeld;
             S.otHeld = -1;
-            if (S.dom == world::THROAT && k > 0 && ch (OVERTONE) != overtone::OFF && secActive (s))
+            if (S.src == world::THROAT && k > 0 && ch (OVERTONE) != overtone::OFF && secActive (s))
             {
                 const bool wander = ch (OVERTONE) == overtone::WANDER;
                 const Held& low = held[notes[0].src];
@@ -1375,7 +1377,7 @@ struct Engine::Impl
                 }
                 for (int i = k - 2; i >= (low ? 1 : 0) && w < kMaxVoices; --i)
                 {
-                    const bool reg = S.dom == world::PIPES;
+                    const bool reg = S.src == world::PIPES;
                     const int m = reg ? fold (notes[i].midi, 50, 69) : fold (notes[i].midi, d.bottom, d.top);
                     bool dup = false; for (int q = 0; q < w; ++q) dup = dup || arr.n[s][q].midi == m;
                     if (! dup) arr.n[s][w++] = { m, notes[i].src, 1.0f, reg ? world::R_CHORD : world::R_MELODY };
@@ -1406,7 +1408,7 @@ struct Engine::Impl
             auto& S = sec[s];
             const Voice* V = nullptr;
             for (const auto& v : S.v) if (v.active()) { V = &v; break; }
-            const bool on = S.dom == world::THROAT && V != nullptr && S.otHeld >= 0;
+            const bool on = S.src == world::THROAT && V != nullptr && S.otHeld >= 0;
             if (on)
             {
                 int h = S.otHarm;
@@ -1476,7 +1478,7 @@ struct Engine::Impl
         for (int j = 0; j < m && ! dir; ++j)
             for (auto& v : S.v)
             {
-                if (S.dom == world::THROAT || hasDrone (s) || ! v.active() || v.src != want[j].src || v.srcOrder != held[want[j].src].order) continue;
+                if (S.src == world::THROAT || hasDrone (s) || ! v.active() || v.src != want[j].src || v.srcOrder != held[want[j].src].order) continue;
                 const int cur = v.resolved();
                 if (cur == want[j].midi || (cur - want[j].midi) % 12 != 0 || cur < si.lo || cur > si.hi) continue;
                 bool taken = false; for (int q = 0; q < m; ++q) if (want[q].midi == cur) taken = true;
@@ -1504,7 +1506,7 @@ struct Engine::Impl
             for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
                 if (const Voice& v = S.v[vi]; v.active() && ! kept[vi] && v.role == want[j].role && v.srcOrder == held[want[j].src].order && v.resolved() == want[j].midi)
                 { used[j] = true; kept[vi] = true; }
-        for (int j = 0; j < m && (S.dom == world::THROAT || hasDrone (s)); ++j)   // the note becomes a drone (or stops being one): same key, another octave
+        for (int j = 0; j < m && (S.src == world::THROAT || hasDrone (s)); ++j)   // the note becomes a drone (or stops being one): same key, another octave
             for (int vi = 0; vi < kVoiceRec && ! used[j]; ++vi)
                 if (Voice& v = S.v[vi]; v.active() && ! kept[vi] && v.srcOrder == held[want[j].src].order)
                 { v.target = want[j].midi; v.susTo = -1; v.lgKind = LG_LEGATO; used[j] = true; kept[vi] = true; }
@@ -1883,7 +1885,7 @@ struct Engine::Impl
         }
         P.droop = overrideMs <= 0.0f && world::def (sec[P.sec].dom).orn == world::O_KOREAN && nowMs - P.onsetMs > 450.0 && hashUnit (hash32 (P.noteKey + (uint32_t) P.sec * 11u)) < 0.8f * pe[IDIOM];
         if (P.role == world::R_DRONE || sec[P.sec].hab.steady > 0.5f) rel = std::min (rel, 130.0f);   // the bag is let go
-        P.yelp = overrideMs <= 0.0f && sec[P.sec].dom == world::BALKAN && nowMs - P.onsetMs > 700.0 && hashUnit (hash32 (P.noteKey + (uint32_t) P.sec * 7u)) < 1.2f * pe[IDIOM];
+        P.yelp = overrideMs <= 0.0f && sec[P.sec].own == world::BALKAN && nowMs - P.onsetMs > 700.0 && hashUnit (hash32 (P.noteKey + (uint32_t) P.sec * 7u)) < 1.2f * pe[IDIOM];
         if (P.yelp) rel = std::min (rel, 170.0f + 60.0f * hashUnit (P.seed + 67));
         if (overrideMs > 0.0f) rel = std::min (rel, overrideMs);
         P.relMs = std::max (rel, 8.0f);
@@ -2219,6 +2221,8 @@ struct Engine::Impl
                 if (fam != S.fam) { S.fam = fam; S.techCur = S.techPrev = techOf (s); S.techX = 1.0f; }
                 needRearrange = true;
             }
+            S.src = world::sourceOf (dom); S.own = world::habitsOf (dom);
+            if (ownNew) { S.body.key = -1.0f; if (dom >= world::OWN1) needRearrange = true; if (s == kNumSections - 1) ownNew = false; }
             if (snap)
             {
                 S.techCur = S.techPrev = techOf (s); S.techX = 1.0f; S.pluckMode = isPluck (s);
@@ -2880,7 +2884,7 @@ struct Engine::Impl
         static const float ownWay[world::kOrns] = { 0.0f, 0.30f, 0.42f, 0.34f, 0.0f, 0.30f, 0.40f, 0.42f, 0.46f, 0.50f, 0.46f, 0.50f, 0.45f, 0.20f };   // how readily each kind decorates by itself
         static const float smooth[world::kOrns] = { 10.0f, 15.0f, 6.0f, 11.0f, 5.0f, 24.0f, 12.0f, 9.0f, 8.0f, 26.0f, 10.0f, 4.5f, 34.0f, 8.0f };
         static const float graceMs[world::kOrns] = { 60.0f, 72.0f, 46.0f, 62.0f, 50.0f, 110.0f, 58.0f, 62.0f, 52.0f, 105.0f, 58.0f, 50.0f, 150.0f, 62.0f };
-        const bool five = eth && S.dom <= world::LONGSONG;   // the Chinese and Mongolian orchestras think in five notes
+        const bool five = eth && S.own >= 0 && S.own <= world::LONGSONG;   // the Chinese and Mongolian orchestras think in five notes
         const uint32_t key = hash32 (V.srcOrder * 2654435761u + (uint32_t) V.target * 131u) | 1u;
         const int desk = P.chair / 3;
         const uint32_t kS = hash32 (key + (uint32_t) s * 71u), kD = hash32 (kS + (uint32_t) desk * 977u + 13u);
@@ -2897,7 +2901,7 @@ struct Engine::Impl
                 const float e = eighthMs(), cut = std::min (50.0f, 0.38f * e), tap = std::min (40.0f, 0.30f * e);
                 const float third = up + (float) neighbour (note + (int) up, 1, false);
                 if (start) { if (r < 0.72f) step (third, cut); else step (dn, tap); return; }
-                const bool bowed = d.kind == world::K_BOWED, low = note <= 64 && (S.dom == world::PIPES || d.kind == world::K_FLUTE);
+                const bool bowed = d.kind == world::K_BOWED, low = note <= 64 && (S.src == world::PIPES || d.kind == world::K_FLUTE);
                 if (low && r < 0.7f)
                 {   // cran: on the lowest notes there is nothing to strike, so three different cuts instead
                     const float gap = std::max (30.0f, 0.5f * e - cut);
@@ -2984,7 +2988,7 @@ struct Engine::Impl
             if (nowMs >= P.ornNext)
             {
                 P.ornNext = -1.0;
-                if (S.dom == world::LONGSONG && hashUnit (kS + P.ornCount + 21u) < 0.7f) { P.songT0 = nowMs; P.songLen = (4.0f + 5.0f * hashUnit (kS + P.ornCount + 22u)) / 6.1f * 1000.0f; ++P.ornCount; }
+                if (S.own == world::LONGSONG && hashUnit (kS + P.ornCount + 21u) < 0.7f) { P.songT0 = nowMs; P.songLen = (4.0f + 5.0f * hashUnit (kS + P.ornCount + 22u)) / 6.1f * 1000.0f; ++P.ornCount; }
                 else figureOf ((het > 0.0f ? kD : kS) + P.ornCount * 31u + 40u, false);
             }
         }
@@ -3031,7 +3035,7 @@ struct Engine::Impl
         const bool rain = tIdx == tech::S_PATTER, bounce = tIdx == tech::S_RICOCHET;
         const bool roll = own && live && (tIdx == tech::S_TREMOLO || tIdx == tech::S_REBOW || rain || bounce);
         // a tanpura is not played along with the tune: its four strings go round and round, slowly, by themselves
-        const bool drone = S.dom == world::TANPURA; const int str4 = P.chair % 4;
+        const bool drone = S.src == world::TANPURA; const int str4 = P.chair % 4;
         if (drone) f0 *= str4 == 0 ? 1.0f : str4 == 1 ? 1.5f : 2.0f;
         if (P.strNew) { hit = ! P.soft; P.strNew = false; P.strTarget = V.sounding(); P.strStrike = P.strikeMs; P.rollN = 0; P.rollAt = nowMs + 90.0;
                         // loose unison: some players answer with an extra note
@@ -3052,7 +3056,7 @@ struct Engine::Impl
         }
         else if (roll && hit) P.rollAt = nowMs + 1000.0f / (d.rollHz * (0.6f + 0.8f * rateN)) * (0.93f + 0.14f * hashUnit (P.seed * 3u + P.rollN));
         float hz = f0;
-        if ((S.dom == world::BANJO || S.dom == world::BOUZOUKI) && own && live && ! roll)
+        if ((S.src == world::BANJO || S.src == world::BOUZOUKI) && own && live && ! roll)
         {   // plectrum triplets: now and then a note is struck three times in the space of an eighth
             const float way = std::max (pe[IDIOM] * 0.55f, pe[HETERO] * 0.5f);
             const uint32_t who = hash32 (V.srcOrder * 7919u + (uint32_t) s * 97u + (pe[HETERO] > 0.02f ? (uint32_t) P.chair * 31u : 0u));
@@ -3573,7 +3577,7 @@ struct Engine::Impl
             // hurdy-gurdy: the loose foot of the trompette's bridge rattles when the wheel is pushed. Every new note of
             // the tune comes with a push of the wrist, playing hard keeps it going, and Lilt adds the pushes of a dance
             float buzz = 0.0f;
-            if (S.dom == world::HURDY)
+            if (S.src == world::HURDY)
             {
                 if (P.role == world::R_MELODY) S.melDynT = std::max (S.melDynT, dyn);
                 else if (P.role == world::R_DRONE && ! P.released)
@@ -3614,7 +3618,7 @@ struct Engine::Impl
                 pl.variant = P.variant; pl.shift = P.size; pl.jitter = jitN * H.rough * 0.3f;
                 pl.focus = S.otX; pl.focusHz = f0 * S.otFocus;
                 pl.vowel = clampf (pe[VOWEL] * 5.0f + (tPos - 0.5f) * 4.0f, 0.0f, 5.0f); pl.who = hash32 ((uint32_t) (s * 31 + P.chair) + 0x51u);
-                if (world::def (S.dom).kind == world::K_VOICE)   // the vowel is never quite the same: it opens and closes slowly
+                if (world::def (S.dom).kind == world::K_VOICE || world::def (S.dom).tract >= 0)   // the vowel is never quite the same: it opens and closes slowly
                     pl.shift += 3.6f * fastSinCycles ((float) std::fmod (nowMs / (4300.0 + 1900.0 * hashUnit (P.seed + 63)) + hashUnit (P.seed + 64), 1.0));
                 pl.role = P.role; pl.beat = (float) std::fmod (P.reedPh, 1.7307e6); pl.buzz = buzz;
                 if (P.role == world::R_CHORD) pl.shift -= 7.0f;   // the regulators are bigger pipes than the chanter
@@ -4133,7 +4137,7 @@ struct Engine::Impl
         for (int s = 0; s < kNumSections; ++s) o.instrument[s] = (int8_t) sec[s].dom;
         o.overtone = 0; o.drone = -1;
         for (const auto& S : sec)
-            if (S.dom == world::THROAT && S.otHarm > 0)
+            if (S.src == world::THROAT && S.otHarm > 0)
             {
                 o.overtone = (int8_t) S.otHarm;
                 for (const auto& v : S.v) if (v.active()) { o.drone = (int8_t) v.target; break; }
@@ -4156,6 +4160,8 @@ struct Engine::Impl
         FigurePatterns nf; if (figsIn.read (nf)) figs = nf;
         MorphTarget nm; if (morphIn.read (nm)) morphT = nm;
         tuning::Scale sc; if (scaleIn.read (sc)) { scaleFile = sc; tuneNew = true; }
+        if (const auto* b = ownIn.flip()) { ownBank = b; ownNew = true; }
+        const world::BankScope ownScope (ownBank);
         if (panicFlag.exchange (false)) panicNow();
         MidiEvent ue; while (uiQueue.pop (ue)) handleMidi (ue);
 
@@ -4257,6 +4263,7 @@ void Engine::pushRoutes (const Routes& r) { impl->routesIn.write (r); }
 void Engine::pushFigures (const FigurePatterns& f) { impl->figsIn.write (f); }
 void Engine::pushMorph (const MorphTarget& m) { impl->morphIn.write (m); }
 void Engine::pushScale (const tuning::Scale& s) { impl->scaleIn.write (s); }
+void Engine::pushOwn (const own::Recipes& r) { own::compose (r, impl->ownWork, ++impl->ownSerial); impl->ownIn.write (impl->ownWork); }
 void Engine::uiNote (int note, int vel)
 {
     MidiEvent e; e.status = (uint8_t) (vel > 0 ? 0x90 : 0x80); e.d1 = (uint8_t) std::clamp (note, 0, 127); e.d2 = (uint8_t) std::clamp (vel, 0, 127);

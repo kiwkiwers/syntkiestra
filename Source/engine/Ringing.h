@@ -19,7 +19,7 @@ public:
     struct Set { int lo = 60, count = 12; float t60 = 3.0f, hf = 1.2f; };
     static Set setFor (int id, int sec)
     {
-        switch (id)
+        switch (world::bodyOf (id))
         {
             case world::HARDANGER:   return { 57, 14, 3.0f, 1.5f };
             case world::NYCKELHARPA: return { 55, 14, 3.6f, 1.6f };

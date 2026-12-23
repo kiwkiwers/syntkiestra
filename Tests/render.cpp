@@ -52,7 +52,7 @@ int main (int argc, char** argv)
     Engine e;
     e.prepare (sr, block);
     Settings st; st.quality = 1;
-    FigurePatterns figs {}; MorphTarget morph {};
+    FigurePatterns figs {}; MorphTarget morph {}; own::Recipes recipes;
     if (std::getenv ("NOLIM")) st.safeLimiter = false;
     if (const char* ra = std::getenv ("READ")) st.readAhead = std::atoi (ra);   // 0 off, 1 memory, 2 half a second, 3 one second
     std::vector<Ev> ev;
@@ -409,6 +409,17 @@ int main (int argc, char** argv)
         const int mel[] = { 74, 76, 77, 79, 77, 76, 74 }; for (int i = 0; i < 7; ++i) chord (9.0 + 0.8 * i, 9.0 + 0.8 * i + 0.82, { mel[i] });
         len = 17.0;
     }
+    if (scen == "workshop")
+    {   // instruments that don't exist, changed while they sound
+        const int w[8][3] = { { world::HAEGEUM, world::SOPRANO, world::HAEGEUM }, { world::PIPA, world::SOLO_CELLO, world::ERHU }, { world::BAGPIPE, world::BAGPIPE, world::HAEGEUM }, { world::SOLO_TRUMPET, world::SITAR, world::SARANGI },
+                              { world::TENOR, world::ERHU, world::BALKAN }, { world::KANTELE, world::ALTO, world::KANTELE }, { world::SOLO_FLUTE, world::SOLO_VIOLIN, world::NEY }, { world::HURDY, world::GAMBA, world::DUDUK } };
+        own::Recipes r; for (int k = 0; k < 8; ++k) { auto& o = r[(size_t) k]; o.on = true; o.source.id = w[k][0]; o.body.id = w[k][1]; o.habits.id = w[k][2]; }
+        e.pushOwn (r); setP ("size", 0.7f);
+        const char* ids[9] = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
+        for (int s = 0; s < 9; ++s) setP ((std::string ("in_") + ids[s]).c_str(), (float) (world::OWN1 + s % 8 + 1));
+        for (int k = 0; k < 4; ++k) { chord (0.2 + 2.0 * k, 2.1 + 2.0 * k, { 45 + k % 2 * 2, 57, 60 + k % 2 * 2, 64, 69 }); chord (0.2 + 2.0 * k, 1.2 + 2.0 * k, { 76 }); chord (1.18 + 2.0 * k, 2.1 + 2.0 * k, { 74 }); }
+        recipes = r; len = 11.0;
+    }
     if (scen == "ahead")
     {   // a melody over a progression that comes round, read a second ahead: breaths, swells into the changes, walk-ins
         st.readAhead = 3; setP ("size", 0.7f); setP ("foresight", 0.7f); setP ("walkin", 0.6f);
@@ -484,6 +495,17 @@ int main (int argc, char** argv)
             a = b + 1;
         }
     }
+    if (const char* ow = std::getenv ("OWN"))
+    {   // OWN="62/20/62;54/54/62,.7,.5,.5,.5,.5": instruments put together: source/body/habits as world::Id, then size, bright, noise, vibrato, start
+        own::Recipes r; int k = 0;
+        for (const char* q = ow; *q && k < world::kOwn; ++k)
+        {
+            char* e; auto& o = r[(size_t) k]; o.on = true; o.source.id = (int) std::strtol (q, &e, 10); o.body.id = (int) std::strtol (e + 1, &e, 10); o.habits.id = (int) std::strtol (e + 1, &e, 10);
+            float* f[5] = { &o.size, &o.bright, &o.noise, &o.vibrato, &o.start }; for (int i = 0; i < 5 && *e == ','; ++i) *f[i] = std::strtof (e + 1, &e);
+            q = *e ? e + 1 : e;
+        }
+        e.pushOwn (r);
+    }
     if (const char* sc = std::getenv ("SCL"))
     {   // SCL="100,200,...,1200": the notes of a Scala file, in cents
         tuning::Scale t; for (const char* q = sc; *q && t.n < tuning::kScaleMax; ) { char* end; t.cents[t.n++] = std::strtof (q, &end); q = *end == ',' ? end + 1 : end; if (q == end && *q) break; }
@@ -522,6 +544,12 @@ int main (int argc, char** argv)
         const int n = std::min (block, total - pos);
         blockEv.clear();
         for (auto& q : timed) if (q.t >= 0.0 && q.t * sr < pos + n) { e.setParam (q.p, q.v); q.t = -1.0; }
+        if (scen == "workshop" && pos / block % 40 == 39)
+        {   // turn the knobs, and swap one instrument for another in the middle of a chord
+            const float x = 0.5f + 0.4f * std::sin (0.0004f * (float) (pos / block) * 6.0f); for (auto& o : recipes) o.size = o.bright = o.noise = x;
+            if (pos / block % 400 == 399) std::swap (recipes[0], recipes[1]);
+            e.pushOwn (recipes);
+        }
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }

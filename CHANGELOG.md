@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.0.0
+
+The workshop: instruments that don't exist
+- Put an instrument together from the string, reed or voice of one, the body of another and the habits of a third:
+  a haegeum in the throat of a soprano, kantele strings inside a choir, a bagpipe with Korean vibrato.
+- Size, brightness, noise, vibrato and start shape the result while you play. The picture shows its harmonics, the
+  body they pass through and how a note is played.
+- Eight places in every project. Save an instrument as a file to use it in others.
+- Any seat can play them, the soloist included, and Morph works with them. A new preset category, impossible.
+
+Teach it an instrument
+- Drop in a handful of recorded single notes. It measures the harmonics, tells the body apart from the string, and
+  finds the noise, the vibrato, the start and, for plucked strings, how long each part rings. From that it builds a
+  player. The recordings are not kept or played back.
+- What it learns can be mixed like everything else: your grandfather's fiddle in the body of a cello.
+
+Solo players
+- Twelve new instruments measured from recordings of single players: violin, viola, cello, double bass, flute, oboe,
+  clarinet, bassoon, horn, trumpet, trombone and tuba. Put them in any seat, or in front as the soloist.
+
+Automation of the instrument or morphs to lists recorded with an older version has to be redrawn, because those lists
+have grown. Projects themselves open as they were.
+
 ## 1.10.0
 
 A soloist

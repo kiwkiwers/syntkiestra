@@ -96,6 +96,36 @@ In Ableton, add an audio track per section, set **Audio From** to the syntkiestr
 section below it, and set **Monitor** to **In**. This setting is saved with each project, so other
 projects keep everything on the main output.
 
+## The workshop
+
+**Workshop**, in the header, makes instruments that don't exist. Every instrument in the plugin is described in three
+parts, and here you can take each part from a different one:
+
+- **string, reed or voice**: what vibrates, and what sets it going. Bowed, plucked, blown or sung, how the harmonics
+  fall away, how much brighter it gets when played louder, the noise of the bow or the breath, drones if it has any.
+- **body**: what the sound passes through. The box of a cello, the skin of an erhu, the throat of a singer (whose
+  vowel still follows *vowel* and Slide), the strings that ring along.
+- **habits**: how it is played. Vibrato, slides, ornaments, unsteadiness.
+
+**Size** makes the body bigger or smaller, **brightness**, **noise**, **vibrato** and **start** do what they say. Each project
+has eight places. Under **who plays it**, give the instrument to a seat, to the soloist or to everyone; it is also in the
+last column of the instrument menu. **Save** writes it to `Documents\syntkiestra\instruments`, from where every project
+can bring it in. Presets carry the instruments they use.
+
+### Teaching it an instrument
+
+**Teach it an instrument** builds one from recordings. Four to twelve single notes from low to high work best, each a
+second or longer, close and dry, one at a time. Plucked strings should ring out by themselves. Several notes in one
+file are fine with a short silence between them. Wav, aiff, flac, mp3 and ogg can be read; drop the files on the
+plugin or choose them.
+
+It guesses whether the instrument is bowed, blown or plucked. If it guesses wrong, or for a voice, choose it yourself and listen again.
+What it finds: the pitch of every note, all of its harmonics, the noise between them, vibrato, unsteadiness and attack; and for plucked
+strings the decay of every harmonic, stiffness and the place where they were plucked. It can't learn what isn't in the notes: ornaments
+and slides come from the habits of an instrument you choose. Chords, drums and noises have no steady pitch, so it can't use them.
+
+The recordings are only measured. Nothing of them is kept, in the project or anywhere else.
+
 ## The arrangement as MIDI
 
 The **midi** button under the stage holds what every section has played since playback last started (or since the
@@ -209,6 +239,9 @@ player to player, which is what your own offsets are for.
   - *korean*: haegeum, ajaeng, daegeum, piri, gayageum, geomungo (also danso, taepyeongso, pansori voice);
   - *medieval*: vielle, rebec, hurdy-gurdy, recorder, portative organ, shawm, bray harp (also crumhorn,
     bagpipe, psaltery, lute, chant voices).
+
+  Every list of instruments also has twelve *solo players* of the symphony orchestra (violin to tuba, each measured from
+  recordings of one player) and your own from the [workshop](#the-workshop).
 
   The list below it shows every seat: click a name on the left to give
   that seat another instrument, or on the right to choose what it morphs to. **Morph** slides every
@@ -356,6 +389,19 @@ explained in the line at the bottom as you hover it.
   rebec, hurdy-gurdy, portative organ, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
   from descriptions and related instruments. The lengths of cuts and taps, the lilt of a reel and the speed and
   depth of Korean vibrato come from published studies.
+- **The solo players of the symphony orchestra** were measured from the
+  [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0; viola and cello from its sections) with the same code that
+  learns your instruments, dynamics included: a trumpet gains about 20 dB above 2 kHz from soft to loud.
+- **Teaching** (`Source/engine/Learn.cpp`): each note is straightened to a constant pitch, so that vibrato doesn't smear its
+  harmonics, and every harmonic and the noise between them is measured. A harmonic's strength depends on its number (the
+  source) and on its frequency (the body); with notes of different pitch, both are solved for together by least squares.
+  Attack, vibrato and decay are measured directly. Taught its own erhu, oboe, bansuri, lute and guzheng, what it builds
+  stays within about 5 dB of the original in every half octave that matters (`Tests/learn.cpp`).
+- **Put-together instruments** (`Source/engine/Own.cpp`) take the source, the response and the habits from different descriptions.
+  A plucked string goes through a bowed body as ten resonances fitted to its curve. Each result is levelled against the others.
+- **Reading ahead** (`Source/engine/Ahead.h`): notes wait in a queue while the players look at it. Without delay, the
+  chords you have played are compared with the ones before them, and once two in a row have come round again at about the same
+  pace, the next is expected.
 - **Ringing strings** (`Source/engine/Ringing.h`): up to 24 string loops per section, one to a semitone, fed by
   the section itself through its bridge. What rings, and for how long, follows from what is played.
 - **The buzzing bridge**: the string of a sitar or tanpura lies down on its curved bridge with every swing. The

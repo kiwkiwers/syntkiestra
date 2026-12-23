@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.22)
-project (syntkiestra VERSION 1.10.0 LANGUAGES C CXX)
+project (syntkiestra VERSION 2.0.0 LANGUAGES C CXX)
 
 set (CMAKE_CXX_STANDARD 17)
 # static C runtime on Windows: the plugin loads without the Visual C++ redistributable
@@ -56,6 +56,8 @@ add_library (syntkiestra_engine STATIC
     Source/engine/Engine.cpp
     Source/engine/Render.cpp
     Source/engine/Params.cpp
+    Source/engine/Own.cpp
+    Source/engine/Learn.cpp
     third_party/CloudSeedCore/DSP/RandomBuffer.cpp
     third_party/CloudSeedCore/DSP/Biquad.cpp
     third_party/CloudSeedCore/Parameters.cpp)
@@ -70,7 +72,8 @@ endif ()
 
 target_sources (syntkiestra PRIVATE
     Source/PluginProcessor.cpp
-    Source/PluginEditor.cpp)
+    Source/PluginEditor.cpp
+    Source/Workshop.cpp)
 
 target_compile_definitions (syntkiestra PUBLIC
     JUCE_USE_CURL=0
@@ -94,6 +97,10 @@ target_link_libraries (syntkiestra
 # offline render test for the engine (no JUCE)
 add_executable (syntkiestra_render Tests/render.cpp)
 target_link_libraries (syntkiestra_render PRIVATE syntkiestra_engine)
+
+# teaches the engine its own instruments and compares
+add_executable (syntkiestra_learn_test Tests/learn.cpp)
+target_link_libraries (syntkiestra_learn_test PRIVATE syntkiestra_engine)
 
 # loads the built VST3 like a host would (developer test, not part of the plugin)
 option (SYNTKIESTRA_HOST_TEST "Build the VST3 host test" OFF)

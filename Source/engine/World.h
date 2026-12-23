@@ -31,6 +31,7 @@
 //    crumhorn and shawm: Campbell and Parks;
 //  - wooden flute, whistles, concertina, ajaeng, piri, taepyeongso, vielle, rebec, hurdy-gurdy, portative organ:
 //    from descriptions and related instruments;
+//  - solo violin to tuba: measured from the CC0 recordings of the VSCO 2 Community Edition with Learn.cpp;
 //  - Hardanger fiddle, nyckelharpa, tagelharpa, sarangi, esraj, bansuri, ney, zurna, kemenche, kamancheh,
 //    yayli tanbur, lur, goat horn, willow flute: from descriptions and related instruments.
 // No recordings are included or played back.
@@ -50,7 +51,10 @@ enum Id { SYMPHONIC, GAOHU, ERHU, ZHONGHU, GEHU, PIPA, GUZHENG, RUAN, DIZI, XIAO
           NEY, DUDUK, ZURNA, KEMENCHE, KAMANCHEH, YAYLI, OUD, QANUN,
           FIDDLE, IRFLUTE, WHISTLE, LOWWHISTLE, PIPES, CONCERTINA, ACCORDION, WIREHARP, HARP, BOUZOUKI, BANJO, SEANNOS,
           HAEGEUM, AJAENG, GAYAGEUM, GEOMUNGO, DAEGEUM, DANSO, PIRI, TAEPYEONGSO, PANSORI,
-          VIELLE, REBEC, HURDY, RECORDER, SHAWM, CRUMHORN, BAGPIPE, PORTATIVE, PSALTERY, LUTE, BRAYHARP, CHANT, kInstruments };
+          VIELLE, REBEC, HURDY, RECORDER, SHAWM, CRUMHORN, BAGPIPE, PORTATIVE, PSALTERY, LUTE, BRAYHARP, CHANT,
+          SOLO_VIOLIN, SOLO_VIOLA, SOLO_CELLO, SOLO_BASS, SOLO_FLUTE, SOLO_OBOE, SOLO_CLARINET, SOLO_BASSOON, SOLO_HORN, SOLO_TRUMPET, SOLO_TROMBONE, SOLO_TUBA,
+          OWN1, kInstruments = OWN1 + 8 };
+constexpr int kOwn = 8;   // seats for instruments put together or taught (Own.h)
 enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, W_CHOIR, W_BALKAN, W_NORTH, W_INDIAN, W_MIDEAST, W_IRISH, W_KOREAN, W_MEDIEVAL, kOrchestras };
 enum Kind { K_ORCH, K_BOWED, K_PLUCKED, K_FLUTE, K_REED, K_FREEREED, K_VOICE };
 enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE, O_BALKAN, O_NORDIC, O_INDIAN, O_MAQAM, O_IRISH, O_KOREAN, O_MEDIEVAL, kOrns };   // which decorations it likes
@@ -209,6 +213,28 @@ inline const std::array<Def, kInstruments>& defs()
     static const std::vector<Pt> bag = { { 90, -10 }, { 160, -7 }, { 270, -6 }, { 380, -4 }, { 460, -1 }, { 640, 0 }, { 900, -2 }, { 1076, 2 }, { 1520, 2 }, { 2150, 1 }, { 2560, -3 }, { 3620, -4 }, { 4300, -9 }, { 5120, -11 }, { 6100, -18 }, { 7250, -22 }, { 8600, -38 }, { 12000, -56 } };
     static const std::vector<Pt> por = { { 150, 0 }, { 400, 1 }, { 900, 1 }, { 1800, -1 }, { 3000, -5 }, { 5000, -12 }, { 9000, -26 } };
 
+    // ---- solo players of the symphony orchestra, measured with Learn.cpp from the CC0 recordings of the VSCO 2 Community
+    // Edition (viola and cello from its sections), relative to a 1/k source; louder is brighter by as much as was measured there
+    static const std::vector<Pt> sViolin = { { 65, -21.3f }, { 220, -10.8f }, { 262, -5.2f }, { 311, -2.8f }, { 370, -2.2f }, { 440, 1 }, { 523, 5.9f }, { 740, 0.1f }, { 1047, 1.2f }, { 1480, -5.3f }, { 1760, -5.3f }, { 2489, -1.5f }, { 4186, -1.4f }, { 4978, -5.1f }, { 5920, -10.3f }, { 7040, -13.6f }, { 8372, -18.8f }, { 11840, -22.6f }, { 14080, -26.1f } };
+    static const std::vector<Pt> sViola = { { 65, -33.5f }, { 131, -27.5f }, { 156, -20.5f }, { 220, -3.1f }, { 262, 1.6f }, { 440, 4.2f }, { 880, -4 }, { 1245, -3.9f }, { 1480, -2.3f }, { 2489, -4.8f }, { 2960, -4 }, { 3520, -8.4f }, { 4186, -10.1f }, { 7040, -21.2f }, { 8372, -25.9f }, { 11840, -27 }, { 14080, -30.7f } };
+    static const std::vector<Pt> sCello = { { 65, -1.1f }, { 110, 4.5f }, { 262, 2.4f }, { 311, 5.1f }, { 370, 3.7f }, { 440, -1.2f }, { 523, -2.2f }, { 622, 0.7f }, { 740, 1 }, { 1047, -3.5f }, { 1245, -4.3f }, { 1480, -7.1f }, { 2093, -6.1f }, { 2960, -9.8f }, { 4978, -20.4f }, { 5920, -22 }, { 11840, -36.1f }, { 14080, -42.3f } };
+    static const std::vector<Pt> sBass = { { 65, 5.6f }, { 92, 7.8f }, { 110, 10 }, { 131, 6.7f }, { 156, 5 }, { 185, 6.9f }, { 220, 5.1f }, { 262, 0.4f }, { 311, -1.7f }, { 370, 2.5f }, { 440, 3.5f }, { 523, -0.1f }, { 740, -3.6f }, { 880, -2.7f }, { 1047, 2.1f }, { 1245, 0.9f }, { 1480, 1.6f }, { 2093, -11.8f }, { 2489, -10.8f }, { 2960, -15.8f }, { 3520, -18.9f }, { 4978, -21.9f }, { 7040, -21.6f }, { 9956, -29 }, { 11840, -30.9f }, { 14080, -34.4f } };
+    static const std::vector<Pt> sFlute = { { 65, -15.6f }, { 523, 2.5f }, { 740, 1.9f }, { 1245, -2 }, { 1760, -3.4f }, { 2093, -5.6f }, { 3520, -19.5f }, { 7040, -32.7f }, { 11840, -38.7f }, { 14080, -42.1f } };
+    static const std::vector<Pt> sOboe = { { 65, -23.4f }, { 262, -11.4f }, { 311, -4.5f }, { 370, -0.7f }, { 440, 0.6f }, { 740, 0.4f }, { 880, 1.7f }, { 1047, 5.8f }, { 1245, 8.2f }, { 1480, 6.5f }, { 2093, -9 }, { 2489, -11.1f }, { 3520, -9.7f }, { 4186, -10.4f }, { 5920, -20.9f }, { 7040, -30 }, { 9956, -35.4f }, { 11840, -33.1f }, { 14080, -33.3f } };
+    static const std::vector<Pt> sOboeL = { { 300, 0 }, { 561, 0 }, { 1273, 7.4f }, { 2510, 7.4f }, { 4950, 7.4f }, { 9899, 7.4f } };
+    static const std::vector<Pt> sClarinet = { { 65, -16.3f }, { 185, -6.7f }, { 311, 5.5f }, { 370, 7 }, { 440, 6 }, { 523, 2.8f }, { 740, -6.7f }, { 880, -7.9f }, { 1047, -5.6f }, { 1245, -0.6f }, { 1480, -2.9f }, { 2093, -11.3f }, { 2489, -11.2f }, { 3520, -14.5f }, { 4978, -21.1f }, { 7040, -31.5f }, { 9956, -36.4f }, { 11840, -34.7f }, { 14080, -35.4f } };
+    static const std::vector<Pt> sClarinetL = { { 300, 0 }, { 561, 0 }, { 1273, 9.8f }, { 2510, 19.4f }, { 4950, 19.4f }, { 9899, 19.4f } };
+    static const std::vector<Pt> sBassoon = { { 65, -38.5f }, { 78, -25.2f }, { 92, -15 }, { 110, -10.2f }, { 156, -6.8f }, { 220, -6.8f }, { 311, -2.2f }, { 440, 5.2f }, { 523, 7.3f }, { 622, 6.9f }, { 740, 4.1f }, { 880, -0.5f }, { 1047, -7.5f }, { 1245, -10.6f }, { 1480, -16.5f }, { 2093, -23.3f }, { 2489, -30.6f }, { 4186, -34.3f }, { 4978, -40.1f }, { 5920, -43.3f }, { 8372, -40 }, { 9956, -40.6f }, { 14080, -52.4f } };
+    static const std::vector<Pt> sBassoonL = { { 300, 0 }, { 561, 0 }, { 1273, 5.2f }, { 2510, 12.8f }, { 4950, 12.8f }, { 9899, 12.8f } };
+    static const std::vector<Pt> sHorn = { { 65, -45.9f }, { 110, -41.4f }, { 156, -18.8f }, { 220, -3.1f }, { 262, 0.8f }, { 370, 2.3f }, { 440, 6.3f }, { 523, 8.6f }, { 622, 5.4f }, { 880, -5 }, { 1245, -11.8f }, { 1480, -17 }, { 2093, -23.8f }, { 2960, -33.3f }, { 4186, -39.7f }, { 5920, -48.7f }, { 9956, -59.3f }, { 14080, -64.3f } };
+    static const std::vector<Pt> sHornL = { { 300, 0 }, { 561, 0 }, { 1273, 10.7f }, { 2510, 13.5f }, { 4950, 13.5f }, { 9899, 13.5f } };
+    static const std::vector<Pt> sTrumpet = { { 65, -15.4f }, { 311, -1.3f }, { 1047, 0.8f }, { 1245, 2.4f }, { 1480, 1.4f }, { 2489, -7.4f }, { 2960, -9 }, { 4186, -17.4f }, { 4978, -22.7f }, { 8372, -31.4f }, { 14080, -46.6f } };
+    static const std::vector<Pt> sTrumpetL = { { 300, 0 }, { 561, 0 }, { 1273, 8 }, { 2510, 18.2f }, { 4950, 22 }, { 9899, 22 } };
+    static const std::vector<Pt> sTrombone = { { 65, -14.8f }, { 78, -12.7f }, { 110, -12.1f }, { 311, -1.8f }, { 370, 2.3f }, { 440, 3 }, { 523, 1.2f }, { 622, 3.8f }, { 740, 3.8f }, { 1047, -1.7f }, { 1245, -7.5f }, { 1760, -13.1f }, { 2093, -18.7f }, { 2960, -25.8f }, { 4186, -31.6f }, { 7040, -45.5f }, { 9956, -49.9f }, { 14080, -56.2f } };
+    static const std::vector<Pt> sTromboneL = { { 300, 0 }, { 561, 0 }, { 1273, 14.2f }, { 2510, 18.3f }, { 4950, 18.3f }, { 9899, 18.3f } };
+    static const std::vector<Pt> sTuba = { { 65, -15.6f }, { 78, -7.6f }, { 92, -1.7f }, { 110, 1.8f }, { 156, 3.8f }, { 185, 8 }, { 220, 9.7f }, { 311, 4.4f }, { 370, 4.7f }, { 440, 6.4f }, { 523, 6.2f }, { 740, -1.1f }, { 880, -7.3f }, { 1047, -11.5f }, { 1245, -12.3f }, { 2093, -23.5f }, { 5920, -36.1f }, { 11840, -42.3f }, { 14080, -45.3f } };
+    static const std::vector<Pt> sTubaL = { { 300, 0 }, { 561, 0 }, { 1273, 11.2f }, { 2510, 13.9f }, { 4950, 13.9f }, { 9899, 13.9f } };
+    static const std::vector<Pt> strLoud = { { 100, 0 }, { 600, 0 }, { 1300, 2.5f }, { 2500, 6 }, { 5000, 9 } };
 
     static const std::array<Def, kInstruments> d = { {
         // name, kind, family, ornaments, top | level | tilt soft even beta ripple | noise: colour, dB against it, size | vib: cents hz var am delay | attack glide scoop rough breaths | curves
@@ -302,18 +328,55 @@ inline const std::array<Def, kInstruments>& defs()
         { "Lute", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 10, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
         { "Bray harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.3f, 0.8f },
         { "Chant voices", K_VOICE, WINDS, O_PLAIN, 67, -3.0f, -5.8f, 3.0f, 0, 0, 1.2f, air::VOICE, 0, 0.85f, 5, 5.2f, 0.3f, 0, 1.6f, 1.2f, 1.5f, 0.08f, 5.0f, 1.0f, {}, voiLoud, 43, 3, 0, 1.3f },
+        // ---- solo players of the symphony orchestra
+        { "Solo violin", K_BOWED, STRINGS, O_PLAIN, 127, -0.3f, -6, 2.2f, -1.8f, 0, 4.7f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud, 0, -1, 0, 1, -7 },
+        { "Solo viola", K_BOWED, STRINGS, O_PLAIN, 127, 1.2f, -6, 2.2f, -0.4f, 0, 3.8f, air::VIOLA, 0, 1, 28, 5.4f, 0.45f, 0.5f, 1.1f, 1.05f, 1.05f, 0.12f, 1.6f, 1, sViola, strLoud, 0, -1, 0, 1, -6.5f },
+        { "Solo cello", K_BOWED, STRINGS, O_PLAIN, 127, 1.4f, -6, 2.2f, -1.6f, 0, 4.2f, air::CELLO, 0, 1, 28, 5.2f, 0.45f, 0.6f, 1.1f, 1.05f, 1.1f, 0.12f, 1.7f, 1, sCello, strLoud, 0, -1, 0, 1, -7.1f },
+        { "Solo double bass", K_BOWED, STRINGS, O_PLAIN, 127, 3.1f, -6, 2.2f, -0.6f, 0, 5.1f, air::BASS, 0, 1, 16, 4.8f, 0.4f, 0.5f, 1.3f, 1.2f, 1.1f, 0.1f, 1.4f, 1, sBass, strLoud, 0, -1, 0, 1, -0.1f },
+        { "Flute", K_FLUTE, WINDS, O_PLAIN, 127, 2.4f, -6, 3.4f, -3.1f, 0, 4.8f, air::FLUTE, 0, 1, 14, 5, 0.4f, 3.2f, 1.1f, 0.5f, 0.6f, 0.1f, 0.5f, 1, sFlute, xiaLoud, 0, -1, 0, 1, 0.9f },
+        { "Oboe", K_REED, WINDS, O_PLAIN, 127, -1.4f, -6, 1, -0.5f, 0, 5.1f, air::REED, 1, 1, 16, 5.1f, 0.4f, 1.8f, 1.1f, 0.55f, 0.6f, 0.1f, 0.5f, 0.8f, sOboe, sOboeL, 0, -1, 0, 1, -4.3f },
+        { "Clarinet", K_REED, WINDS, O_PLAIN, 127, 3, -6, 1, -5.1f, 0, 6, air::REED, 2, 1, 2, 5, 0.4f, 0.6f, 1.4f, 0.6f, 0.6f, 0.1f, 0.5f, 1, sClarinet, sClarinetL, 0, -1, 0, 1, -1.8f },
+        { "Bassoon", K_REED, WINDS, O_PLAIN, 127, 0.6f, -6, 1, -2.5f, 0, 6, air::REED, -2, 1, 9, 4.9f, 0.4f, 1.2f, 1.2f, 0.5f, 0.6f, 0.1f, 0.5f, 1, sBassoon, sBassoonL, 0, -1, 0, 1, -7.9f },
+        { "Solo horn", K_REED, WINDS, O_PLAIN, 127, 3.1f, -6, 1, 2.9f, 0, 6, air::HORN, 0, 1, 3, 4.8f, 0.4f, 0.6f, 1.3f, 0.8f, 0.8f, 0.14f, 0.7f, 1, sHorn, sHornL, 0, -1, 0, 1, 5.6f },
+        { "Solo trumpet", K_REED, WINDS, O_PLAIN, 127, 0.7f, -6, 1, 0, 0, 5.3f, air::TRUMPET, 0, 1, 11, 5.3f, 0.4f, 0.8f, 1.2f, 0.45f, 0.7f, 0.14f, 1.1f, 1, sTrumpet, sTrumpetL, 0, -1, 0, 1, -0.6f },
+        { "Solo trombone", K_REED, WINDS, O_PLAIN, 127, 0.9f, -6, 1, 0.4f, 0, 6, air::TROMBONE, 0, 1, 8, 4.9f, 0.4f, 0.6f, 1.3f, 0.75f, 1.1f, 0.16f, 1, 1, sTrombone, sTromboneL, 0, -1, 0, 1, -2.2f },
+        { "Solo tuba", K_REED, WINDS, O_PLAIN, 127, 4.5f, -6, 1, -0.9f, 0, 6, air::TROMBONE, 0, 1, 3, 4.6f, 0.4f, 0.6f, 1.3f, 0.85f, 0.8f, 0.12f, 2.1f, 1, sTuba, sTubaL, 0, -1, 0, 1, 5.1f },
+        // ---- your own; until there is one, a violin
+        { "Own 1", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 2", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 3", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 4", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 5", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 6", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 7", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        { "Own 8", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
     } };
     return d;
 }
 
-inline const Def& def (int id) { return defs()[(size_t) id]; }
-inline bool plucked (int id) { return def (id).kind == K_PLUCKED; }
 
 // ---------------------------------------------------------------- response tables
 constexpr int kBinsPerOct = 48, kBins = 10 * kBinsPerOct, kVariants = 6;   // from 20 Hz
+struct Response { float resp[kVariants][kBins + 2], loud[kBins + 2]; };
+
+// ---------------------------------------------------------------- your own instruments
+// The last eight instruments of the list belong to each instance of the plugin. The engine points this thread at
+// its own set before it works, so everything below finds them by number like all the others.
+struct Own : Response { bool on = false; Def def; int src = -1, body = -1, hab = -1; float shift = 0.0f; };   // which instrument each part comes from (-1: a taught one); size of the body, in octaves
+struct Bank { Own own[kOwn]; uint32_t serial = 0; };
+inline thread_local const Bank* bank = nullptr;
+struct BankScope { const Bank* keep; explicit BankScope (const Bank* b) : keep (bank) { bank = b; } ~BankScope() { bank = keep; } };
+inline const Own* ownOf (int id) { return id >= OWN1 && bank != nullptr && bank->own[id - OWN1].on ? &bank->own[id - OWN1] : nullptr; }
+
+inline const Def& def (int id) { const Own* o = ownOf (id); return o != nullptr ? o->def : defs()[(size_t) id]; }
+inline bool plucked (int id) { return def (id).kind == K_PLUCKED; }
+inline int sourceOf (int id) { const Own* o = ownOf (id); return o != nullptr ? o->src : id; }     // whose bow, reed, voice or string
+inline int bodyOf (int id)   { const Own* o = ownOf (id); return o != nullptr ? o->body : id; }    // whose body
+inline int habitsOf (int id) { const Own* o = ownOf (id); return o != nullptr ? o->hab : id; }     // whose way of playing
+
 struct Tables
 {
-    float resp[kInstruments][kVariants][kBins + 2], loud[kInstruments][kBins + 2];
+    std::vector<Response> of;
     static float at (const std::vector<Pt>& c, float hz)
     {
         if (c.empty()) return 0.0f;
@@ -328,10 +391,13 @@ struct Tables
     }
     Tables()
     {
-        for (int id = 0; id < kInstruments; ++id)
+        of.resize (kInstruments);
+        for (int id = 0; id < kInstruments; ++id) fill (defs()[(size_t) id], id, of[(size_t) id]);
+    }
+    static void fill (const Def& d, int id, Response& R)
+    {
         {
-            const Def& d = def (id);
-            for (int b = 0; b < kBins + 2; ++b) loud[id][b] = d.loud.empty() ? 0.0f : at (d.loud, 20.0f * std::pow (2.0f, (float) b / kBinsPerOct));
+            for (int b = 0; b < kBins + 2; ++b) R.loud[b] = d.loud.empty() ? 0.0f : at (d.loud, 20.0f * std::pow (2.0f, (float) b / kBinsPerOct));
             for (int v = 0; v < kVariants; ++v)
             {
                 // narrow resonances, about seven to the octave, each player's a little different
@@ -350,13 +416,14 @@ struct Tables
                     float db = at (d.curve, f);
                     if (d.ripple > 0.0f)
                         for (int i = 0; i < n; ++i) { const float x = q[i] * (f / hz[i] - hz[i] / f); if (std::fabs (x) < 12.0f) db += g[i] / (1.0f + x * x); }
-                    resp[id][v][b] = db;
+                    R.resp[v][b] = db;
                 }
             }
         }
     }
 };
 inline const Tables& tables() { static const Tables t; return t; }
+inline const Response& response (int id) { const Own* o = ownOf (id); return o != nullptr ? *o : tables().of[(size_t) id]; }
 inline float look (const float* t, float pos)
 {
     const float x = clampf (pos, 0.0f, (float) kBins);
@@ -447,6 +514,7 @@ inline const Drones* drones (int id)
     static const Drones uilleann { 3, { { 1, -10, -8.5f, -7 }, { 2, -11, -8.5f, -7 }, { 4, 0, -8.5f, -6 } }, 36 };   // bass, baritone, tenor: three octaves
     static const Drones hurdy { 3, { { 1, -6, -5.5f, 0 }, { 2, -5, -5.5f, 0 }, { 3, -1, -5.0f, 0 } }, 36 };          // two bourdons and, a fifth higher, the trompette
     static const Drones bagpipe { 2, { { 1, 0, -6.0f, -4 }, { 2, -5, -6.0f, -4 } }, 43 };
+    id = sourceOf (id);
     return id == PIPES ? &uilleann : id == HURDY ? &hurdy : id == BAGPIPE ? &bagpipe : nullptr;
 }
 inline int droneNote (int id, int midi) { const int lo = drones (id)->lo; return lo + (((midi - lo) % 12) + 12) % 12; }
@@ -468,7 +536,7 @@ struct Player
 // The size of the body follows the register within a family: a low erhu note is played on a zhonghu.
 inline float bodyShift (int id, float f0)
 {
-    float oct = 0.0f;
+    const Own* own = ownOf (id); float oct = own != nullptr ? -own->shift : 0.0f; id = bodyOf (id);
     if (id == GAOHU) oct = 0.27f;
     else if (id == ZHONGHU) oct = -0.38f;
     if (id == GAOHU || id == ERHU) oct += clampf (std::log2 (f0 / 293.7f), -1.0f, 0.0f) * 0.38f;
@@ -495,7 +563,7 @@ inline void droneSpectrum (int id, const SpecIn& in, const Player& pl, float bod
     const float nyq = 0.45f * in.sr, respScale = 0.6f + 0.8f * bodyAmt;
     const int K = std::max (1, std::min ((int) std::floor (nyq / std::max (in.f0, 1.0f)), kMaxPartials));
     const float base = std::log2 (std::max (in.f0, 1.0f) / 20.0f) * kBinsPerOct - pl.shift;
-    const float* resp = tables().resp[id][pl.variant % kVariants];
+    const float* resp = response (id).resp[pl.variant % kVariants]; id = sourceOf (id);
     float p[kMaxPartials] {};
     for (int j = 0; j < D.n; ++j)
     {
@@ -528,7 +596,6 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
 {
     if (pl.role == R_DRONE && drones (id) != nullptr) { droneSpectrum (id, in, pl, bodyAmt, o); return; }
     const auto& L = logTable();
-    const auto& T = tables();
     const Def& d = def (id);
     const float nyq = 0.45f * in.sr;
     int K = (int) std::floor (nyq / std::max (in.f0, 1.0f));
@@ -537,11 +604,12 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     o.plain(); o.K = K; o.levelDb = d.levelDb;
 
     float tilt = d.tilt - d.soft * (1.0f - in.dyn) + 2.4f * in.colour + 3.0f * in.bite + pl.jitter;   // dB per octave
-    float even = d.even, beta = d.beta, combDepth = 0.55f, tasto = 0.0f, pont = 0.0f, lp = 1000.0f;
+    float even = d.even; if (sourceOf (id) == SOLO_CLARINET) even = lerpf (-26.0f, 1.0f, smoothstep ((std::log2 (in.f0 / 466.0f) - 0.05f) / 0.2f));   // odd harmonics only, until the register key opens
+    float beta = d.beta, combDepth = 0.55f, tasto = 0.0f, pont = 0.0f, lp = 1000.0f;
     bool pure = false, pizz = false, wood = false;
     if (d.kind == K_BOWED)
     {
-        tasto = clamp01 ((0.5f - in.pos) * 2.0f); pont = clamp01 ((in.pos - 0.5f) * 2.0f);
+        if (d.tract < 0) { tasto = clamp01 ((0.5f - in.pos) * 2.0f); pont = clamp01 ((in.pos - 0.5f) * 2.0f); }   // (a string in a throat: the mouth moves instead)
         o.noise *= 1.0f + 1.4f * pont; o.airTop = 0.45f * pont - 0.25f * tasto;
         switch (in.tech)
         {
@@ -577,14 +645,15 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     }
     const float respScale = 0.6f + 0.8f * bodyAmt;
     const float base = std::log2 (std::max (in.f0, 1.0f) / 20.0f) * kBinsPerOct - pl.shift - bodyShift (id, in.f0);
-    const float* resp = T.resp[id][pl.variant % kVariants]; const float* loud = T.loud[id];
+    const Response& T = response (id); const float* resp = T.resp[pl.variant % kVariants]; const float* loud = T.loud;
     const float loudAmt = in.dyn - 0.5f + 0.5f * in.bite;
     alignas (32) float sung[kMaxPartials];
     const bool sings = d.tract >= 0;
     if (sings)
     {
         float lv = 0.0f, nz = 2200.0f;
-        tractResponse (d.tract, pl.vowel, in.f0, std::exp2 (pl.shift / (float) kBinsPerOct), pl.who, K, sung, lv, nz);
+        const Own* own = ownOf (id);
+        tractResponse (d.tract, pl.vowel, in.f0, std::exp2 (pl.shift / (float) kBinsPerOct - (own != nullptr ? own->shift : 0.0f)), pl.who, K, sung, lv, nz);
         o.levelDb += lv; o.airTop = 0.6f * std::log2 (nz / 2200.0f);
     }
     const float cb = 2.0f * std::cos (kPi * beta);
