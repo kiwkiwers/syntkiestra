@@ -61,6 +61,8 @@ int main (int argc, char** argv)
         for (int n : notes) { ev.push_back ({ t0, (uint8_t) (0x90 | chan), (uint8_t) n, (uint8_t) vel }); ev.push_back ({ t1, (uint8_t) (0x80 | chan), (uint8_t) n, 64 }); }
     };
     auto setP = [&] (const char* id, float v) { e.setParam (paramIndex (id), v); };
+    struct Timed { double t; int p; float v; }; std::vector<Timed> timed;   // settings that change on the way
+    auto at = [&] (double t0, const char* id, float v) { timed.push_back ({ t0, paramIndex (id), v }); };
 
     if (scen == "chords")
     {
@@ -382,6 +384,30 @@ int main (int argc, char** argv)
         double t = 0.6; for (int i = 0; i < 22; ++i) { const double q = i % 7 == 6 ? 0.9 : 0.35; chord (t, t + q + (i == 18 || i == 19 ? -0.02 : 0.03), { jig[i] }, 98); t += q; }
         len = 14.0;
     }
+    if (scen == "longnotes" || scen == "quiet")
+    {   // held chords that change by themselves, and the quiet techniques one after the other
+        const char* ids[9] = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
+        setP ("size", 0.8f);
+        if (scen == "longnotes") { setP ("lnamt", 0.9f); setP ("lnspeed", 0.8f); for (int s = 0; s < 9; ++s) setP ((std::string ("ln_") + ids[s]).c_str(), (float) (1 + s % 5)); chord (0.2, 12.0, { 45, 57, 64, 69, 73 }); chord (12.2, 19.0, { 41, 57, 65, 69, 72 }); len = 22.0; }
+        else
+        {
+            static const int st[7] = { 9, 10, 11, 12, 13, 0, 0 }, wt[7] = { 2, 7, 9, 0, 1, 8, 9 }, bt[7] = { 8, 8, 0, 0, 0, 9, 0 };
+            for (int k = 0; k < 7; ++k)
+            {
+                for (int s = 0; s < 9; ++s) at (0.05 + 3.0 * k, (std::string ("t_") + ids[s]).c_str(), (float) (s < 5 ? st[k] : s == 5 ? wt[k] : bt[k]));
+                chord (0.2 + 3.0 * k, 2.8 + 3.0 * k, { 45, 57, 64, 69, 73 + k % 2 });
+            }
+            len = 23.0;
+        }
+    }
+    if (scen == "bariolage")
+    {   // the bow rocking over four strings, portato under it, and a melody with its tintinnabuli voice
+        setP ("size", 0.5f); setP ("fig_v1", 9); setP ("fdiv_v1", 3); setP ("fig_v2", 9); setP ("fdiv_v2", 4); setP ("fig_va", 8); setP ("fig_vc", 8); setP ("fdiv_vc", 0); setP ("fig_ww", 8);
+        chord (0.2, 4.0, { 50, 62, 65, 69 }); chord (4.1, 8.0, { 45, 61, 64, 69 });
+        at (8.5, "harm", 4); at (8.5, "scale", 1); at (8.5, "key", 3); at (8.5, "fig_v1", 0); at (8.5, "fig_v2", 0);
+        const int mel[] = { 74, 76, 77, 79, 77, 76, 74 }; for (int i = 0; i < 7; ++i) chord (9.0 + 0.8 * i, 9.0 + 0.8 * i + 0.82, { mel[i] });
+        len = 17.0;
+    }
     if (scen == "tuning")
     {   // scales that aren't twelve notes, a change of tuning under a held chord, ringing and buzzing on everything
         setP ("tscale", 31); setP ("ringing", 1.0f); setP ("buzz", 1.0f); setP ("in_lb", 6);
@@ -475,6 +501,7 @@ int main (int argc, char** argv)
     {
         const int n = std::min (block, total - pos);
         blockEv.clear();
+        for (auto& q : timed) if (q.t >= 0.0 && q.t * sr < pos + n) { e.setParam (q.p, q.v); q.t = -1.0; }
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }

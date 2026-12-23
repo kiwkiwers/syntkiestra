@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning irish korean medieval session
+  SCENARIOS: chords tutti techniques pizz mpe mpe-auto mpe-dense legato figures keyswitch trills rise shorts rip divisi drone gaps brass harm counter custom morph texture smarttrill direct direct-split rolled synth lifemax orchestral thirds chinese mongolian worldmorph looseunison throat choir balkan north indian mideast tuning irish korean medieval session longnotes quiet bariolage
 
 jobs:
   windows:
@@ -103,6 +103,9 @@ jobs:
           OFFLINE=1 ./render /tmp/e5.wav session 48000 512
           WARMUP=1 OFFLINE=1 ./render /tmp/e6.wav session 48000 512
           cmp /tmp/e5.wav /tmp/e6.wav
+          OFFLINE=1 ./render /tmp/e7.wav longnotes 48000 512
+          WARMUP=1 OFFLINE=1 ./render /tmp/e8.wav longnotes 48000 512
+          cmp /tmp/e7.wav /tmp/e8.wav
 
   # Every push to main that passes the tests becomes a release with a permanent download link:
   # https://github.com/<owner>/syntkiestra/releases/latest/download/syntkiestra-windows.zip

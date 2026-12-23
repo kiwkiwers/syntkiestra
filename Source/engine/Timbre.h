@@ -54,7 +54,12 @@ struct SpecOut
     float levelDb = 0.0f;    // technique level offset
     float noise = 1.0f;      // noise multiplier
     float vibScale = 1.0f;
-    float noiseHz = 3500.0f, noiseQ = 0.7f;
+    float airTop = 0.0f;     // how far the noise opens up at the top, octaves
+    float toneDb = 0.0f;     // the tone alone, without its noise
+    float airMin = 0.0f, airRing = 0.0f, airOpen = 0.0f;   // techniques made of air: the least of it, how long it rings in string or pipe, how little it pulses
+    void plain() { levelDb = 0.0f; noise = 1.0f; vibScale = 1.0f; airTop = toneDb = airMin = airRing = airOpen = 0.0f; }
+    // techniques that are more air than tone, the same on every instrument
+    void onlyAir (float A, float toneDown, float airUp, float ring) { toneDb = -toneDown * A; noise = 1.0f + (airUp - 1.0f) * A; airMin = 0.9f * A; airRing = ring * A; airOpen = 0.65f * A; vibScale = 1.0f - 0.7f * A; }
 };
 
 struct LogTable
@@ -74,7 +79,7 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
     const float nyq = 0.45f * in.sr;
     int K = (int) std::floor (nyq / std::max (in.f0, 1.0f));
     K = std::max (1, std::min (K, std::min (in.kCap, kMaxPartials)));
-    o.K = K; o.levelDb = 0; o.noise = 1; o.vibScale = 1;
+    o.plain(); o.K = K;
     const float A = in.techAmt;
     const float c = in.colour;
     float tilt = 1.0f;
@@ -85,12 +90,11 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
         tilt = 1.0f + 0.5f * (1.0f - in.dyn);
         tasto = clamp01 ((0.5f - in.pos) / 0.5f);
         pont = clamp01 ((in.pos - 0.5f) / 0.5f);
-        o.noiseHz = 3600.0f; o.noiseQ = 0.6f;
-        o.noise = 1.0f + 1.6f * pont;
+        o.noise = 1.0f + 1.6f * pont; o.airTop = 0.45f * pont - 0.25f * tasto;
         switch (in.tech)
         {
             // flautando: a light, fast bow over the fingerboard. Flute-like: few harmonics, a breath of air.
-            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.9f * A); tilt += 0.7f * A; o.noise *= 1.0f + 0.6f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.45f * A; o.noiseHz = 5200.0f; o.noiseQ = 0.9f; break;
+            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.9f * A); tilt += 0.7f * A; o.noise *= 1.0f + 0.9f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.45f * A; o.airTop += 0.35f * A; break;
             // col legno battuto: the wood of the bow strikes the string. A dry, pitched tick that dies fast.
             case tech::S_COLLEGNO:  o.noise *= 1.0f - 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
             case tech::S_TREMOLO:   o.noise *= 1.0f + 0.25f * A; break;
@@ -98,22 +102,30 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
             case tech::S_HARMONICS: o.noise *= 1.0f - 0.7f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.75f * A; break;
             case tech::S_PIZZ:      o.noise *= 1.0f - 0.9f * A; o.vibScale = 1.0f - 0.6f * A; break;
             case tech::S_REBOW:     o.noise *= 1.0f + 0.2f * A; break;
+            // whisper: the bow barely touches the string, high over the fingerboard
+            case tech::S_WHISPER:   tasto = std::max (tasto, A); tilt += 1.5f * A; o.noise *= 1.0f + 2.0f * A; o.airMin = 0.35f * A; o.airTop -= 0.3f * A; o.airRing = 0.2f * A; o.levelDb -= 8.0f * A; o.vibScale = 1.0f - 0.75f * A; break;
+            case tech::S_AIR:       o.onlyAir (A, 27.0f, 10.0f, 0.35f); break;
+            case tech::S_ICE:       o.noise *= 1.0f - 0.5f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
+            case tech::S_RICOCHET:  tilt += 0.15f * A; o.noise *= 1.0f + 0.8f * A; break;
+            case tech::S_PATTER:    tasto = std::max (tasto, 0.45f * A); tilt += 0.35f * A; o.noise *= 1.0f + 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
             default: break;
         }
         if (in.sordino > 0.0f) { o.levelDb -= 3.5f * in.sordino; o.noise *= 1.0f - 0.3f * in.sordino; }
-        if (tasto > 0) lp = lerpf (60.0f, 2.8f, std::pow (tasto, 0.7f));
+        if (tasto > 0) lp = lerpf (60.0f, in.tech == tech::S_WHISPER ? lerpf (2.8f, 1.5f, A) : 2.8f, std::pow (tasto, 0.7f));
     }
     else if (in.family == WINDS)
     {
         tilt = 1.25f + 0.6f * (1.0f - in.dyn) - (in.pos - 0.5f) * 0.8f;
         oddEven = 0.55f;
-        o.noiseHz = 4200.0f; o.noiseQ = 0.5f;
+        o.airTop = 0.0f;
         o.noise = 1.0f + std::max (0.0f, in.pos - 0.5f) * 1.5f;
         switch (in.tech)
         {
             case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
-            case tech::W_BREATHY: tilt += 0.8f * A; o.noise *= 1.0f + 1.6f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; o.noiseHz = 5600.0f; break;
+            case tech::W_BREATHY: tilt += 0.8f * A; o.noise *= 1.0f + 3.0f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; o.airTop = 0.25f * A; break;
             case tech::W_GROWL:   tilt -= 0.25f * A; o.noise *= 1.0f + 0.3f * A; break;
+            case tech::W_AIR:     o.onlyAir (A, 24.0f, 20.0f, 0.24f); break;
+            case tech::W_WHISTLE: o.noise *= 1.0f + 1.6f * A; o.airMin = 0.25f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
             default: break;
         }
     }
@@ -138,9 +150,9 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
             default: break;
         }
         slope = clampf (slope, 1.5f, 30.0f);
-        o.noiseHz = 1800.0f + 900.0f * kind; o.noiseQ = 0.8f;
-        o.noise = 0.35f;
+        o.noise = 1.0f; o.airTop = 0.0f;
         if (in.tech == tech::B_FLUTTER) o.noise *= 1.0f + 0.4f * A;
+        if (in.tech == tech::B_AIR) o.onlyAir (A, 27.0f, 12.0f, 0.3f);
         const float al = rise[kind] * 0.5f, sl = slope / 12.04f;
         const float nyqB = 0.45f * in.sr;
         float sumsqB = 0.0f;
@@ -164,7 +176,7 @@ inline void computeSpectrum (const SpecIn& in, SpecOut& o)
     // bow-point comb (strings): beta from about 0.11 (normale) to 0.04 (at the bridge)
     const float beta = lerpf (0.11f, 0.04f, pont);
     const float combDepth = in.family == STRINGS ? 0.35f + 0.4f * pont : 0.0f;
-    const bool harmonics = in.family == STRINGS && in.tech == tech::S_HARMONICS;
+    const bool harmonics = in.family == STRINGS && (in.tech == tech::S_HARMONICS || in.tech == tech::S_ICE);
     const bool pizz = in.family == STRINGS && in.tech == tech::S_PIZZ;
     const float tau0 = clampf (0.9f * std::pow (220.0f / in.f0, 0.4f), 0.15f, 2.0f);
 

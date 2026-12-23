@@ -78,8 +78,8 @@ The six keys after them set the **chord motion** of every section at once:
 The change goes back to the host as a parameter change, so it shows up in the interface, records as
 automation and saves with the project. **Settings → MIDI** moves the keys (or turns them off) and can
 assign a controller to the techniques instead: its range is split into the same nine slots. The strip
-above the on-screen keyboard does the same with a click; click its first word to switch between
-techniques and chord motion. It also switches by itself to the set you last played.
+above the on-screen keyboard does the same with a click; click its first word for the next set:
+techniques, quiet techniques, chord motion and long notes. It also switches by itself to the set you last played.
 
 ## Separate outputs
 
@@ -205,7 +205,8 @@ player to player, which is what your own offsets are for.
 - **arrange**: who plays which note. Mode, style, voicing, doubling, lift for the melody. Sections
   divide into up to four parts (violins, horns, low brass), three (violas, celli, winds, trumpets) or
   two (basses), as long as enough players are seated; on the stage each part has its own shade.
-  **Harmonize** turns single notes into thirds, triads or full chords in the **key** and **scale**
+  **Harmonize** turns single notes into thirds, triads or full chords, or adds a *tintinnabuli* voice that
+  only touches the notes of the home chord, in the **key** and **scale**
   (Auto listens to what you play).
 - **lines**: legato, transition, drama and legato gap (see Legato above), and the **counter-line**:
   one section of your choice walks through the scale on its own, at a rate locked to your tempo, and
@@ -215,7 +216,7 @@ player to player, which is what your own offsets are for.
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
   settles as chords are held, weight, and **intensity**: a multiplier (×1 to ×4) on all of them plus
   timing, detune and colour wander, for players far more restless than real ones.
-- **tone**: colour, body resonance, air, bite, detune, octave. **Vowel** is what the choirs sing, from
+- **tone**: colour, body resonance, **air** (bow and breath noise; a quarter of the way up is what a microphone hears), bite, detune, octave. **Vowel** is what the choirs sing, from
   humming through oo, oh, ah and eh to ee; every section can lean its own way with *vowel* on the tech page.
   **Ringing** is the second set of strings under Hardanger fiddle, nyckelharpa, sarangi and sitar, which
   nobody plays, and the open strings of harps, zithers, folk fiddles and hurdy-gurdy; its upper half gives them
@@ -229,13 +230,17 @@ player to player, which is what your own offsets are for.
   every note and figure stroke, **chorus** (string-machine ensemble) and **drive**. Everything that
   makes it an orchestra (seating, room, legato, techniques, life) still applies to the synth voices.
 - **tech**: technique, per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
-  half- and whole-step trills, measured rebowing, bow position (sul tasto ↔ sul ponticello), con
-  sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, embouchure. Horns, trumpets
-  and low brass (each on their own): flutter tongue, growl, fall, cuivré, trills, rip, and straight,
+  half- and whole-step trills, measured rebowing, **whisper** (the bow barely touching, high over the fingerboard),
+  **air only** (toneless), **ice** (fingers brushing over natural harmonics), **ricochet** (a dropped, bouncing bow),
+  **patter** (soft strokes out of step, like rain), bow position (sul tasto ↔ sul ponticello), con sordino. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, air only, **colour trill** (one note, two fingerings),
+  **whistle tones** with soft multiphonics, embouchure. Horns, trumpets
+  and low brass (each on their own): flutter tongue, growl, fall, cuivré, trills, rip, air only, colour trill, and straight,
   cup and harmon mutes. Rate sets tremolo,
   flutter, growl and trill speed. Changing technique while you play crossfades smoothly.
 - **figures**: rhythms each section repeats on the notes it plays, locked to your project tempo:
-  pulse, offbeat, gallop, syncopated (3+3+2), arpeggios that walk through the chord you hold, or a
+  pulse, offbeat, gallop, syncopated (3+3+2), arpeggios that walk through the chord you hold, **portato** (the bow leans into every step
+  without starting the note again), **bariolage** (the bow rocks over four strings through your chord, an open string
+  among them if one fits), or a
   custom rhythm you draw in the graph (click a step for a note, again for an accent). Rate (quarters
   down to sixteenth triplets), stroke length, and shift (to make sections answer each other) per
   section; swing, **lilt** (long and short pairs in eighths and sixteenths, long, short, middling in
@@ -247,6 +252,10 @@ player to player, which is what your own offsets are for.
   alternations (a slur over and back), glides (slow slides) or harmonics now and then above the
   chord. Density and wander per section, speed for all, and Trills: smart (trill techniques go to a
   chord note) or fixed (half and whole steps).
+  **Long notes**, per section, is what players do with a note that is simply held: *waves* (each swells out of silence
+  and back in their own time), *evolve* (each wanders slowly through colours and techniques), *episodes* (nearly
+  everyone holds still, now and then one player does something small), *sinking* (the pitch sags by up to a quarter
+  tone and comes home), *blossom* (straight at first, the vibrato opens late). Amount and pace are shared.
 - **tuning**: see [Tuning](#tuning) below.
 - **shape**: attack, swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
@@ -273,9 +282,15 @@ explained in the line at the bottom as you hover it.
 
 - **Players** are additive: a harmonic series computed with the Chebyshev recurrence
   `sin(kθ) = 2cos θ · sin((k−1)θ) − sin((k−2)θ)` from one quadrature oscillator, eight players at a
-  time with AVX2 (four with SSE on older processors), plus shaped bow and breath noise (deterministic + stochastic modelling, after Serra
+  time with AVX2 (four with SSE on older processors), plus bow and breath noise (deterministic + stochastic modelling, after Serra
   and Smith). Amplitudes are interpolated per sample; partials fade out before Nyquist, so nothing
   aliases.
+- **Bow and breath noise** (`Source/engine/Air.h`) is made by every player for themselves and let through once per
+  vibration, when the string slips or the reed, lips or jet open, because only then does the ear hear it as part of
+  the tone (Chafe, 1990). It also rings for a moment in the string or the pipe. Level and colour of strings,
+  woodwinds and brass are fitted to the CC0 recordings of the
+  [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), those of erhu, viola da gamba, recorder, organ
+  and daegeum to recordings of their own; the others borrow from their nearest relative. No recordings are included.
 - **Techniques** reshape that series the way the physical gesture does: bow position moves a
   low-pass (tasto) or a high boost with a bow-point comb (pont); the sordino lowers and damps the
   bridge resonances; tremolo, flutter and growl modulate each player at its own speed. Extended

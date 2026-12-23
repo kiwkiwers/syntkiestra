@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.9.0
+
+Air
+- Bow and breath noise is new from the ground up. Every player makes their own, in step with the vibration of
+  their string, reed or lips, so it belongs to the tone instead of hissing behind it. Strings, flutes, reeds,
+  brass, voices and free reeds each have their own colour, fitted to recordings.
+- It is much quieter: 10 to 30 dB, depending on the instrument. A quarter of Air is what a microphone hears.
+- Air is lower by default and in every preset that set its own.
+
+Fifteen new ways to play
+- Techniques: whisper, air only, ice, ricochet and patter for strings; air only, colour trill and whistle tones
+  for winds; air only and colour trill for brass. Plucked instruments and singers have their own versions.
+- Long notes, on the texture page: waves, evolve, episodes, sinking and blossom. Held notes change by
+  themselves, every player on their own. Amount and pace are shared by all sections.
+- Figures: portato and bariolage.
+- Harmonize: tintinnabuli, a second voice that only touches the notes of the home chord.
+- The strip above the keyboard has two more sets, quiet techniques and long notes.
+- A new preset category, minimal, with 15 presets.
+
+Projects from older versions open with their old Air setting, which now sounds quieter and more natural.
+Automation of techniques, figures or harmonize recorded with an older version has to be redrawn, because those
+lists have grown.
+
 ## 1.8.0
 
 Three more orchestras, 33 instruments

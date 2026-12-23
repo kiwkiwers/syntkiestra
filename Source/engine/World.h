@@ -36,6 +36,7 @@
 // No recordings are included or played back.
 #pragma once
 #include "Timbre.h"
+#include "Air.h"
 #include <array>
 #include <vector>
 
@@ -85,7 +86,7 @@ struct Def
     float beta;            // bow point (0: none)
     float ripple;          // depth of the fine resonances, dB
     // noise
-    float noise, noiseHz, noiseQ;
+    int airClass; float airDb, airSize;   // the colour (Air.h), louder or softer than it, and the size of the instrument
     // habits
     float vibCents, vibHz, vibVar;   // depth, speed, and how much the depth varies between notes
     float vibAm;           // loudness moving with the vibrato (breath), dB; negative: in opposite phase
@@ -210,97 +211,97 @@ inline const std::array<Def, kInstruments>& defs()
 
 
     static const std::array<Def, kInstruments> d = { {
-        // name, kind, family, ornaments, top | level | tilt soft even beta ripple | noise hz q | vib: cents hz var am delay | attack glide scoop rough breaths | curves
-        { "Symphonic", K_ORCH, STRINGS, O_PLAIN, 127, 0, -6, 3, 0, 0, 0, 1, 3500, 0.7f, 24, 5.5f, 0, 0, 1, 1, 1, 0, 0, 1, {}, {} },
-        { "Gaohu", K_BOWED, STRINGS, O_HUQIN, 127, -0.5f, -5.6f, 3.0f, 0, 0.085f, 7.5f, 3.2f, 3600, 0.9f, 72, 6.1f, 0.5f, 0.6f, 0.75f, 0.8f, 1.35f, 0.75f, 2.4f, 1, hu, huLoud },
-        { "Erhu", K_BOWED, STRINGS, O_HUQIN, 127, 0.0f, -6.0f, 3.2f, 0, 0.09f, 7.5f, 3.4f, 2900, 0.8f, 80, 5.8f, 0.5f, 0.6f, 0.8f, 0.9f, 1.5f, 0.85f, 2.4f, 1, hu, huLoud },
-        { "Zhonghu", K_BOWED, STRINGS, O_HUQIN, 127, 0.5f, -6.2f, 3.2f, 0, 0.095f, 7.0f, 3.2f, 2200, 0.8f, 64, 5.4f, 0.45f, 0.5f, 0.9f, 1.05f, 1.45f, 0.7f, 2.4f, 1, hu, huLoud },
-        { "Gehu", K_BOWED, STRINGS, O_HUQIN, 127, 3.0f, -6.2f, 3.0f, 0, 0.11f, 5.5f, 2.2f, 1500, 0.7f, 42, 5.2f, 0.3f, 0.4f, 1.0f, 1.1f, 1.15f, 0.4f, 1.8f, 1, geh, bowLoud },
-        { "Pipa", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 26, 5.8f, 0.4f, 0, 1.0f, 1, 1, 0.3f, 0, 0, {}, {} },
-        { "Guzheng", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 50, 5.4f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
-        { "Ruan", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 20, 5.4f, 0.4f, 0, 1.0f, 1, 1, 0.2f, 0, 0, {}, {} },
-        { "Dizi", K_FLUTE, WINDS, O_FLUTE, 127, 2.0f, -11.5f, 3.6f, -6.5f, 0, 3.0f, 1.3f, 5200, 0.7f, 18, 5.4f, 0.4f, 3.0f, 0.8f, 0.5f, 0.8f, 0.4f, 2.0f, 1, diz, dizLoud },
-        { "Xiao", K_FLUTE, WINDS, O_FLUTE, 127, 2.0f, -13.0f, 4.0f, -4.0f, 0, 2.5f, 2.1f, 3000, 0.5f, 20, 4.7f, 0.4f, 4.5f, 0.9f, 1.2f, 1.6f, 0.55f, 2.6f, 1, xia, xiaLoud },
-        { "Sheng", K_FREEREED, WINDS, O_PLAIN, 127, 2.5f, -5.4f, 2.4f, 0, 0, 4.5f, 0.28f, 4500, 0.7f, 1.5f, 5.0f, 0.2f, 0.8f, 1.5f, 0.9f, 0.35f, 0, 0.7f, 0.9f, she, sheLoud },
-        { "Suona", K_REED, WINDS, O_REED, 127, 2.5f, -4.0f, 3.4f, 0, 0, 3.0f, 0.4f, 3200, 0.8f, 62, 5.6f, 0.5f, 1.5f, 0.7f, 0.35f, 1.3f, 0.8f, 2.2f, 0.4f, suo, suoLoud },
-        { "Guan", K_REED, WINDS, O_REED, 127, 5.0f, -5.6f, 3.0f, -9.0f, 0, 3.0f, 0.6f, 2300, 0.7f, 60, 5.2f, 0.5f, 1.5f, 0.8f, 0.7f, 1.7f, 0.85f, 2.6f, 0.8f, gua, guaLoud },
-        { "Morin khuur", K_BOWED, STRINGS, O_STEPPE, 127, 0.5f, -6.4f, 2.8f, 0, 0.12f, 7.0f, 4.6f, 1900, 0.5f, 42, 5.3f, 0.5f, 0.8f, 1.0f, 0.95f, 1.35f, 0.6f, 4.6f, 1.2f, mor, bowLoud },
-        { "Ikh khuur", K_BOWED, STRINGS, O_STEPPE, 127, 3.0f, -6.4f, 2.6f, 0, 0.13f, 5.5f, 3.6f, 900, 0.5f, 26, 4.8f, 0.3f, 0.6f, 1.2f, 1.15f, 1.1f, 0.3f, 3.6f, 1.2f, ikh, bowLoud },
-        { "Yatga", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 46, 5.2f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
-        { "Limbe", K_FLUTE, WINDS, O_STEPPE, 127, 1.0f, -10.5f, 3.6f, -2.5f, 0, 2.5f, 1.6f, 4600, 0.6f, 36, 5.0f, 0.5f, 4.0f, 0.7f, 0.7f, 1.4f, 0.6f, 2.6f, 0, lim, dizLoud },
-        { "Ever buree", K_REED, WINDS, O_REED, 76, 5.0f, -6.5f, 3.4f, -3.0f, 0, 2.5f, 0.5f, 1500, 0.7f, 28, 5.0f, 0.4f, 1.5f, 1.0f, 0.9f, 1.4f, 0.5f, 2.0f, 0.8f, eve, eveLoud },
-        { "Throat singers", K_VOICE, WINDS, O_VOICE, 64, 6.5f, -7.5f, 1.6f, 0, 0, 2.5f, 0.55f, 1700, 0.5f, 12, 5.0f, 0.4f, 0.8f, 1.5f, 1.3f, 1.8f, 0.5f, 5.5f, 0.8f, thr, thrLoud },
-        { "Long song", K_VOICE, WINDS, O_VOICE, 84, 5.0f, -7.8f, 2.6f, 0, 0, 2.0f, 0.5f, 2600, 0.5f, 140, 5.1f, 0.4f, 3.2f, 1.0f, 1.1f, 2.0f, 0.8f, 5.0f, 0.8f, lon, thrLoud },
+        // name, kind, family, ornaments, top | level | tilt soft even beta ripple | noise: colour, dB against it, size | vib: cents hz var am delay | attack glide scoop rough breaths | curves
+        { "Symphonic", K_ORCH, STRINGS, O_PLAIN, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 24, 5.5f, 0, 0, 1, 1, 1, 0, 0, 1, {}, {} },
+        { "Gaohu", K_BOWED, STRINGS, O_HUQIN, 127, -0.5f, -5.6f, 3.0f, 0, 0.085f, 7.5f, air::HUQIN, 0, 1.1f, 72, 6.1f, 0.5f, 0.6f, 0.75f, 0.8f, 1.35f, 0.75f, 2.4f, 1, hu, huLoud },
+        { "Erhu", K_BOWED, STRINGS, O_HUQIN, 127, 0.0f, -6.0f, 3.2f, 0, 0.09f, 7.5f, air::HUQIN, 0, 1, 80, 5.8f, 0.5f, 0.6f, 0.8f, 0.9f, 1.5f, 0.85f, 2.4f, 1, hu, huLoud },
+        { "Zhonghu", K_BOWED, STRINGS, O_HUQIN, 127, 0.5f, -6.2f, 3.2f, 0, 0.095f, 7.0f, air::HUQIN, 0, 0.8f, 64, 5.4f, 0.45f, 0.5f, 0.9f, 1.05f, 1.45f, 0.7f, 2.4f, 1, hu, huLoud },
+        { "Gehu", K_BOWED, STRINGS, O_HUQIN, 127, 3.0f, -6.2f, 3.0f, 0, 0.11f, 5.5f, air::HUQIN, -1, 0.6f, 42, 5.2f, 0.3f, 0.4f, 1.0f, 1.1f, 1.15f, 0.4f, 1.8f, 1, geh, bowLoud },
+        { "Pipa", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 26, 5.8f, 0.4f, 0, 1.0f, 1, 1, 0.3f, 0, 0, {}, {} },
+        { "Guzheng", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 50, 5.4f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
+        { "Ruan", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 20, 5.4f, 0.4f, 0, 1.0f, 1, 1, 0.2f, 0, 0, {}, {} },
+        { "Dizi", K_FLUTE, WINDS, O_FLUTE, 127, 2.0f, -11.5f, 3.6f, -6.5f, 0, 3.0f, air::FLUTE, 1, 1.3f, 18, 5.4f, 0.4f, 3.0f, 0.8f, 0.5f, 0.8f, 0.4f, 2.0f, 1, diz, dizLoud },
+        { "Xiao", K_FLUTE, WINDS, O_FLUTE, 127, 2.0f, -13.0f, 4.0f, -4.0f, 0, 2.5f, air::FLUTE, 5, 0.85f, 20, 4.7f, 0.4f, 4.5f, 0.9f, 1.2f, 1.6f, 0.55f, 2.6f, 1, xia, xiaLoud },
+        { "Sheng", K_FREEREED, WINDS, O_PLAIN, 127, 2.5f, -5.4f, 2.4f, 0, 0, 4.5f, air::FREEREED, 1, 1.2f, 1.5f, 5.0f, 0.2f, 0.8f, 1.5f, 0.9f, 0.35f, 0, 0.7f, 0.9f, she, sheLoud },
+        { "Suona", K_REED, WINDS, O_REED, 127, 2.5f, -4.0f, 3.4f, 0, 0, 3.0f, air::REED, 1, 1.2f, 62, 5.6f, 0.5f, 1.5f, 0.7f, 0.35f, 1.3f, 0.8f, 2.2f, 0.4f, suo, suoLoud },
+        { "Guan", K_REED, WINDS, O_REED, 127, 5.0f, -5.6f, 3.0f, -9.0f, 0, 3.0f, air::REED, 2, 0.8f, 60, 5.2f, 0.5f, 1.5f, 0.8f, 0.7f, 1.7f, 0.85f, 2.6f, 0.8f, gua, guaLoud },
+        { "Morin khuur", K_BOWED, STRINGS, O_STEPPE, 127, 0.5f, -6.4f, 2.8f, 0, 0.12f, 7.0f, air::HUQIN, 3, 0.7f, 42, 5.3f, 0.5f, 0.8f, 1.0f, 0.95f, 1.35f, 0.6f, 4.6f, 1.2f, mor, bowLoud },
+        { "Ikh khuur", K_BOWED, STRINGS, O_STEPPE, 127, 3.0f, -6.4f, 2.6f, 0, 0.13f, 5.5f, air::HUQIN, 3, 0.45f, 26, 4.8f, 0.3f, 0.6f, 1.2f, 1.15f, 1.1f, 0.3f, 3.6f, 1.2f, ikh, bowLoud },
+        { "Yatga", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 46, 5.2f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
+        { "Limbe", K_FLUTE, WINDS, O_STEPPE, 127, 1.0f, -10.5f, 3.6f, -2.5f, 0, 2.5f, air::FLUTE, 3, 1.2f, 36, 5.0f, 0.5f, 4.0f, 0.7f, 0.7f, 1.4f, 0.6f, 2.6f, 0, lim, dizLoud },
+        { "Ever buree", K_REED, WINDS, O_REED, 76, 5.0f, -6.5f, 3.4f, -3.0f, 0, 2.5f, air::REED, 0, 0.5f, 28, 5.0f, 0.4f, 1.5f, 1.0f, 0.9f, 1.4f, 0.5f, 2.0f, 0.8f, eve, eveLoud },
+        { "Throat singers", K_VOICE, WINDS, O_VOICE, 64, 6.5f, -7.5f, 1.6f, 0, 0, 2.5f, air::VOICE, 1, 0.8f, 12, 5.0f, 0.4f, 0.8f, 1.5f, 1.3f, 1.8f, 0.5f, 5.5f, 0.8f, thr, thrLoud },
+        { "Long song", K_VOICE, WINDS, O_VOICE, 84, 5.0f, -7.8f, 2.6f, 0, 0, 2.0f, air::VOICE, 1, 1, 140, 5.1f, 0.4f, 3.2f, 1.0f, 1.1f, 2.0f, 0.8f, 5.0f, 0.8f, lon, thrLoud },
         // choirs: tract picks the vocal tract
-        { "Sopranos", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -5.2f, 3.6f, 0, 0, 1.2f, 0.75f, 2400, 0.5f, 34, 5.7f, 0.3f, 0, 0.9f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 59, 0, 0, 1.5f },
-        { "Altos", K_VOICE, WINDS, O_PLAIN, 74, 1.0f, -5.3f, 3.4f, 0, 0, 1.2f, 0.7f, 2200, 0.5f, 32, 5.5f, 0.3f, 0, 0.95f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 53, 1, 0, 1.5f },
-        { "Tenors", K_VOICE, WINDS, O_PLAIN, 69, -1.0f, -5.6f, 3.2f, 0, 0, 1.2f, 0.5f, 2000, 0.5f, 34, 5.5f, 0.3f, 0, 1.0f, 1.1f, 1.35f, 0.12f, 5.5f, 1.0f, {}, voiLoud, 46, 2, 0, 1.4f },
-        { "Basses", K_VOICE, WINDS, O_PLAIN, 62, -1.5f, -5.7f, 3.0f, 0, 0, 1.2f, 0.45f, 1600, 0.5f, 28, 5.2f, 0.3f, 0, 1.1f, 1.2f, 1.3f, 0.10f, 5.5f, 1.0f, {}, voiLoud, 38, 3, 0, 1.4f },
-        { "Trebles", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -6.1f, 3.4f, 0, 0, 1.2f, 0.95f, 2800, 0.5f, 9, 5.6f, 0.3f, 0, 1.2f, 1.1f, 1.2f, 0.08f, 5.5f, 1.1f, {}, voiLoud, 57, 4, 0, 1.6f },
-        { "Balkan voices", K_VOICE, WINDS, O_BALKAN, 76, 0.5f, -4.6f, 2.2f, 0, 0, 1.4f, 0.4f, 3000, 0.5f, 7, 5.6f, 0.4f, 0, 1.4f, 0.75f, 1.0f, 0.55f, 6.0f, 1.0f, {}, voiLoud, 53, 5, 0, 1.1f },
+        { "Sopranos", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -5.2f, 3.6f, 0, 0, 1.2f, air::VOICE, 3, 1.15f, 34, 5.7f, 0.3f, 0, 0.9f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 59, 0, 0, 1.5f },
+        { "Altos", K_VOICE, WINDS, O_PLAIN, 74, 1.0f, -5.3f, 3.4f, 0, 0, 1.2f, air::VOICE, 2, 1.05f, 32, 5.5f, 0.3f, 0, 0.95f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 53, 1, 0, 1.5f },
+        { "Tenors", K_VOICE, WINDS, O_PLAIN, 69, -1.0f, -5.6f, 3.2f, 0, 0, 1.2f, air::VOICE, 1, 0.9f, 34, 5.5f, 0.3f, 0, 1.0f, 1.1f, 1.35f, 0.12f, 5.5f, 1.0f, {}, voiLoud, 46, 2, 0, 1.4f },
+        { "Basses", K_VOICE, WINDS, O_PLAIN, 62, -1.5f, -5.7f, 3.0f, 0, 0, 1.2f, air::VOICE, 0, 0.85f, 28, 5.2f, 0.3f, 0, 1.1f, 1.2f, 1.3f, 0.10f, 5.5f, 1.0f, {}, voiLoud, 38, 3, 0, 1.4f },
+        { "Trebles", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -6.1f, 3.4f, 0, 0, 1.2f, air::VOICE, 5, 1.25f, 9, 5.6f, 0.3f, 0, 1.2f, 1.1f, 1.2f, 0.08f, 5.5f, 1.1f, {}, voiLoud, 57, 4, 0, 1.6f },
+        { "Balkan voices", K_VOICE, WINDS, O_BALKAN, 76, 0.5f, -4.6f, 2.2f, 0, 0, 1.4f, air::VOICE, -3, 1.05f, 7, 5.6f, 0.4f, 0, 1.4f, 0.75f, 1.0f, 0.55f, 6.0f, 1.0f, {}, voiLoud, 53, 5, 0, 1.1f },
         // the old north
-        { "Hardanger fiddle", K_BOWED, STRINGS, O_NORDIC, 127, 0.5f, -5.7f, 2.8f, 0, 0.09f, 6.5f, 3.2f, 3200, 0.7f, 12, 5.6f, 0.5f, 0.3f, 1.3f, 0.8f, 0.9f, 0.35f, 2.2f, 1.2f, hdg, bowLoud, 0, -1, 1.0f, 1 },
-        { "Nyckelharpa", K_BOWED, STRINGS, O_NORDIC, 127, 1.0f, -6.0f, 2.8f, 0, 0.10f, 6.0f, 2.8f, 2600, 0.7f, 8, 5.3f, 0.5f, 0.3f, 1.4f, 0.85f, 0.45f, 0.10f, 1.8f, 1.1f, nyc, bowLoud, 0, -1, 1.2f, 1 },
-        { "Tagelharpa", K_BOWED, STRINGS, O_STEPPE, 127, 1.5f, -6.0f, 2.4f, 0, 0.14f, 7.0f, 6.0f, 1500, 0.5f, 10, 4.8f, 0.5f, 0.4f, 1.4f, 1.0f, 1.2f, 0.45f, 5.6f, 1.3f, tag, bowLoud, 0, -1, 0.15f, 1 },
-        { "Viola da gamba", K_BOWED, STRINGS, O_PLAIN, 127, 2.0f, -6.0f, 2.8f, 0, 0.10f, 5.5f, 2.6f, 1900, 0.6f, 11, 5.1f, 0.4f, 0.4f, 1.3f, 1.05f, 0.9f, 0.10f, 2.0f, 1.0f, gam, bowLoud, 0, -1, 0.3f, 1 },
-        { "Willow flute", K_FLUTE, WINDS, O_NORDIC, 127, 1.5f, -10.0f, 3.6f, -2.0f, 0, 2.5f, 1.9f, 4200, 0.6f, 8, 5.0f, 0.5f, 2.0f, 1.2f, 0.6f, 0.5f, 0.30f, 2.8f, 1.0f, wil, dizLoud, 0, -1, 0, 1 },
-        { "Goat horn", K_REED, WINDS, O_NORDIC, 81, 6.0f, -7.0f, 3.2f, -1.0f, 0, 2.5f, 0.8f, 1700, 0.6f, 12, 5.0f, 0.4f, 1.0f, 1.2f, 0.9f, 1.1f, 0.45f, 3.2f, 0.9f, goa, guaLoud, 0, -1, 0, 1 },
-        { "Lur", K_REED, WINDS, O_NORDIC, 79, 7.0f, -6.5f, 3.4f, 0, 0, 2.5f, 0.45f, 1800, 0.6f, 8, 5.0f, 0.4f, 0.8f, 1.3f, 0.9f, 0.7f, 0.40f, 2.8f, 0.8f, lur, lurLoud, 0, -1, 0, 1 },
-        { "Kantele", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 6, 5.0f, 0.4f, 0, 1.2f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
+        { "Hardanger fiddle", K_BOWED, STRINGS, O_NORDIC, 127, 0.5f, -5.7f, 2.8f, 0, 0.09f, 6.5f, air::VIOLIN, 1, 1, 12, 5.6f, 0.5f, 0.3f, 1.3f, 0.8f, 0.9f, 0.35f, 2.2f, 1.2f, hdg, bowLoud, 0, -1, 1.0f, 1 },
+        { "Nyckelharpa", K_BOWED, STRINGS, O_NORDIC, 127, 1.0f, -6.0f, 2.8f, 0, 0.10f, 6.0f, air::VIOLIN, 1, 0.85f, 8, 5.3f, 0.5f, 0.3f, 1.4f, 0.85f, 0.45f, 0.10f, 1.8f, 1.1f, nyc, bowLoud, 0, -1, 1.2f, 1 },
+        { "Tagelharpa", K_BOWED, STRINGS, O_STEPPE, 127, 1.5f, -6.0f, 2.4f, 0, 0.14f, 7.0f, air::HUQIN, 5, 0.65f, 10, 4.8f, 0.5f, 0.4f, 1.4f, 1.0f, 1.2f, 0.45f, 5.6f, 1.3f, tag, bowLoud, 0, -1, 0.15f, 1 },
+        { "Viola da gamba", K_BOWED, STRINGS, O_PLAIN, 127, 2.0f, -6.0f, 2.8f, 0, 0.10f, 5.5f, air::GAMBA, 0, 1, 11, 5.1f, 0.4f, 0.4f, 1.3f, 1.05f, 0.9f, 0.10f, 2.0f, 1.0f, gam, bowLoud, 0, -1, 0.3f, 1 },
+        { "Willow flute", K_FLUTE, WINDS, O_NORDIC, 127, 1.5f, -10.0f, 3.6f, -2.0f, 0, 2.5f, air::FLUTE, 4, 1.2f, 8, 5.0f, 0.5f, 2.0f, 1.2f, 0.6f, 0.5f, 0.30f, 2.8f, 1.0f, wil, dizLoud, 0, -1, 0, 1 },
+        { "Goat horn", K_REED, WINDS, O_NORDIC, 81, 6.0f, -7.0f, 3.2f, -1.0f, 0, 2.5f, air::REED, 3, 0.6f, 12, 5.0f, 0.4f, 1.0f, 1.2f, 0.9f, 1.1f, 0.45f, 3.2f, 0.9f, goa, guaLoud, 0, -1, 0, 1 },
+        { "Lur", K_REED, WINDS, O_NORDIC, 79, 7.0f, -6.5f, 3.4f, 0, 0, 2.5f, air::TROMBONE, 0, 1.1f, 8, 5.0f, 0.4f, 0.8f, 1.3f, 0.9f, 0.7f, 0.40f, 2.8f, 0.8f, lur, lurLoud, 0, -1, 0, 1 },
+        { "Kantele", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 6, 5.0f, 0.4f, 0, 1.2f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
         // india
-        { "Sarangi", K_BOWED, STRINGS, O_INDIAN, 127, 0.5f, -5.6f, 3.0f, 0, 0.11f, 7.5f, 3.6f, 2300, 0.7f, 34, 5.4f, 0.6f, 0.6f, 1.1f, 0.95f, 2.1f, 0.90f, 3.0f, 1.0f, srg, bowLoud, 0, -1, 1.4f, 1 },
-        { "Esraj", K_BOWED, STRINGS, O_INDIAN, 127, 1.5f, -6.2f, 3.0f, 0, 0.12f, 6.5f, 2.8f, 1700, 0.7f, 26, 5.2f, 0.5f, 0.5f, 1.1f, 1.05f, 1.7f, 0.70f, 2.6f, 1.0f, esr, bowLoud, 0, -1, 1.1f, 1 },
-        { "Bansuri", K_FLUTE, WINDS, O_INDIAN, 127, 2.0f, -12.0f, 4.0f, -2.5f, 0, 2.5f, 2.3f, 3000, 0.5f, 24, 5.0f, 0.5f, 3.5f, 1.0f, 0.95f, 2.4f, 0.80f, 2.8f, 1.0f, ban, xiaLoud, 0, -1, 0, 1 },
-        { "Shehnai", K_REED, WINDS, O_INDIAN, 127, 2.5f, -4.2f, 3.0f, 0, 0, 3.0f, 0.5f, 2600, 0.8f, 30, 5.6f, 0.5f, 1.2f, 0.9f, 0.45f, 1.9f, 0.80f, 2.8f, 0.4f, shn, suoLoud, 0, -1, 0, 1 },
-        { "Harmonium", K_FREEREED, WINDS, O_PLAIN, 127, 3.0f, -4.5f, 1.8f, 2.0f, 0, 5.0f, 0.22f, 2500, 0.6f, 1.0f, 5.0f, 0.2f, 0.4f, 1.5f, 0.8f, 0.25f, 0, 0.6f, 0.5f, har, sheLoud, 0, -1, 0, 1.3f },
-        { "Sitar", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 38, 5.2f, 0.6f, 0, 1.2f, 1, 1.4f, 0.4f, 0, 0, {}, {}, 0, -1, 1.0f, 1 },
-        { "Sarod", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 22, 5.2f, 0.5f, 0, 1.2f, 1, 1.6f, 0.5f, 0, 0, {}, {}, 0, -1, 0.9f, 1 },
-        { "Tanpura", K_PLUCKED, STRINGS, O_PLAIN, 60, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 45, -1, 0, 0.35f },
+        { "Sarangi", K_BOWED, STRINGS, O_INDIAN, 127, 0.5f, -5.6f, 3.0f, 0, 0.11f, 7.5f, air::HUQIN, 0, 0.85f, 34, 5.4f, 0.6f, 0.6f, 1.1f, 0.95f, 2.1f, 0.90f, 3.0f, 1.0f, srg, bowLoud, 0, -1, 1.4f, 1 },
+        { "Esraj", K_BOWED, STRINGS, O_INDIAN, 127, 1.5f, -6.2f, 3.0f, 0, 0.12f, 6.5f, air::HUQIN, 0, 0.75f, 26, 5.2f, 0.5f, 0.5f, 1.1f, 1.05f, 1.7f, 0.70f, 2.6f, 1.0f, esr, bowLoud, 0, -1, 1.1f, 1 },
+        { "Bansuri", K_FLUTE, WINDS, O_INDIAN, 127, 2.0f, -12.0f, 4.0f, -2.5f, 0, 2.5f, air::FLUTE, 5, 0.8f, 24, 5.0f, 0.5f, 3.5f, 1.0f, 0.95f, 2.4f, 0.80f, 2.8f, 1.0f, ban, xiaLoud, 0, -1, 0, 1 },
+        { "Shehnai", K_REED, WINDS, O_INDIAN, 127, 2.5f, -4.2f, 3.0f, 0, 0, 3.0f, air::REED, 0, 1.1f, 30, 5.6f, 0.5f, 1.2f, 0.9f, 0.45f, 1.9f, 0.80f, 2.8f, 0.4f, shn, suoLoud, 0, -1, 0, 1 },
+        { "Harmonium", K_FREEREED, WINDS, O_PLAIN, 127, 3.0f, -4.5f, 1.8f, 2.0f, 0, 5.0f, air::FREEREED, 0, 0.9f, 1.0f, 5.0f, 0.2f, 0.4f, 1.5f, 0.8f, 0.25f, 0, 0.6f, 0.5f, har, sheLoud, 0, -1, 0, 1.3f },
+        { "Sitar", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 38, 5.2f, 0.6f, 0, 1.2f, 1, 1.4f, 0.4f, 0, 0, {}, {}, 0, -1, 1.0f, 1 },
+        { "Sarod", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 22, 5.2f, 0.5f, 0, 1.2f, 1, 1.6f, 0.5f, 0, 0, {}, {}, 0, -1, 0.9f, 1 },
+        { "Tanpura", K_PLUCKED, STRINGS, O_PLAIN, 60, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 45, -1, 0, 0.35f },
         // the middle east
-        { "Ney", K_FLUTE, WINDS, O_MAQAM, 127, 1.5f, -9.0f, 3.8f, 0, 0, 3.0f, 4.2f, 2300, 0.45f, 26, 5.2f, 0.5f, 4.0f, 0.9f, 1.05f, 1.6f, 0.65f, 3.6f, 1.0f, ney, xiaLoud, 0, -1, 0, 1 },
-        { "Duduk", K_REED, WINDS, O_MAQAM, 79, 7.5f, -6.0f, 3.0f, -9.0f, 0, 1.6f, 1.0f, 1700, 0.6f, 40, 4.9f, 0.5f, 1.8f, 0.9f, 1.0f, 1.6f, 0.75f, 2.6f, 0.7f, dud, dudLoud, 0, -1, 0, 1 },
-        { "Zurna", K_REED, WINDS, O_REED, 127, 2.5f, -3.8f, 2.6f, 0, 0, 3.0f, 0.5f, 3300, 0.8f, 26, 5.6f, 0.5f, 1.0f, 1.0f, 0.3f, 1.0f, 0.55f, 3.0f, 0.2f, zur, suoLoud, 0, -1, 0, 1 },
-        { "Kemenche", K_BOWED, STRINGS, O_MAQAM, 127, 0.5f, -5.9f, 3.0f, 0, 0.11f, 6.5f, 3.4f, 2300, 0.7f, 30, 5.5f, 0.6f, 0.6f, 1.0f, 0.95f, 1.6f, 0.75f, 2.8f, 1.0f, kem, bowLoud, 0, -1, 0, 1 },
-        { "Kamancheh", K_BOWED, STRINGS, O_MAQAM, 127, 0.5f, -5.9f, 3.0f, 0, 0.12f, 7.0f, 4.2f, 2000, 0.6f, 26, 5.6f, 0.6f, 0.6f, 1.0f, 0.95f, 1.5f, 0.70f, 3.2f, 1.1f, kmc, bowLoud, 0, -1, 0, 1 },
-        { "Yayli tanbur", K_BOWED, STRINGS, O_MAQAM, 127, 2.0f, -6.0f, 2.8f, 0, 0.12f, 6.0f, 3.0f, 1500, 0.6f, 24, 5.0f, 0.5f, 0.5f, 1.1f, 1.1f, 1.7f, 0.65f, 2.4f, 1.0f, yay, bowLoud, 0, -1, 0.5f, 1 },
-        { "Oud", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 26, 5.4f, 0.5f, 0, 1.0f, 1, 1.2f, 0.45f, 0, 0, {}, {}, 0, -1, 0, 1 },
-        { "Qanun", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 8, 5.4f, 0.5f, 0, 1.0f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.4f, 1 },
+        { "Ney", K_FLUTE, WINDS, O_MAQAM, 127, 1.5f, -9.0f, 3.8f, 0, 0, 3.0f, air::FLUTE, 9, 0.75f, 26, 5.2f, 0.5f, 4.0f, 0.9f, 1.05f, 1.6f, 0.65f, 3.6f, 1.0f, ney, xiaLoud, 0, -1, 0, 1 },
+        { "Duduk", K_REED, WINDS, O_MAQAM, 79, 7.5f, -6.0f, 3.0f, -9.0f, 0, 1.6f, air::REED, 4, 0.6f, 40, 4.9f, 0.5f, 1.8f, 0.9f, 1.0f, 1.6f, 0.75f, 2.6f, 0.7f, dud, dudLoud, 0, -1, 0, 1 },
+        { "Zurna", K_REED, WINDS, O_REED, 127, 2.5f, -3.8f, 2.6f, 0, 0, 3.0f, air::REED, 0, 1.2f, 26, 5.6f, 0.5f, 1.0f, 1.0f, 0.3f, 1.0f, 0.55f, 3.0f, 0.2f, zur, suoLoud, 0, -1, 0, 1 },
+        { "Kemenche", K_BOWED, STRINGS, O_MAQAM, 127, 0.5f, -5.9f, 3.0f, 0, 0.11f, 6.5f, air::HUQIN, 0, 0.85f, 30, 5.5f, 0.6f, 0.6f, 1.0f, 0.95f, 1.6f, 0.75f, 2.8f, 1.0f, kem, bowLoud, 0, -1, 0, 1 },
+        { "Kamancheh", K_BOWED, STRINGS, O_MAQAM, 127, 0.5f, -5.9f, 3.0f, 0, 0.12f, 7.0f, air::HUQIN, 2, 0.8f, 26, 5.6f, 0.6f, 0.6f, 1.0f, 0.95f, 1.5f, 0.70f, 3.2f, 1.1f, kmc, bowLoud, 0, -1, 0, 1 },
+        { "Yayli tanbur", K_BOWED, STRINGS, O_MAQAM, 127, 2.0f, -6.0f, 2.8f, 0, 0.12f, 6.0f, air::HUQIN, -1, 0.65f, 24, 5.0f, 0.5f, 0.5f, 1.1f, 1.1f, 1.7f, 0.65f, 2.4f, 1.0f, yay, bowLoud, 0, -1, 0.5f, 1 },
+        { "Oud", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 26, 5.4f, 0.5f, 0, 1.0f, 1, 1.2f, 0.45f, 0, 0, {}, {}, 0, -1, 0, 1 },
+        { "Qanun", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 8, 5.4f, 0.5f, 0, 1.0f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.4f, 1 },
         // ireland. After the curves: bottom, tract, ringing, spread, extra on the fundamental, steady loudness, grit, beating reeds
-        { "Irish fiddle", K_BOWED, STRINGS, O_IRISH, 127, 2.5f, -5.9f, 2.8f, 0, 0.10f, 6.0f, 3.0f, 3000, 0.7f, 11, 5.4f, 0.6f, 0.3f, 1.6f, 0.7f, 0.8f, 0.45f, 2.0f, 1.3f, fid, bowLoud, 0, -1, 0.1f, 1 },
-        { "Wooden flute", K_FLUTE, WINDS, O_IRISH, 98, 2.0f, -8.0f, 4.0f, 1.5f, 0, 2.5f, 2.2f, 2200, 0.5f, 11, 4.9f, 0.5f, 3.0f, 1.5f, 0.6f, 0.45f, 0.35f, 2.2f, 1.0f, irf, irfLoud, 60, -1, 0, 1 },
-        { "Tin whistle", K_FLUTE, WINDS, O_IRISH, 98, 2.0f, -8.0f, 2.2f, -2.0f, 0, 2.5f, 1.9f, 5200, 0.6f, 13, 5.2f, 0.5f, 0.8f, 1.5f, 0.35f, 0.35f, 0.35f, 1.7f, 1.1f, whi, dizLoud, 74, -1, 0, 1, 7.0f },
-        { "Low whistle", K_FLUTE, WINDS, O_IRISH, 86, 1.5f, -8.5f, 3.0f, -1.0f, 0, 2.5f, 3.2f, 3000, 0.5f, 14, 4.9f, 0.5f, 1.6f, 1.4f, 0.6f, 0.7f, 0.60f, 2.2f, 1.0f, whi, dizLoud, 62, -1, 0, 1, 5.0f },
-        { "Uilleann pipes", K_REED, WINDS, O_IRISH, 86, -2.5f, -6.0f, 1.2f, 0, 0, 3.0f, 0.28f, 3000, 0.7f, 13, 5.4f, 0.6f, 0.2f, 1.7f, 0.3f, 0.25f, 0.40f, 1.4f, 0, uil, uilLoud, 62, -1, 0, 0.4f, 0, 0.9f },
-        { "Concertina", K_FREEREED, WINDS, O_IRISH, 127, 1.5f, -5.6f, 2.2f, -1.0f, 0, 4.5f, 0.20f, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 0.45f, 0.2f, 0, 0.6f, 0.7f, cto, sheLoud, 0, -1, 0, 0.8f, 0, 0.2f },
-        { "Button accordion", K_FREEREED, WINDS, O_IRISH, 127, 5.0f, -4.6f, 1.8f, 0, 0, 4.0f, 0.22f, 3000, 0.7f, 0, 5.0f, 0, 0, 1.0f, 0.5f, 0.2f, 0, 0.6f, 0.6f, acc, sheLoud, 0, -1, 0, 1, 0, 0.15f, 0, 9.0f },
-        { "Wire-strung harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 0.8f },
-        { "Lever harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.35f, 0.8f },
-        { "Bouzouki", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 6, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.15f, 1 },
-        { "Tenor banjo", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 5, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
-        { "Sean-nos singer", K_VOICE, WINDS, O_NORDIC, 76, -3.0f, -5.4f, 2.8f, 0, 0, 1.4f, 0.55f, 2400, 0.5f, 6, 5.2f, 0.5f, 0, 1.6f, 0.9f, 1.4f, 0.40f, 5.0f, 1.0f, {}, voiLoud, 52, 6, 0, 1.2f },
+        { "Irish fiddle", K_BOWED, STRINGS, O_IRISH, 127, 2.5f, -5.9f, 2.8f, 0, 0.10f, 6.0f, air::VIOLIN, 1, 1, 11, 5.4f, 0.6f, 0.3f, 1.6f, 0.7f, 0.8f, 0.45f, 2.0f, 1.3f, fid, bowLoud, 0, -1, 0.1f, 1 },
+        { "Wooden flute", K_FLUTE, WINDS, O_IRISH, 98, 2.0f, -8.0f, 4.0f, 1.5f, 0, 2.5f, air::FLUTE, 4, 0.75f, 11, 4.9f, 0.5f, 3.0f, 1.5f, 0.6f, 0.45f, 0.35f, 2.2f, 1.0f, irf, irfLoud, 60, -1, 0, 1 },
+        { "Tin whistle", K_FLUTE, WINDS, O_IRISH, 98, 2.0f, -8.0f, 2.2f, -2.0f, 0, 2.5f, air::PIPE, 4, 1.6f, 13, 5.2f, 0.5f, 0.8f, 1.5f, 0.35f, 0.35f, 0.35f, 1.7f, 1.1f, whi, dizLoud, 74, -1, 0, 1, 7.0f },
+        { "Low whistle", K_FLUTE, WINDS, O_IRISH, 86, 1.5f, -8.5f, 3.0f, -1.0f, 0, 2.5f, air::PIPE, 7, 1, 14, 4.9f, 0.5f, 1.6f, 1.4f, 0.6f, 0.7f, 0.60f, 2.2f, 1.0f, whi, dizLoud, 62, -1, 0, 1, 5.0f },
+        { "Uilleann pipes", K_REED, WINDS, O_IRISH, 86, -2.5f, -6.0f, 1.2f, 0, 0, 3.0f, air::REED, -3, 1, 13, 5.4f, 0.6f, 0.2f, 1.7f, 0.3f, 0.25f, 0.40f, 1.4f, 0, uil, uilLoud, 62, -1, 0, 0.4f, 0, 0.9f },
+        { "Concertina", K_FREEREED, WINDS, O_IRISH, 127, 1.5f, -5.6f, 2.2f, -1.0f, 0, 4.5f, air::FREEREED, 0, 1.2f, 0, 5.0f, 0, 0, 1.0f, 0.45f, 0.2f, 0, 0.6f, 0.7f, cto, sheLoud, 0, -1, 0, 0.8f, 0, 0.2f },
+        { "Button accordion", K_FREEREED, WINDS, O_IRISH, 127, 5.0f, -4.6f, 1.8f, 0, 0, 4.0f, air::FREEREED, 0, 1, 0, 5.0f, 0, 0, 1.0f, 0.5f, 0.2f, 0, 0.6f, 0.6f, acc, sheLoud, 0, -1, 0, 1, 0, 0.15f, 0, 9.0f },
+        { "Wire-strung harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 0.8f },
+        { "Lever harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.35f, 0.8f },
+        { "Bouzouki", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 6, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0.15f, 1 },
+        { "Tenor banjo", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 5, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
+        { "Sean-nos singer", K_VOICE, WINDS, O_NORDIC, 76, -3.0f, -5.4f, 2.8f, 0, 0, 1.4f, air::VOICE, 2, 1, 6, 5.2f, 0.5f, 0, 1.6f, 0.9f, 1.4f, 0.40f, 5.0f, 1.0f, {}, voiLoud, 52, 6, 0, 1.2f },
         // korea
-        { "Haegeum", K_BOWED, STRINGS, O_KOREAN, 127, 0.5f, -5.4f, 2.8f, 0, 0.13f, 7.0f, 5.0f, 2600, 0.7f, 95, 4.1f, 0.5f, 0.9f, 1.3f, 0.9f, 1.7f, 0.80f, 4.0f, 1.1f, hae, bowLoud },
-        { "Ajaeng", K_BOWED, STRINGS, O_KOREAN, 127, 1.5f, -5.6f, 2.4f, 0, 0.12f, 6.5f, 7.0f, 1500, 0.5f, 82, 4.1f, 0.5f, 0.7f, 1.4f, 1.1f, 1.4f, 0.60f, 5.5f, 1.1f, aja, bowLoud, 0, -1, 0.15f, 1, 0, 0, 0.05f },
-        { "Gayageum", K_PLUCKED, STRINGS, O_KOREAN, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 75, 4.5f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 0, -1, 0.2f, 1 },
-        { "Geomungo", K_PLUCKED, STRINGS, O_KOREAN, 64, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 70, 4.2f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 34, -1, 0, 1 },
-        { "Daegeum", K_FLUTE, WINDS, O_KOREAN, 93, 1.5f, -6.0f, 3.0f, -2.0f, 0, 3.0f, 2.4f, 1900, 0.5f, 60, 4.6f, 0.5f, 4.0f, 1.4f, 0.9f, 1.3f, 0.70f, 3.0f, 1.0f, dae, daeLoud, 58, -1, 0, 1 },
-        { "Danso", K_FLUTE, WINDS, O_KOREAN, 100, 2.5f, -8.5f, 3.0f, -2.0f, 0, 2.5f, 2.3f, 3600, 0.5f, 40, 4.6f, 0.5f, 3.0f, 1.4f, 0.8f, 1.1f, 0.60f, 2.8f, 1.0f, xia, xiaLoud, 67, -1, 0, 1, 5.0f },
-        { "Piri", K_REED, WINDS, O_KOREAN, 82, 4.0f, -5.0f, 2.8f, -7.0f, 0, 3.0f, 0.7f, 2600, 0.7f, 78, 4.5f, 0.5f, 1.5f, 1.3f, 0.8f, 1.5f, 0.80f, 3.0f, 0.8f, pir, guaLoud, 56, -1, 0, 1 },
-        { "Taepyeongso", K_REED, WINDS, O_KOREAN, 96, 3.5f, -4.0f, 2.8f, 0, 0, 3.0f, 0.5f, 3300, 0.8f, 85, 4.8f, 0.5f, 1.2f, 1.1f, 0.4f, 1.3f, 0.75f, 2.8f, 0.4f, tae, suoLoud, 62, -1, 0, 1 },
-        { "Pansori voice", K_VOICE, WINDS, O_KOREAN, 70, -4.0f, -4.8f, 2.2f, 0, 0, 1.8f, 1.5f, 2200, 0.5f, 100, 4.4f, 0.5f, 0.8f, 1.4f, 0.7f, 1.7f, 0.85f, 9.0f, 1.0f, {}, voiLoud, 43, 7, 0, 1.2f, 0, 0, 0.4f },
+        { "Haegeum", K_BOWED, STRINGS, O_KOREAN, 127, 0.5f, -5.4f, 2.8f, 0, 0.13f, 7.0f, air::HUQIN, 4, 0.95f, 95, 4.1f, 0.5f, 0.9f, 1.3f, 0.9f, 1.7f, 0.80f, 4.0f, 1.1f, hae, bowLoud },
+        { "Ajaeng", K_BOWED, STRINGS, O_KOREAN, 127, 1.5f, -5.6f, 2.4f, 0, 0.12f, 6.5f, air::HUQIN, 6, 0.55f, 82, 4.1f, 0.5f, 0.7f, 1.4f, 1.1f, 1.4f, 0.60f, 5.5f, 1.1f, aja, bowLoud, 0, -1, 0.15f, 1, 0, 0, 0.05f },
+        { "Gayageum", K_PLUCKED, STRINGS, O_KOREAN, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 75, 4.5f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 0, -1, 0.2f, 1 },
+        { "Geomungo", K_PLUCKED, STRINGS, O_KOREAN, 64, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 70, 4.2f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 34, -1, 0, 1 },
+        { "Daegeum", K_FLUTE, WINDS, O_KOREAN, 93, 1.5f, -6.0f, 3.0f, -2.0f, 0, 3.0f, air::FLUTE, 4, 0.75f, 60, 4.6f, 0.5f, 4.0f, 1.4f, 0.9f, 1.3f, 0.70f, 3.0f, 1.0f, dae, daeLoud, 58, -1, 0, 1 },
+        { "Danso", K_FLUTE, WINDS, O_KOREAN, 100, 2.5f, -8.5f, 3.0f, -2.0f, 0, 2.5f, air::FLUTE, 5, 1.1f, 40, 4.6f, 0.5f, 3.0f, 1.4f, 0.8f, 1.1f, 0.60f, 2.8f, 1.0f, xia, xiaLoud, 67, -1, 0, 1, 5.0f },
+        { "Piri", K_REED, WINDS, O_KOREAN, 82, 4.0f, -5.0f, 2.8f, -7.0f, 0, 3.0f, air::REED, 2, 0.9f, 78, 4.5f, 0.5f, 1.5f, 1.3f, 0.8f, 1.5f, 0.80f, 3.0f, 0.8f, pir, guaLoud, 56, -1, 0, 1 },
+        { "Taepyeongso", K_REED, WINDS, O_KOREAN, 96, 3.5f, -4.0f, 2.8f, 0, 0, 3.0f, air::REED, 0, 1.2f, 85, 4.8f, 0.5f, 1.2f, 1.1f, 0.4f, 1.3f, 0.75f, 2.8f, 0.4f, tae, suoLoud, 62, -1, 0, 1 },
+        { "Pansori voice", K_VOICE, WINDS, O_KOREAN, 70, -4.0f, -4.8f, 2.2f, 0, 0, 1.8f, air::VOICE, 7, 0.95f, 100, 4.4f, 0.5f, 0.8f, 1.4f, 0.7f, 1.7f, 0.85f, 9.0f, 1.0f, {}, voiLoud, 43, 7, 0, 1.2f, 0, 0, 0.4f },
         // the middle ages
-        { "Vielle", K_BOWED, STRINGS, O_MEDIEVAL, 127, 1.0f, -6.0f, 2.8f, 0, 0.11f, 6.0f, 3.8f, 2300, 0.6f, 5, 5.0f, 0.5f, 0.3f, 1.6f, 1.0f, 0.8f, 0.15f, 2.6f, 1.2f, vie, bowLoud, 0, -1, 0.15f, 1 },
-        { "Rebec", K_BOWED, STRINGS, O_MEDIEVAL, 127, 0.0f, -5.6f, 2.8f, 0, 0.12f, 6.5f, 4.2f, 2600, 0.7f, 6, 5.2f, 0.5f, 0.3f, 1.5f, 0.8f, 0.8f, 0.20f, 2.8f, 1.2f, reb, bowLoud },
-        { "Hurdy-gurdy", K_BOWED, STRINGS, O_MEDIEVAL, 86, 0.5f, -5.2f, 1.2f, 0, 0.08f, 6.0f, 2.4f, 3000, 0.6f, 4, 5.5f, 0.5f, 0.2f, 1.5f, 0.5f, 0.3f, 0, 3.0f, 0, hur, bowLoud, 55, -1, 0.4f, 0.6f, 0, 0.7f, 0.06f },
-        { "Recorder", K_FLUTE, WINDS, O_MEDIEVAL, 98, 2.5f, -6.0f, 2.2f, -11.0f, 0, 3.0f, 0.9f, 3000, 0.5f, 4, 4.6f, 0.5f, 2.0f, 1.6f, 0.4f, 0.3f, 0.10f, 1.6f, 1.1f, rec, sheLoud, 53, -1, 0, 1, 9.0f },
-        { "Shawm", K_REED, WINDS, O_MEDIEVAL, 90, 4.5f, -4.4f, 2.4f, 0, 0, 3.5f, 0.5f, 3000, 0.8f, 9, 5.4f, 0.5f, 1.0f, 1.3f, 0.4f, 0.35f, 0.30f, 2.4f, 0.6f, sha, suoLoud, 48, -1, 0, 1, 0, 0.3f },
-        { "Crumhorn", K_REED, WINDS, O_MEDIEVAL, 77, 5.0f, -5.4f, 0.8f, -10.0f, 0, 1.6f, 0.3f, 3000, 0.7f, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.25f, 0, 1.4f, 0.8f, cru, {}, 41, -1, 0, 1, 0, 0.85f },
-        { "Bagpipe", K_REED, WINDS, O_MEDIEVAL, 81, 1.0f, -5.3f, 0.8f, 0, 0, 3.0f, 0.3f, 3000, 0.7f, 2, 5.4f, 0.5f, 0, 1.5f, 0.3f, 0.25f, 0, 1.8f, 0, bag, uilLoud, 62, -1, 0, 0.6f, 0, 0.95f },
-        { "Portative organ", K_FLUTE, WINDS, O_PLAIN, 127, 7.5f, -8.5f, 0.6f, -3.0f, 0, 6.0f, 0.45f, 2600, 0.5f, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.2f, 0, 0.5f, 0.25f, por, {}, 0, -1, 0, 0.7f, 4.0f, 0.95f },
-        { "Psaltery", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
-        { "Lute", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 10, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
-        { "Bray harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, 0, 3500, 0.7f, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.3f, 0.8f },
-        { "Chant voices", K_VOICE, WINDS, O_PLAIN, 67, -3.0f, -5.8f, 3.0f, 0, 0, 1.2f, 0.45f, 1700, 0.5f, 5, 5.2f, 0.3f, 0, 1.6f, 1.2f, 1.5f, 0.08f, 5.0f, 1.0f, {}, voiLoud, 43, 3, 0, 1.3f },
+        { "Vielle", K_BOWED, STRINGS, O_MEDIEVAL, 127, 1.0f, -6.0f, 2.8f, 0, 0.11f, 6.0f, air::VIOLIN, 2, 0.85f, 5, 5.0f, 0.5f, 0.3f, 1.6f, 1.0f, 0.8f, 0.15f, 2.6f, 1.2f, vie, bowLoud, 0, -1, 0.15f, 1 },
+        { "Rebec", K_BOWED, STRINGS, O_MEDIEVAL, 127, 0.0f, -5.6f, 2.8f, 0, 0.12f, 6.5f, air::VIOLIN, 3, 0.95f, 6, 5.2f, 0.5f, 0.3f, 1.5f, 0.8f, 0.8f, 0.20f, 2.8f, 1.2f, reb, bowLoud },
+        { "Hurdy-gurdy", K_BOWED, STRINGS, O_MEDIEVAL, 86, 0.5f, -5.2f, 1.2f, 0, 0.08f, 6.0f, air::VIOLIN, 0, 0.9f, 4, 5.5f, 0.5f, 0.2f, 1.5f, 0.5f, 0.3f, 0, 3.0f, 0, hur, bowLoud, 55, -1, 0.4f, 0.6f, 0, 0.7f, 0.06f },
+        { "Recorder", K_FLUTE, WINDS, O_MEDIEVAL, 98, 2.5f, -6.0f, 2.2f, -11.0f, 0, 3.0f, air::PIPE, 0, 1, 4, 4.6f, 0.5f, 2.0f, 1.6f, 0.4f, 0.3f, 0.10f, 1.6f, 1.1f, rec, sheLoud, 53, -1, 0, 1, 9.0f },
+        { "Shawm", K_REED, WINDS, O_MEDIEVAL, 90, 4.5f, -4.4f, 2.4f, 0, 0, 3.5f, air::REED, 0, 1, 9, 5.4f, 0.5f, 1.0f, 1.3f, 0.4f, 0.35f, 0.30f, 2.4f, 0.6f, sha, suoLoud, 48, -1, 0, 1, 0, 0.3f },
+        { "Crumhorn", K_REED, WINDS, O_MEDIEVAL, 77, 5.0f, -5.4f, 0.8f, -10.0f, 0, 1.6f, air::REED, -4, 1, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.25f, 0, 1.4f, 0.8f, cru, {}, 41, -1, 0, 1, 0, 0.85f },
+        { "Bagpipe", K_REED, WINDS, O_MEDIEVAL, 81, 1.0f, -5.3f, 0.8f, 0, 0, 3.0f, air::REED, -3, 1, 2, 5.4f, 0.5f, 0, 1.5f, 0.3f, 0.25f, 0, 1.8f, 0, bag, uilLoud, 62, -1, 0, 0.6f, 0, 0.95f },
+        { "Portative organ", K_FLUTE, WINDS, O_PLAIN, 127, 7.5f, -8.5f, 0.6f, -3.0f, 0, 6.0f, air::PIPE, -4, 1, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.2f, 0, 0.5f, 0.25f, por, {}, 0, -1, 0, 0.7f, 4.0f, 0.95f },
+        { "Psaltery", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
+        { "Lute", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 10, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
+        { "Bray harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.3f, 0.8f },
+        { "Chant voices", K_VOICE, WINDS, O_PLAIN, 67, -3.0f, -5.8f, 3.0f, 0, 0, 1.2f, air::VOICE, 0, 0.85f, 5, 5.2f, 0.3f, 0, 1.6f, 1.2f, 1.5f, 0.08f, 5.0f, 1.0f, {}, voiLoud, 43, 3, 0, 1.3f },
     } };
     return d;
 }
@@ -519,7 +520,7 @@ inline void droneSpectrum (int id, const SpecIn& in, const Player& pl, float bod
     const float norm = 1.0f / std::max (sum, 1.0e-12f);
     for (int k = 0; k < K; ++k) o.a[k] = std::sqrt (p[k] * norm);
     for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
-    o.K = K; o.levelDb = d.levelDb - (id == HURDY ? 5.0f : 3.0f) + (id == HURDY ? 8.0f * pl.buzz : 0.0f); o.noise = d.noise * 0.6f + (id == HURDY ? 2.2f * pl.buzz : 0.0f); o.vibScale = 0.0f; o.noiseHz = d.noiseHz; o.noiseQ = d.noiseQ;
+    o.K = K; o.levelDb = d.levelDb - (id == HURDY ? 5.0f : 3.0f) + (id == HURDY ? 8.0f * pl.buzz : 0.0f); o.toneDb = o.airMin = o.airRing = o.airOpen = 0.0f; o.noise = 0.6f + (id == HURDY ? 1.2f * pl.buzz : 0.0f); o.vibScale = 0.0f; o.airTop = 0.0f;
 }
 
 // Spectrum of one player, normalised to unit power. bodyAmt scales the response (0.5: as measured).
@@ -533,7 +534,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     int K = (int) std::floor (nyq / std::max (in.f0, 1.0f));
     K = std::max (1, std::min (K, std::min (in.kCap >= 40 ? kMaxPartials : in.kCap, kMaxPartials)));
     const float A = in.techAmt;
-    o.K = K; o.levelDb = d.levelDb; o.noise = d.noise; o.vibScale = 1.0f; o.noiseHz = d.noiseHz; o.noiseQ = d.noiseQ;
+    o.plain(); o.K = K; o.levelDb = d.levelDb;
 
     float tilt = d.tilt - d.soft * (1.0f - in.dyn) + 2.4f * in.colour + 3.0f * in.bite + pl.jitter;   // dB per octave
     float even = d.even, beta = d.beta, combDepth = 0.55f, tasto = 0.0f, pont = 0.0f, lp = 1000.0f;
@@ -541,18 +542,23 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     if (d.kind == K_BOWED)
     {
         tasto = clamp01 ((0.5f - in.pos) * 2.0f); pont = clamp01 ((in.pos - 0.5f) * 2.0f);
-        o.noise *= 1.0f + 1.4f * pont;
+        o.noise *= 1.0f + 1.4f * pont; o.airTop = 0.45f * pont - 0.25f * tasto;
         switch (in.tech)
         {
-            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.85f * A); tilt -= 3.0f * A; o.noise *= 1.0f + 0.7f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
+            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.85f * A); tilt -= 3.0f * A; o.noise *= 1.0f + 0.9f * A; o.airTop += 0.35f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
             case tech::S_COLLEGNO:  wood = true; o.noise *= 1.0f - 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
             case tech::S_TREMOLO:   o.noise *= 1.0f + 0.25f * A; break;
             case tech::S_HARMONICS: pure = true; o.noise *= 1.0f - 0.5f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.75f * A; break;
             case tech::S_PIZZ:      pizz = true; o.noise *= 1.0f - 0.9f * A; o.vibScale = 1.0f - 0.6f * A; break;
+            case tech::S_WHISPER:   tasto = std::max (tasto, A); tilt -= 6.0f * A; o.noise *= 1.0f + 2.0f * A; o.airMin = 0.35f * A; o.airTop -= 0.3f * A; o.airRing = 0.2f * A; o.levelDb -= 8.0f * A; o.vibScale = 1.0f - 0.7f * A; break;
+            case tech::S_AIR:       o.onlyAir (A, 27.0f, 10.0f, 0.35f); break;
+            case tech::S_ICE:       pure = true; o.noise *= 1.0f - 0.5f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
+            case tech::S_RICOCHET:  o.noise *= 1.0f + 0.8f * A; break;
+            case tech::S_PATTER:    tasto = std::max (tasto, 0.45f * A); tilt -= 1.5f * A; o.noise *= 1.0f + 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
             default: break;
         }
         if (in.sordino > 0.0f) { tilt -= 2.6f * in.sordino; o.levelDb -= 3.5f * in.sordino; o.noise *= 1.0f - 0.3f * in.sordino; }
-        if (tasto > 0.0f) lp = lerpf (60.0f, 3.2f, std::pow (tasto, 0.7f));
+        if (tasto > 0.0f) lp = lerpf (60.0f, in.tech == tech::S_WHISPER ? lerpf (3.2f, 1.6f, A) : 3.2f, std::pow (tasto, 0.7f));
         beta = lerpf (beta, 0.045f, pont);
         combDepth += 0.25f * pont;
     }
@@ -562,8 +568,10 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
         switch (in.tech)
         {
             case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
-            case tech::W_BREATHY: tilt -= 4.0f * A; o.noise *= 1.0f + 2.2f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
+            case tech::W_BREATHY: tilt -= 4.0f * A; o.noise *= 1.0f + 3.0f * A; o.airTop = 0.25f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
             case tech::W_GROWL:   tilt += 1.5f * A; o.noise *= 1.0f + 0.3f * A; break;
+            case tech::W_AIR:     o.onlyAir (A, d.kind == K_VOICE ? 40.0f : 24.0f, d.kind == K_VOICE ? 12.0f : 20.0f, d.kind == K_VOICE ? 0.0f : 0.24f); break;
+            case tech::W_WHISTLE: o.noise *= 1.0f + 1.6f * A; o.airMin = 0.25f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
             default: break;
         }
     }
@@ -575,9 +583,9 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     const bool sings = d.tract >= 0;
     if (sings)
     {
-        float lv = 0.0f, nz = 2000.0f;
+        float lv = 0.0f, nz = 2200.0f;
         tractResponse (d.tract, pl.vowel, in.f0, std::exp2 (pl.shift / (float) kBinsPerOct), pl.who, K, sung, lv, nz);
-        o.levelDb += lv; o.noiseHz = nz;
+        o.levelDb += lv; o.airTop = 0.6f * std::log2 (nz / 2200.0f);
     }
     const float cb = 2.0f * std::cos (kPi * beta);
     float sm2 = 0.0f, sm1 = std::sin (kPi * beta);
@@ -639,7 +647,7 @@ inline void morphSpectra (const SpecOut& a, const SpecOut& b, float x, SpecOut& 
     for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
     o.K = K;
     o.levelDb = lerpf (a.levelDb, b.levelDb, x); o.noise = lerpf (a.noise, b.noise, x); o.vibScale = lerpf (a.vibScale, b.vibScale, x);
-    o.noiseHz = a.noiseHz * std::pow (b.noiseHz / a.noiseHz, x); o.noiseQ = lerpf (a.noiseQ, b.noiseQ, x);
+    o.airTop = lerpf (a.airTop, b.airTop, x); o.toneDb = lerpf (a.toneDb, b.toneDb, x); o.airMin = lerpf (a.airMin, b.airMin, x); o.airRing = lerpf (a.airRing, b.airRing, x); o.airOpen = lerpf (a.airOpen, b.airOpen, x);
 }
 
 // ---------------------------------------------------------------- throat singing: which overtone a key picks

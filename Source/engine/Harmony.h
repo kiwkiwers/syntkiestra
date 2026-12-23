@@ -73,9 +73,21 @@ inline int chooseChord (int melodyPc, Key k, int prevDeg)
 
 // One finger -> a chord under it. Returns how many notes it wrote below the melody (ascending).
 // harm: H_THIRDS one note under the melody, H_TRIADS two, H_FULL two plus the root in the bass.
-inline int harmonize (int melody, int harm, Key k, int& prevDeg, int* out)
+inline int harmonize (int melody, int harm, Key k, int& prevDeg, int* out, unsigned turn = 0)
 {
     if (harm == H_OFF) return 0;
+    if (harm == H_TINTINNABULI)
+    {   // Paert's second voice: it only ever sounds the notes of the home chord. Under one note of the
+        // melody the nearest of them, under the next one the second nearest
+        const int third = kScale[k.scale][2], fifth = kScale[k.scale][4];
+        int skip = (int) (turn & 1u);
+        for (int m = melody - 1; m > melody - 14; --m)
+        {
+            const int d = pcOf (m - k.tonic);
+            if ((d == 0 || d == third || d == fifth) && skip-- == 0) { out[0] = m; return 1; }
+        }
+        return 0;
+    }
     const int pc = pcOf (melody);
     int deg = inScale (pc, k) ? chooseChord (pc, k, prevDeg) : prevDeg;
     if (deg < 0) return 0;

@@ -67,6 +67,8 @@ enum P : int
     CM7, CD7, CW7,
     CM8, CD8, CW8,
     CMSPEED, TRILLS,
+    // long notes, section by section, how much and how fast
+    LN0, LN1, LN2, LN3, LN4, LN5, LN6, LN7, LN8, LNAMT, LNSPEED,
     // instruments: which orchestra, a second one to morph to, and exceptions for single sections
     WORLD, WORLD2, WMORPH, IDIOM, HETERO, OVERTONE, VOWEL, RINGING, BUZZ, DRONES, LILT,
     IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8,
@@ -140,6 +142,7 @@ constexpr int kFshiftIndex[kNumSections] = { FSHIFT0, FSHIFT1, FSHIFT2, FSHIFT3,
 constexpr int kCmIndex[kNumSections]    = { CM0, CM1, CM2, CM3, CM4, CM5, CM6, CM7, CM8 };
 constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, CD7, CD8 };
 constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8 };
+constexpr int kLnIndex[kNumSections]    = { LN0, LN1, LN2, LN3, LN4, LN5, LN6, LN7, LN8 };
 constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8 };   // 0: as the orchestra, then world::Id + 1
 constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8 };
 
@@ -151,9 +154,9 @@ constexpr bool inList (int i, const int (&list)[N]) { for (size_t k = 0; k < N; 
 // Technique choice indices per family
 namespace tech
 {
-    enum Strings { S_NORMALE, S_FLAUTANDO, S_COLLEGNO, S_TREMOLO, S_HARMONICS, S_PIZZ, S_TRILL_H, S_TRILL_W, S_REBOW };
-    enum Winds   { W_NORMALE, W_FLUTTER, W_BREATHY, W_GROWL, W_CLICKS, W_TRILL_H, W_TRILL_W };
-    enum Brass   { B_NORMALE, B_FLUTTER, B_GROWL, B_FALL, B_CUIVRE, B_TRILL_H, B_TRILL_W, B_RIP };
+    enum Strings { S_NORMALE, S_FLAUTANDO, S_COLLEGNO, S_TREMOLO, S_HARMONICS, S_PIZZ, S_TRILL_H, S_TRILL_W, S_REBOW, S_WHISPER, S_AIR, S_ICE, S_RICOCHET, S_PATTER };
+    enum Winds   { W_NORMALE, W_FLUTTER, W_BREATHY, W_GROWL, W_CLICKS, W_TRILL_H, W_TRILL_W, W_AIR, W_COLOUR, W_WHISTLE };
+    enum Brass   { B_NORMALE, B_FLUTTER, B_GROWL, B_FALL, B_CUIVRE, B_TRILL_H, B_TRILL_W, B_RIP, B_AIR, B_COLOUR };
     enum BrassMute { M_OPEN, M_STRAIGHT, M_CUP, M_HARMON };
 
     // Keyswitches: nine slots, mapped to the closest technique of each family
@@ -168,6 +171,17 @@ namespace tech
         { S_TRILL_H,   W_TRILL_H,  B_TRILL_H },   // trill, half step
         { S_TRILL_W,   W_TRILL_W,  B_TRILL_W },   // trill, whole step
         { S_REBOW,     W_NORMALE,  B_RIP },       // rebow / rip
+    };
+    // the quiet ones: how an instrument of another family plays them, and what the strip in the interface sets
+    constexpr int kTextures = 7;
+    constexpr int kTextureMap[kTextures][3] = {
+        { S_WHISPER,   W_BREATHY,  B_AIR },       // whisper
+        { S_AIR,       W_AIR,      B_AIR },       // air only
+        { S_ICE,       W_WHISTLE,  B_NORMALE },   // ice / whistle tones
+        { S_RICOCHET,  W_NORMALE,  B_NORMALE },   // ricochet
+        { S_PATTER,    W_FLUTTER,  B_NORMALE },   // patter
+        { S_NORMALE,   W_COLOUR,   B_COLOUR },    // colour trill
+        { S_NORMALE,   W_WHISTLE,  B_NORMALE },   // whistle tones
     };
 }
 
@@ -197,21 +211,24 @@ namespace texture
     enum Trills { SMART, FIXED };
 }
 
+// Long notes: what a player does with a note that is simply held
+namespace longnote { enum { STILL, WAVES, EVOLVE, EPISODES, SINKING, BLOSSOM }; inline float speed (float v) { return std::pow (2.0f, (v - 0.5f) * 4.0f); } }
+
 namespace drone { enum { LOW, KEY, OFF }; }   // what the drones of pipes and hurdy-gurdies stand on
 namespace overtone { enum { PLAYED, WANDER, OFF }; }   // where the throat singers' melody comes from
 
 namespace figure
 {
-    enum { OFF, PULSE, OFFBEAT, GALLOP, SYNCOPATED, ARP_UP, ARP_UPDOWN, CUSTOM };
-    constexpr int kCount = 8;
-    constexpr unsigned kPattern[kCount] = { 0x0000u, 0xFFFFu, 0xAAAAu, 0xDDDDu, 0x4949u, 0xFFFFu, 0xFFFFu, 0x0000u };
+    enum { OFF, PULSE, OFFBEAT, GALLOP, SYNCOPATED, ARP_UP, ARP_UPDOWN, CUSTOM, PORTATO, BARIOLAGE };
+    constexpr int kCount = 10;
+    constexpr unsigned kPattern[kCount] = { 0x0000u, 0xFFFFu, 0xAAAAu, 0xDDDDu, 0x4949u, 0xFFFFu, 0xFFFFu, 0x0000u, 0xFFFFu, 0xFFFFu };
     constexpr double kStepBeats[5] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0 };   // 1/4, 1/8, 1/8T, 1/16, 1/16T
 }
 
 // Harmony: scales as semitone sets from the tonic
 namespace harmony
 {
-    enum Harm { H_OFF, H_THIRDS, H_TRIADS, H_FULL };
+    enum Harm { H_OFF, H_THIRDS, H_TRIADS, H_FULL, H_TINTINNABULI };
     enum Scale { MAJOR, MINOR, DORIAN, MIXOLYDIAN, HARMONIC_MINOR, LYDIAN };
     constexpr int kScales = 6;
     constexpr int kScale[kScales][7] = {

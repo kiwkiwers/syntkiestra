@@ -67,7 +67,7 @@ static std::vector<ParamDef> build()
     C (DRAMA, "drama", "Drama", 0.35f);
     C (LGAP, "lgap", "Legato gap", 0.4f);
 
-    H (HARM, "harm", "Harmonize", 0, { "Off", "Thirds", "Triads", "Full" });
+    H (HARM, "harm", "Harmonize", 0, { "Off", "Thirds", "Triads", "Full", "Tintinnabuli" });
     H (KEY, "key", "Key", 0, { "Auto", "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" });
     H (SCALE, "scale", "Scale", 0, { "Major", "Minor", "Dorian", "Mixolydian", "Harmonic minor", "Lydian" });
     H (CTR, "ctr", "Counter-line", 0, { "Off", "Violins II", "Violas", "Celli", "Woodwinds", "Horns", "Low brass" });
@@ -93,7 +93,7 @@ static std::vector<ParamDef> build()
 
     C (COLOR, "color", "Colour", 0.5f);
     C (BODY, "body", "Body", 0.6f);
-    C (AIR, "air", "Air", 0.35f);
+    C (AIR, "air", "Air", 0.2f);
     C (BITE, "bite", "Bite", 0.4f);
     C (ENS, "ens", "Detune", 0.5f);
     C (CHARACTER, "character", "Character", 0.5f);
@@ -116,9 +116,9 @@ static std::vector<ParamDef> build()
 
     const char* secIds[kNumSections]   = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
     const char* secNames[kNumSections] = { "Violins I", "Violins II", "Violas", "Celli", "Basses", "Woodwinds", "Horns", "Trumpets", "Low brass" };
-    const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow" };
-    const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks", "Trill 1/2", "Trill 1" };
-    const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre", "Trill 1/2", "Trill 1", "Rip" };
+    const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow", "Whisper", "Air only", "Ice", "Ricochet", "Patter" };
+    const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks", "Trill 1/2", "Trill 1", "Air only", "Colour trill", "Whistle tones" };
+    const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre", "Trill 1/2", "Trill 1", "Rip", "Air only", "Colour trill" };
     for (int s = 0; s < kNumSections; ++s)
     {
         const std::string id = secIds[s], nm = secNames[s];
@@ -129,7 +129,7 @@ static std::vector<ParamDef> build()
         C (kTrateIndex[s], "tr_" + id, nm + " rate", 0.45f);
         if (strings) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Off", "Con sord" });
         else if (! winds) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Open", "Straight", "Cup", "Harmon" });
-        H (kFigIndex[s], "fig_" + id, nm + " figure", 0, { "Off", "Pulse", "Offbeat", "Gallop", "Syncopated", "Arp up", "Arp up-down", "Custom" });
+        H (kFigIndex[s], "fig_" + id, nm + " figure", 0, { "Off", "Pulse", "Offbeat", "Gallop", "Syncopated", "Arp up", "Arp up-down", "Custom", "Portato", "Bariolage" });
         H (kFdivIndex[s], "fdiv_" + id, nm + " figure rate", 1, { "1/4", "1/8", "1/8T", "1/16", "1/16T" });
         C (kFlenIndex[s], "flen_" + id, nm + " figure length", 0.5f);
         C (kFshiftIndex[s], "fshift_" + id, nm + " figure shift", 0.0f);
@@ -137,9 +137,12 @@ static std::vector<ParamDef> build()
         H (kCmIndex[s], "cm_" + id, nm + " chord motion", 0, { "Off", "Trill", "Flutter", "Alternate", "Glide", strings ? "Harmonics" : "Overtones" });
         C (kCdIndex[s], "cd_" + id, nm + " density", 0.5f);
         C (kCwIndex[s], "cw_" + id, nm + (strings ? " bow wander" : " colour wander"), 0.0f);
+        H (kLnIndex[s], "ln_" + id, nm + " long notes", 0, { "Still", "Waves", "Evolve", "Episodes", "Sinking", "Blossom" });
     }
     C (CMSPEED, "cmspeed", "Motion speed", 0.5f);
     H (TRILLS, "trills", "Trills", 0, { "Smart", "Fixed" });
+    C (LNAMT, "lnamt", "Long note amount", 0.7f);
+    C (LNSPEED, "lnspeed", "Long note speed", 0.5f);
 
     // instruments
     std::vector<std::string> worlds;
