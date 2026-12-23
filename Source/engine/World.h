@@ -874,7 +874,7 @@ struct StringHeights
             auto bodyDb = [&m] (float hz) { float t = 0.0f; for (int i = 0; i < kBodyModes; ++i) { const float a = std::pow (10.0f, m[i].db / 40.0f), x = hz / m[i].hz, re = 1.0f - x * x, n = x * a / m[i].q, q = x / (a * m[i].q); t += 10.0f * std::log10 ((re * re + n * n) / (re * re + q * q)); } return t; };
             constexpr int kBands = 30; double sum[kBands] {}, wt[kBands] {}; int seen[kBands][players::kReg] {};   // thirds of an octave from 30 Hz: what the two differ by on average
             auto hzOf = [&] (int r, int k) { return 440.0f * std::exp2 ((lerpf (G.lo, G.hi, (float) r / (float) (players::kReg - 1)) - 69.0f) / 12.0f) * (float) (k + 1); };
-            auto band = [] (float hz) { return clampf (3.0f * std::log2 (hz / 30.0f), 0.0f, (float) kBands - 1.001f); };
+            auto band = [&] (float hz) { return clampf (3.0f * std::log2 (hz / 30.0f), 0.0f, (float) kBands - 1.001f); };
             for (int r = 0; r < players::kReg; ++r)
                 for (int d = 0; d < players::kDyn; ++d)
                 {
