@@ -183,7 +183,8 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
         const auto f = proc.writeTake (a.size() >= 1 ? (int) a[0] : -1);
         if (! f.existsAsFile()) { done (false); return; }
         done (true);
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SyntkiestraEditor> (this), f]
+        juce::Component::SafePointer<juce::Component> safe (this);
+        juce::MessageManager::callAsync ([safe, f]
         {
             if (safe != nullptr) juce::DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, safe.getComponent());
         });
