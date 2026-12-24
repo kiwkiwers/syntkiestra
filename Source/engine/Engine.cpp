@@ -2242,7 +2242,12 @@ struct Engine::Impl
         if (nowMs >= nextRearrangeMs) { nextRearrangeMs = 1.0e18; needRearrange = true; }
 
         updateTuning (dt, insSnap);
-        updateInstruments (dt, insSnap); insSnap = false;
+        updateInstruments (dt, insSnap);
+        if (insSnap)
+        {   // now it is known who sits there, so also where their sound goes
+            Stage::Geometry g = stage.wanted(); for (int s = 0; s < kNumSections; ++s) g.aim[s] = (uint8_t) aimOf (s);
+            stage.forget(); stage.setGeometry (g); insSnap = false;
+        }
 
         // arrangement: notes changed or an arranging control moved
         // arrangement controls: any change rearranges (each compared on its own, so none can hide another)

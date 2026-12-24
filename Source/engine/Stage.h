@@ -93,6 +93,8 @@ public:
         pendingGeo = g; havePending = true;
         if (! haveGeo) { compute (g, sets[cur]); applyDirect (g, true); haveGeo = true; havePending = false; currentGeo = g; }
     }
+    void forget() { haveGeo = havePending = false; fadePos = kFade; }   // the next geometry is simply there, without a crossfade
+    const Geometry& wanted() const { return pendingGeo; }
     float directGain (int s) const { return dGainT[s]; }
     float azimuthPan (int s) const { return panT[s]; }
 
