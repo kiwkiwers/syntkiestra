@@ -16,7 +16,6 @@
 //  - guzheng: decay times, stiffness and partial levels were measured from a CC0 recording
 //    (freesound 396868), checked against the dan tranh of VCSL (CC0);
 //  - horsehead fiddle: strongest near 250, 500, 800 and 1400 Hz (published measurements);
-//  - dizi: the reed membrane adds a band at 4 to 7 kHz and favours odd harmonics (Tsai);
 //  - throat singing: two merged formants lift one harmonic 15 to 35 dB above its neighbours at
 //    1 to 2 kHz (Bergevin et al., eLife 2020);
 //  - long song: vibrato 5.1 Hz, trill 6.1 Hz and 3.7 semitones wide with pitch and loudness in
@@ -29,15 +28,18 @@
 //    recorded phrases; haegeum: the body as measured by Noh, Park and Sung (2007), its vibrato (4 Hz, 60 to 150
 //    cents) and that of the danso by Korean studies; daegeum: the National Gugak Center's single notes;
 //    crumhorn and shawm: Campbell and Parks;
-//  - wooden flute, whistles, concertina, ajaeng, piri, taepyeongso, vielle, rebec, hurdy-gurdy, portative organ:
+//  - wooden flute, tin whistle, nyckelharpa, dizi and zurna: measured from recordings of single notes (FolkData.h),
+//    each with its own curve over height and loudness; the low whistle is the same whistle, twice as long;
+//  - concertina, ajaeng, piri, taepyeongso, vielle, rebec, hurdy-gurdy, portative organ:
 //    from descriptions and related instruments;
-//  - solo violin to tuba, and the symphony's winds and brass: measured at every height and loudness (Players.h). Their curves below are an
+//  - solo violin to tuba, and all of the symphony's sections: measured at every height and loudness (Players.h). Their curves below are an
 //    average of that, for the workshop, where the body of one meets the string of another;
-//  - Hardanger fiddle, nyckelharpa, tagelharpa, sarangi, esraj, bansuri, ney, zurna, kemenche, kamancheh,
+//  - Hardanger fiddle, tagelharpa, sarangi, esraj, bansuri, ney, kemenche, kamancheh,
 //    yayli tanbur, lur, goat horn, willow flute: from descriptions and related instruments.
 // No recordings are included or played back.
 #pragma once
 #include "Timbre.h"
+#include "Technique.h"
 #include "Air.h"
 #include <array>
 #include <vector>
@@ -380,12 +382,41 @@ inline int sourceOf (int id) { const Own* o = ownOf (id); return o != nullptr ? 
 inline int bodyOf (int id)   { const Own* o = ownOf (id); return o != nullptr ? o->body : id; }    // whose body
 inline int habitsOf (int id) { const Own* o = ownOf (id); return o != nullptr ? o->hab : id; }     // whose way of playing
 
+// ---------------------------------------------------------------- folk instruments learned from recordings
+} // namespace sk::world
+#include "FolkData.h"
+namespace sk::world
+{
+inline const players::Model* nearest (int id);
+struct Folk
+{
+    struct One { players::Model model {}; float body[kBins + 2] {}; };
+    std::vector<One> all; std::array<const One*, kInstruments> of {};
+    Folk()
+    {
+        using namespace players::data; const int n = (int) (sizeof (folk::kData) / sizeof (folk::kData[0])); all.resize ((size_t) n);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& D = folk::kData[i]; One& o = all[(size_t) i]; std::vector<float> g ((size_t) (D.regs * kDyn * kKnots)); for (size_t k = 0; k < g.size(); ++k) g[k] = 0.1f * (float) D.grid[k];
+            players::spread (g.data(), D.regs, D.lo, D.hi, o.model.grid);
+            for (int d = 0; d < kDyn; ++d) for (int h = 0; h < 2; ++h) { o.model.start.ms[d][h] = (float) D.ms[d * 2 + h]; for (int p = 0; p < kParts; ++p) for (int t = 0; t < kTimes; ++t) o.model.start.part[d][h][p][t] = 0.01f * (float) D.start[((d * 2 + h) * kParts + p) * kTimes + t]; }
+            o.model.life.slow = D.life[0]; o.model.life.fast = D.life[1]; for (int p = 0; p < kParts; ++p) o.model.life.at[p] = D.life[2 + p];
+            for (int b = 0; b < kBins + 2; ++b) { const float x = 12.0f * std::log2 (20.0f * std::exp2 ((float) b / kBinsPerOct) / 50.0f); const int j = std::clamp ((int) std::floor (x), 0, kBody - 2); o.body[b] = 0.1f * lerpf ((float) D.body[j], (float) D.body[j + 1], clampf (x - (float) j, 0.0f, 1.0f)); }
+            const players::Model& near = *nearest (D.id); o.model.slur = near.slur; o.model.end = near.end; o.model.vib = near.vib;   // (single notes say nothing about slurs)
+            of[(size_t) D.id] = &o;
+        }
+    }
+};
+inline Folk& folkTable() { static Folk f; return f; }
+inline const Folk::One* folkOf (int id) { return id >= 0 && id < OWN1 ? folkTable().of[(size_t) id] : nullptr; }
+
 // ---------------------------------------------------------------- measured players
 // The twelve soloists are measured at every height and loudness (Players.h); so are the instruments you teach it.
 inline const players::Model* measured (int id)
 {
     const Own* o = ownOf (id);
     if (o != nullptr) return o->knows ? &o->mine : o->like >= 0 ? &players::model (o->like) : nullptr;
+    if (const auto* f = folkOf (id)) return &f->model;
     return id >= SOLO_VIOLIN && id <= SOLO_TUBA ? &players::model (id - SOLO_VIOLIN) : nullptr;
 }
 // The compass of the others, lowest and highest note, for what changes between the two
@@ -406,6 +437,7 @@ inline Compass compass (int id)
         return c; }();
     return t[(size_t) std::clamp (id, 0, (int) kInstruments - 1)];
 }
+inline const players::Model* nearest (int id);
 // Whose beginnings, slurs and restlessness an instrument shares: its own if measured, else its nearest relative's.
 // Nobody's for singers and plucked strings.
 inline const players::Model* relative (int id)
@@ -414,6 +446,12 @@ inline const players::Model* relative (int id)
     const Def& d = def (id); id = sourceOf (id);
     if (id < 0) return d.kind == K_BOWED ? &players::model (players::VIOLA) : d.kind == K_FLUTE ? &players::model (players::FLUTE) : d.kind == K_REED ? &players::model (players::OBOE) : nullptr;
     if (id >= SOLO_VIOLIN && id <= SOLO_TUBA) return &players::model (id - SOLO_VIOLIN);
+    if (const auto* f = folkOf (id)) return &f->model;
+    return nearest (id);
+}
+// its nearest relative in the orchestra
+inline const players::Model* nearest (int id)
+{
     const Compass c = compass (id); const int mid = (c.lo + c.hi) / 2;
     switch (defs()[(size_t) id].kind)
     {
@@ -424,7 +462,30 @@ inline const players::Model* relative (int id)
         default:         return nullptr;
     }
 }
-inline float placeOf (int id, float note) { const Own* o = ownOf (id); if (o != nullptr && o->knows) return clamp01 ((note - o->mine.grid.lo) / std::max (1.0f, o->mine.grid.hi - o->mine.grid.lo)); const Compass c = compass (sourceOf (id) < 0 ? id : sourceOf (id)); return clamp01 ((note - (float) c.lo) / (float) std::max (1, c.hi - c.lo)); }
+// The nearest player of the orchestra, also for an instrument that was measured itself: for how notes end
+inline const players::Model* kin (int id)
+{
+    if (const Own* o = ownOf (id); o != nullptr && o->starts) { const int k = def (id).kind; return k == K_BOWED ? &players::model (o->mine.grid.hi < 70.0f ? players::CELLO : players::VIOLIN) : k == K_FLUTE ? &players::model (players::FLUTE) : k == K_REED ? &players::model (players::OBOE) : k == K_FREEREED ? &players::model (players::BASSOON) : nullptr; }
+    if (folkOf (sourceOf (id)) != nullptr) return nearest (sourceOf (id));
+    return relative (id);
+}
+// The flute, oboe, clarinet, bassoon, horn, trumpet, trombone or tuba a blown instrument is, or is nearest to; -1 for the others
+inline int windKin (int id)
+{
+    const int k = def (id).kind; if (k != K_FLUTE && k != K_REED) return -1;
+    const players::Model* m = sourceOf (id) >= 0 ? (sourceOf (id) >= SOLO_VIOLIN && sourceOf (id) <= SOLO_TUBA ? &players::model (sourceOf (id) - SOLO_VIOLIN) : nearest (sourceOf (id))) : nullptr;
+    return m != nullptr ? (int) (m - &players::model (0)) : k == K_FLUTE ? (int) players::FLUTE : (int) players::OBOE;
+}
+inline float placeOf (int id, float note) { const Own* o = ownOf (id); if (o != nullptr && o->knows) return clamp01 ((note - o->mine.grid.lo) / std::max (1.0f, o->mine.grid.hi - o->mine.grid.lo)); if (const auto* f = folkOf (sourceOf (id))) return clamp01 ((note - f->model.grid.lo) / std::max (1.0f, f->model.grid.hi - f->model.grid.lo)); const Compass c = compass (sourceOf (id) < 0 ? id : sourceOf (id)); return clamp01 ((note - (float) c.lo) / (float) std::max (1, c.hi - c.lo)); }
+
+// How big a bowed instrument is beside a violin: its bridge and body speak that much lower
+inline float bodySize (int id) { const Own* o = ownOf (id); const Compass c = compass (sourceOf (id) < 0 ? id : sourceOf (id)); const float mid = o != nullptr && o->knows ? 0.5f * (o->mine.grid.lo + o->mine.grid.hi) : 0.5f * (float) (c.lo + c.hi); return clampf (std::exp2 ((mid - 77.0f) * 0.05f), 0.35f, 1.2f); }
+// The one of the four it is nearest to, and what is left of the difference
+inline int bowedKin (int id, float& size)
+{
+    static const float of[4] = { 1.0f, 0.8f, 0.52f, 0.36f }; const float b = bodySize (id); const int k = b > 0.894f ? 0 : b > 0.645f ? 1 : b > 0.433f ? 2 : 3;
+    size = b / of[k]; return k;
+}
 
 struct Tables
 {
@@ -444,7 +505,7 @@ struct Tables
     Tables()
     {
         of.resize (kInstruments);
-        for (int id = 0; id < kInstruments; ++id) fill (defs()[(size_t) id], id, of[(size_t) id], id >= SOLO_VIOLIN && id <= SOLO_TUBA ? players::tables().body[id - SOLO_VIOLIN] : nullptr);
+        for (int id = 0; id < kInstruments; ++id) fill (defs()[(size_t) id], id, of[(size_t) id], id >= SOLO_VIOLIN && id <= SOLO_TUBA ? players::tables().body[id - SOLO_VIOLIN] : folkOf (id) != nullptr ? folkOf (id)->body : nullptr);
     }
     // body: a measured response that takes the place of the curve; it holds the real resonances, so there is less to make up
     static void fill (const Def& d, int id, Response& R, const float* body = nullptr)
@@ -674,7 +735,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     const players::Model* M = measured (id); const float* height0 = nullptr; const float* height1 = nullptr; float hx = 0.0f;
     alignas (32) float srcDb[kMaxPartials];
     float tilt = 2.4f * in.colour + 3.0f * in.bite + pl.jitter, even = 0.0f;   // dB per octave
-    if (M != nullptr) { players::source (M->grid, in.f0, in.dyn + 0.25f * in.bite, K, srcDb); tilt += d.tilt + 6.0f; }   // (the rest of the slope is Bright, in the workshop)
+    if (M != nullptr) { players::source (M->grid, in.f0, in.dyn + 0.25f * in.bite, K, srcDb); if (folkOf (id) == nullptr) tilt += d.tilt + 6.0f; }   // (the rest of the slope is Bright, in the workshop)
     else
     {
         tilt += d.tilt - d.soft * (1.0f - in.dyn); even = d.even;
@@ -686,32 +747,8 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
             hx = h - (float) h0; height0 = players::tables().height[cls][h0]; height1 = players::tables().height[cls][h0 + 1];
         }
     }
-    float beta = d.beta, combDepth = 0.55f, tasto = 0.0f, pont = 0.0f, lp = 1000.0f;
-    bool pure = false, pizz = false, wood = false;
-    if (d.kind == K_BOWED)
-    {
-        if (d.tract < 0) { tasto = clamp01 ((0.5f - in.pos) * 2.0f); pont = clamp01 ((in.pos - 0.5f) * 2.0f); }   // (a string in a throat: the mouth moves instead)
-        o.noise *= 1.0f + 1.4f * pont; o.airTop = 0.45f * pont - 0.25f * tasto;
-        switch (in.tech)
-        {
-            case tech::S_FLAUTANDO: tasto = std::max (tasto, 0.85f * A); tilt -= 3.0f * A; o.noise *= 1.0f + 0.9f * A; o.airTop += 0.35f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
-            case tech::S_COLLEGNO:  wood = true; o.noise *= 1.0f - 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
-            case tech::S_TREMOLO:   o.noise *= 1.0f + 0.25f * A; break;
-            case tech::S_HARMONICS: pure = true; o.noise *= 1.0f - 0.5f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.75f * A; break;
-            case tech::S_PIZZ:      pizz = true; o.noise *= 1.0f - 0.9f * A; o.vibScale = 1.0f - 0.6f * A; break;
-            case tech::S_WHISPER:   tasto = std::max (tasto, A); tilt -= 6.0f * A; o.noise *= 1.0f + 2.0f * A; o.airMin = 0.35f * A; o.airTop -= 0.3f * A; o.airRing = 0.2f * A; o.levelDb -= 8.0f * A; o.vibScale = 1.0f - 0.7f * A; break;
-            case tech::S_AIR:       o.onlyAir (A, 27.0f, 10.0f, 0.35f); break;
-            case tech::S_ICE:       pure = true; o.noise *= 1.0f - 0.5f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
-            case tech::S_RICOCHET:  o.noise *= 1.0f + 0.8f * A; break;
-            case tech::S_PATTER:    tasto = std::max (tasto, 0.45f * A); tilt -= 1.5f * A; o.noise *= 1.0f + 0.7f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
-            default: break;
-        }
-        if (in.sordino > 0.0f) { tilt -= 2.6f * in.sordino; o.levelDb -= 3.5f * in.sordino; o.noise *= 1.0f - 0.3f * in.sordino; }
-        if (tasto > 0.0f) lp = lerpf (60.0f, in.tech == tech::S_WHISPER ? lerpf (3.2f, 1.6f, A) : 3.2f, std::pow (tasto, 0.7f));
-        beta = lerpf (beta, 0.045f, pont);
-        combDepth += 0.25f * pont;
-    }
-    else
+    const float beta = d.beta, combDepth = 0.55f;
+    if (d.kind != K_BOWED)
     {
         if (d.tract < 0) tilt += (in.pos - 0.5f) * 5.0f;   // (singers change their vowel instead)
         switch (in.tech)
@@ -719,7 +756,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
             case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
             case tech::W_BREATHY: tilt -= 4.0f * A; o.noise *= 1.0f + 3.0f * A; o.airTop = 0.25f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; break;
             case tech::W_GROWL:   tilt += 1.5f * A; o.noise *= 1.0f + 0.3f * A; break;
-            case tech::W_AIR:     o.onlyAir (A, d.kind == K_VOICE ? 40.0f : 24.0f, d.kind == K_VOICE ? 12.0f : 20.0f, d.kind == K_VOICE ? 0.0f : 0.24f); break;
+            case tech::W_AIR:     o.onlyAir (A, d.kind == K_VOICE ? 40.0f : d.kind == K_FLUTE ? 20.0f : 24.0f, d.kind == K_VOICE ? 12.0f : d.kind == K_FLUTE ? 13.0f : 20.0f, d.kind == K_VOICE ? 0.0f : d.kind == K_FLUTE ? 0.55f : 0.24f); if (d.kind != K_VOICE) o.airTop = (d.kind == K_FLUTE ? -1.1f : -0.6f) * A; break;
             case tech::W_WHISTLE: o.noise *= 1.0f + 1.6f * A; o.airMin = 0.25f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
             default: break;
         }
@@ -739,8 +776,6 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     }
     const float cb = 2.0f * std::cos (kPi * beta);
     float sm2 = 0.0f, sm1 = std::sin (kPi * beta);
-    const float lpInv = tasto > 0.0f ? 1.0f / lp : 0.0f;
-    const float tau0 = clampf (0.7f * std::pow (220.0f / in.f0, 0.4f), 0.12f, 1.6f);
     const float focusW = clamp01 (pl.focus);
     alignas (32) float dbs[kMaxPartials + 4];
     for (int k = 1; k <= K; ++k)
@@ -760,12 +795,13 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
             const float x = (k * in.f0 - pl.focusHz) / in.f0;
             db += focusW * (37.0f * fastExp (-x * x * 2.3f) - (k * in.f0 > 700.0f ? 9.0f : 5.0f));
         }
-        if (pizz) db -= in.pizzT * 8.7f * 0.25f * A * (float) k / tau0;
         dbs[k - 1] = db;
     }
+    if (d.kind == K_BOWED) { SpecIn q = in; if (sings) q.pos = 0.5f; float size = 1.0f; const int k = bowedKin (id, size); technique::bowed (q, k, size, K, dbs, o); }   // (a string in a throat: the mouth moves instead)
+    else if (in.tech == tech::W_FLUTTER || in.finger > 0.0f) { const int w = windKin (id); if (w >= players::FLUTE && w <= players::BASSOON) technique::blown (in, w, K, dbs, o); }
     dbToGains (dbs, o.a, K);
     float sumsq = 0.0f;
-    const bool plain = ! (beta > 0.0f || tasto > 0.0f || pont > 0.0f || wood || pure || d.beat > 0.0f);
+    const bool plain = ! (beta > 0.0f || d.beat > 0.0f);
     if (plain)
         for (int k = 0; k < K; ++k) { const float edge = (nyq - (float) (k + 1) * in.f0) / (0.06f * in.sr); if (edge < 1.0f) o.a[k] *= clamp01 (edge); sumsq += o.a[k] * o.a[k]; }
     else
@@ -778,10 +814,6 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
             if (k > 1) { sm2 = sm1; sm1 = sv; }
             a *= (1.0f - combDepth) + combDepth * std::sqrt (std::fabs (sv));
         }
-        if (tasto > 0.0f) { const float r = k * lpInv; a /= 1.0f + r * r; }
-        if (pont > 0.0f) a *= (1.0f + 2.2f * pont * L.pontRise[k]) * (k == 1 ? 1.0f - 0.7f * pont : k == 2 ? 1.0f - 0.3f * pont : 1.0f);
-        if (wood) a *= (1.0f - 0.55f * A) + 0.55f * A * (k == 1 ? 0.5f : k <= 6 ? 1.3f : 0.7f);
-        if (pure && k > 1) a *= (1.0f - 0.97f * A) + A * (k == 2 ? 0.12f : k == 3 ? 0.05f : 0.01f);
         const float edge = (nyq - k * in.f0) / (0.06f * in.sr);
         if (edge < 1.0f) a *= clamp01 (edge);
         if (d.beat > 0.0f)
@@ -796,9 +828,9 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
 }
 
-// ---------------------------------------------------------------- the symphony's own winds and brass
-// Each player of these sections holds a real instrument: a flute, an oboe, a clarinet or a bassoon in the woodwinds,
-// horns, trumpets, trombones with a tuba below them. Their techniques are those of Timbre.h.
+// ---------------------------------------------------------------- the symphony
+// Each player holds a real instrument: a violin, a viola, a cello or a double bass in the strings, a flute, an oboe, a
+// clarinet or a bassoon in the woodwinds, horns, trumpets, trombones with a tuba below them.
 inline void orchestraSpectrum (int sec, const SpecIn& in, const Player& pl, float bodyAmt, SpecOut& o)
 {
     const auto& L = logTable();
@@ -808,7 +840,8 @@ inline void orchestraSpectrum (int sec, const SpecIn& in, const Player& pl, floa
     const float A = in.techAmt, c = in.colour;
     o.plain(); o.K = K;
     float d = in.dyn, tilt = 0.0f, slope = 0.0f, fc = 1000.0f;   // dB per octave, and per octave above the bell's cutoff
-    if (in.family == BRASS)
+    if (in.family == STRINGS) { tilt = 2.4f * c + 3.0f * in.bite + pl.jitter; d += 0.25f * in.bite; }
+    else if (in.family == BRASS)
     {
         static const float cut[3] = { 640.0f, 1350.0f, 760.0f }; const int kind = sec == TP ? 1 : sec == LB ? 2 : 0; fc = cut[kind];
         if (kind == 2) fc *= clampf (std::sqrt (in.f0 / 147.0f), 0.55f, 1.15f);
@@ -816,7 +849,7 @@ inline void orchestraSpectrum (int sec, const SpecIn& in, const Player& pl, floa
         switch (in.tech)
         {
             case tech::B_GROWL:   slope += 1.2f * A; break;
-            case tech::B_CUIVRE:  d = std::max (d, 0.7f + 0.35f * A); slope += 1.5f * A; o.levelDb += 2.0f * A; break;   // forced: brassy at any dynamic
+            case tech::B_CUIVRE:  d = lerpf (d, std::max (d, 0.92f), A); o.levelDb += 2.0f * A; break;   // forced: brassy at any dynamic (the blare itself: technique::blown)
             case tech::B_FLUTTER: o.noise *= 1.0f + 0.4f * A; break;
             case tech::B_AIR:     o.onlyAir (A, 27.0f, 12.0f, 0.3f); break;
             default: break;
@@ -830,18 +863,19 @@ inline void orchestraSpectrum (int sec, const SpecIn& in, const Player& pl, floa
             case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
             case tech::W_BREATHY: tilt -= 4.0f * A; o.noise *= 1.0f + 3.0f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.4f * A; o.airTop = 0.25f * A; break;
             case tech::W_GROWL:   tilt += 1.5f * A; o.noise *= 1.0f + 0.3f * A; break;
-            case tech::W_AIR:     o.onlyAir (A, 24.0f, 20.0f, 0.24f); break;
+            case tech::W_AIR:     if (pl.ins == players::FLUTE) o.onlyAir (A, 20.0f, 13.0f, 0.55f); else o.onlyAir (A, 24.0f, 20.0f, 0.24f); o.airTop = (pl.ins == players::FLUTE ? -1.1f : -0.6f) * A; break;
             case tech::W_WHISTLE: o.noise *= 1.0f + 1.6f * A; o.airMin = 0.25f * A; o.levelDb -= 5.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
             default: break;
         }
     }
     const float respScale = 0.6f + 0.8f * bodyAmt, base = std::log2 (std::max (in.f0, 1.0f) / 20.0f) * kBinsPerOct;
     alignas (32) float db[kMaxPartials], other[kMaxPartials];
+    const float far = sec == SO ? 0.0f : 1.0f;   // (the soloist stands in front of the others)
     auto one = [&] (int ins, float* out)
     {
         players::source (players::model (ins).grid, in.f0, d, K, out);
         const float *resp = response (SOLO_VIOLIN + ins).resp[pl.variant % kVariants], *hall = players::tables().section[ins];
-        for (int k = 0; k < K; ++k) { const float pos = base + L.log2k[k + 1] * kBinsPerOct; out[k] += look (resp, pos - pl.shift) * respScale + look (hall, pos); }
+        for (int k = 0; k < K; ++k) { const float pos = base + L.log2k[k + 1] * kBinsPerOct; out[k] += look (resp, pos - pl.shift) * respScale + far * look (hall, pos); }
     };
     one (pl.ins, db);
     if (pl.ins2 >= 0 && pl.insX > 0.0f) { one (pl.ins2, other); for (int k = 0; k < K; ++k) db[k] = lerpf (db[k], other[k], pl.insX); }
@@ -850,73 +884,15 @@ inline void orchestraSpectrum (int sec, const SpecIn& in, const Player& pl, floa
     {
         const float hz = in.f0 * (float) (k + 1), x = hz / fc; float g = db[k] + tilt * L.log2k[k + 1];
         if (slope != 0.0f) g += slope * fastLog2 (1.0f + x * x);
+        if (in.family == STRINGS && far > 0.0f) { static const float near[4] = { 1.6f, 1.6f, 3.0f, 0.0f }; g += near[std::clamp (pl.ins, 0, 3)] * smoothstep (0.55f * std::log2 (hz * 0.0009f)); }   // what the recorded sections have more of, held note by note against ours
         db[k] = g;
     }
+    if (in.family == STRINGS) technique::bowed (in, std::clamp (pl.ins, 0, 3), 1.0f, K, db, o); else technique::blown (in, pl.ins, K, db, o);
     dbToGains (db, o.a, K);
     for (int k = 0; k < K; ++k) { const float edge = (nyq - in.f0 * (float) (k + 1)) / (0.06f * in.sr); if (edge < 1.0f) o.a[k] *= clamp01 (edge); sumsq += o.a[k] * o.a[k]; }
     const float norm = 1.0f / std::sqrt (std::max (sumsq, 1.0e-20f));
     for (int k = 0; k < K; ++k) o.a[k] *= norm;
     for (int k = K; k < kMaxPartials; ++k) o.a[k] = 0.0f;
-}
-
-// ---------------------------------------------------------------- the symphony's strings
-// Their tone stays what it was: the average over the whole compass is the one of Timbre.h. What is added is what the
-// recordings say about height and loudness: how a low string, a high position, a soft and a hard bow differ from that.
-struct StringHeights
-{
-    float db[4][players::kReg][players::kDyn][kMaxPartials] {};
-    StringHeights()
-    {
-        static const int secs[4] = { V1, VA, VC, CB };
-        for (int s = 0; s < 4; ++s)
-        {
-            const auto& G = players::model (s).grid; Mode m[kBodyModes]; BodyBank::sectionModes (secs[s], 0.5f, 0.0f, m);
-            auto bodyDb = [&m] (float hz) { float t = 0.0f; for (int i = 0; i < kBodyModes; ++i) { const float a = std::pow (10.0f, m[i].db / 40.0f), x = hz / m[i].hz, re = 1.0f - x * x, n = x * a / m[i].q, q = x / (a * m[i].q); t += 10.0f * std::log10 ((re * re + n * n) / (re * re + q * q)); } return t; };
-            constexpr int kBands = 30; double sum[kBands] {}, wt[kBands] {}; int seen[kBands][players::kReg] {};   // thirds of an octave from 30 Hz: what the two differ by on average
-            auto hzOf = [&] (int r, int k) { return 440.0f * std::exp2 ((lerpf (G.lo, G.hi, (float) r / (float) (players::kReg - 1)) - 69.0f) / 12.0f) * (float) (k + 1); };
-            auto band = [&] (float hz) { return clampf (3.0f * std::log2 (hz / 30.0f), 0.0f, (float) kBands - 1.001f); };
-            for (int r = 0; r < players::kReg; ++r)
-                for (int d = 0; d < players::kDyn; ++d)
-                {
-                    SpecIn in; in.family = STRINGS; in.section = secs[s]; in.f0 = hzOf (r, 0); in.dyn = players::data::kDynAt[d]; in.kCap = kMaxPartials; in.sr = 96000.0f; SpecOut o; computeSpectrum (in, o);
-                    float *t = db[s][r][d], pa = 0.0f, pb = 0.0f, ours[kMaxPartials];
-                    for (int k = 0; k < kMaxPartials; ++k)
-                    {
-                        const float hz = hzOf (r, k); ours[k] = 20.0f * std::log10 (std::max (o.a[k], 1.0e-6f)) + bodyDb (hz);
-                        const float b = std::log2 (hz / 20.0f) * kBinsPerOct; const int bi = std::clamp ((int) b, 0, kBins); t[k] = G.db[r][d][k] + players::tables().body[s][bi] + players::tables().section[s][bi];
-                        pa += std::pow (10.0f, 0.1f * ours[k]); pb += std::pow (10.0f, 0.1f * t[k]);
-                    }
-                    const float lv = 10.0f * std::log10 (pa / pb); float top = -200.0f; for (int k = 0; k < kMaxPartials; ++k) top = std::max (top, ours[k]);
-                    for (int k = 0; k < kMaxPartials; ++k)
-                    {
-                        const float hz = hzOf (r, k); t[k] = clampf (t[k] + lv - ours[k], -16.0f, 16.0f);
-                        if (d == 1 && ours[k] > top - 50.0f && hz < 11000.0f) { const float x = band (hz); const int j = (int) x; const double u = x - (float) j; sum[j] += (1.0 - u) * t[k]; wt[j] += 1.0 - u; sum[j + 1] += u * t[k]; wt[j + 1] += u; seen[j][r] = seen[j + 1][r] = 1; }
-                    }
-                }
-            float mean[kBands]; for (int j = 0; j < kBands; ++j) { double a = 0, b = 0; for (int i = std::max (0, j - 2); i <= std::min (kBands - 1, j + 2); ++i) { const double w = i == j ? 1.0 : std::abs (i - j) == 1 ? 0.6 : 0.2; a += w * sum[i]; b += w * wt[i]; } int many = 0; for (int r = 0; r < players::kReg; ++r) many += seen[j][r]; mean[j] = b > 0.5 ? (float) (a / b) * smoothstep ((float) (many - 2) / 4.0f) : 0.0f; }   // (a band only a few notes reach is their register, not the tone of the section)
-            for (int r = 0; r < players::kReg; ++r)
-                for (int d = 0; d < players::kDyn; ++d)
-                    for (int k = 0; k < kMaxPartials; ++k)
-                    {
-                        const float hz = hzOf (r, k), x = band (hz); const int j = (int) x; float& t = db[s][r][d][k];
-                        t = clampf (t - lerpf (mean[j], mean[j + 1], x - (float) j), -9.0f, 9.0f) * (hz > 9000.0f ? clamp01 ((14000.0f - hz) / 5000.0f) : 1.0f);
-                    }
-        }
-    }
-};
-inline const StringHeights& stringHeights() { static const StringHeights t; return t; }
-// adds height and loudness to a spectrum made by computeSpectrum
-inline void stringHeight (int sec, float f0, float dyn, float amount, SpecOut& o)
-{
-    const int s = sec == VA ? 1 : sec == VC ? 2 : sec == CB ? 3 : 0; const auto& H = stringHeights(); const auto& G = players::model (s).grid;
-    const float note = 69.0f + 12.0f * std::log2 (std::max (f0, 8.0f) / 440.0f), r = clamp01 ((note - G.lo) / (G.hi - G.lo)) * (float) (players::kReg - 1); const int r0 = std::min (players::kReg - 2, (int) r); const float rx = r - (float) r0;
-    const auto& D = players::data::kDynAt; const int d0 = dyn < D[1] ? 0 : 1; const float dx = clampf ((dyn - D[d0]) / (D[d0 + 1] - D[d0]), -0.28f, 1.125f);
-    const float w00 = (1.0f - rx) * (1.0f - dx) * amount, w01 = (1.0f - rx) * dx * amount, w10 = rx * (1.0f - dx) * amount, w11 = rx * dx * amount;
-    const float *a = H.db[s][r0][d0], *b = H.db[s][r0][d0 + 1], *c = H.db[s][r0 + 1][d0], *e = H.db[s][r0 + 1][d0 + 1]; float sum = 0.0f, was = 0.0f;
-    alignas (32) float db[kMaxPartials], g4[kMaxPartials]; for (int k = 0; k < o.K; ++k) db[k] = w00 * a[k] + w01 * b[k] + w10 * c[k] + w11 * e[k];
-    dbToGains (db, g4, o.K);
-    for (int k = 0; k < o.K; ++k) { was += o.a[k] * o.a[k]; o.a[k] *= g4[k]; sum += o.a[k] * o.a[k]; }
-    const float g = std::sqrt (was / std::max (sum, 1.0e-20f)); for (int k = 0; k < o.K; ++k) o.a[k] *= g;
 }
 
 // Between two instruments: every harmonic moves on a straight line in decibels, so the resonances of

@@ -21,3 +21,39 @@ python3 an2.py                                     # sections and a second set o
 python3 fitD.py && python3 export.py && python3 gen.py
 python3 onset.py; python3 wander.py; python3 slur.py; python3 slur2.py; python3 slur3.py    # reports
 ```
+
+## Techniques, endings, vibrato
+
+`Source/engine/TechData.h` holds what a technique changes: one curve over the number of the harmonic and one over its
+frequency, for each technique and instrument. Two sets of recordings, both with the same notes played ordinarily by the same players:
+
+- the Philharmonia Orchestra's, as above
+- [OrchideaSOL](https://forum.ircam.fr/projects/detail/orchideasol/) by Ircam: 13,265 notes in about 200 ways of playing, string by string
+  (Cella, Ghisi, Lostanlen, Lévy, Fineberg and Maresz, *OrchideaSOL: a dataset of extended instrumental techniques for
+  computer-aided orchestration*, 2020). It is free with an account at the Ircam Forum. Point `SOL` at the zip; it is read without unpacking.
+
+```
+python3 dect.py                                    # the Philharmonia's techniques, to wav
+python3 tech.py && python3 pluckm.py               # their harmonics; how plucked and struck notes fade
+export SOL=/path/to/OrchideaSOL2020.zip
+python3 sol.py && python3 solpl.py                 # the same for OrchideaSOL
+python3 solfit.py; python3 solfit2.py              # reports: what each technique changes, instrument by instrument
+python3 solgen.py                                  # fits both together and writes TechData.h
+python3 am.py; python3 short.py; python3 ends.py; python3 vib.py    # reports: flutter and tremolo, short notes, endings, vibrato
+```
+
+The endings, the short notes, the vibrato, how long plucked strings ring, and the speed and depth of tremolo and flutter tongue were
+typed into `Source/engine/Players.h` and `Engine.cpp`.
+
+## Folk instruments
+
+`Source/engine/FolkData.h` was made by the plugin's own teaching (`Source/engine/Learn.cpp`) from free recordings of single notes:
+
+- wooden flute: github.com/zulfikarbarbora-outl/adc-iflu (CC0)
+- dizi: github.com/zulfikarbarbora-outl/adc-dizi, sliced from Freesound (CC BY 4.0)
+- zurna: github.com/zulfikarbarbora-outl/adc-zur (public domain)
+- tin whistle: the Creative Commons library of Fiedler Audio, fiedler-audio.de/creative-commons-library
+- nyckelharpa: the Nyckelharpa Interactive Spatial Drone Project of the ATLAS Institute, played by Sandra Wong,
+  github.com/ATLAS-Institute/Nyckelharpa-Interactive-Spatial-Drone-Project
+
+`learned.cpp` teaches from raw 32-bit float files at 48 kHz and writes down what it heard; `folk.py` turns those into the header.

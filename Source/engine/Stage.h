@@ -5,6 +5,10 @@
 // near-coincident pair of cardioid microphones (ORTF: 17 cm, +/-55 degrees). Each path gets its
 // own delay, 1/r spreading loss, wall absorption and microphone pattern. When the geometry
 // changes the new tap set is crossfaded in, so moving a section never clicks or zips.
+// Low notes go everywhere; the upper part of the tone goes where the instrument points it (Meyer, "Acoustics and the
+// Performance of Music"; Paetynen & Lokki, "Directivities of symphony orchestra instruments", 2010): a violin's up and to
+// the player's right, a trumpet's straight ahead, a horn's backwards, so that it reaches you by way of the wall. Every
+// reflection leaves in its own direction and gets its own share, and what doesn't come your way feeds the hall.
 // Late reverberation is CloudSeed (see Reverb.h).
 #pragma once
 #include "Dsp.h"
@@ -17,6 +21,23 @@ constexpr RoomGeo kRooms[3] = {
     { 10.0f, 14.0f, 4.5f, 0.42f, 5.0f, 6.0f, 9500.0f },     // studio
     { 28.0f, 45.0f, 16.0f, 0.22f, 11.0f, 14.0f, 7000.0f },  // hall
     { 34.0f, 90.0f, 32.0f, 0.12f, 12.0f, 16.0f, 5200.0f },  // cathedral
+};
+
+// Where the upper part of the tone goes: seen from the player, forward, to the right and up; how much of it goes the other
+// way; how narrow the beam is; and from what frequency on
+struct Beam { float front, right, up, back, narrow, hz; };
+enum Aim { AIM_VIOLIN, AIM_CELLO, AIM_BASS, AIM_WIND, AIM_FLUTE, AIM_HORN, AIM_TRUMPET, AIM_TROMBONE, AIM_VOICE, AIM_LAP, kAims };
+constexpr Beam kBeams[kAims] = {
+    { 0.20f, 0.45f, 0.87f, 0.45f, 1.0f, 1000.0f },    // violins and violas: the f-holes look up and to the right
+    { 0.90f, 0.00f, 0.43f, 0.50f, 1.0f, 700.0f },     // cello
+    { 0.92f, 0.00f, 0.38f, 0.55f, 1.0f, 450.0f },     // double bass
+    { 0.95f, 0.00f, -0.30f, 0.50f, 1.0f, 1400.0f },   // reeds: out of the holes, and the bell towards the floor
+    { 0.70f, 0.60f, 0.38f, 0.60f, 1.0f, 1200.0f },    // flutes: from the mouth and along the pipe
+    { -0.80f, 0.50f, -0.33f, 0.28f, 1.4f, 650.0f },   // horn: the bell looks back
+    { 1.00f, 0.00f, -0.05f, 0.18f, 2.2f, 1000.0f },   // trumpet
+    { 0.98f, 0.00f, 0.20f, 0.25f, 1.7f, 650.0f },     // trombones, and a tuba that looks up
+    { 1.00f, 0.00f, 0.05f, 0.35f, 1.2f, 1200.0f },    // singers
+    { 0.55f, 0.00f, 0.83f, 0.60f, 1.0f, 900.0f },     // lutes and zithers
 };
 
 struct StageLayout
@@ -36,14 +57,14 @@ public:
     static constexpr int kDirLen = 1 << 14;
     static constexpr int kFade = 2048;
 
-    struct Geometry { int room = 1; float distance = 8.0f; StageLayout layout; };
+    struct Geometry { int room = 1; float distance = 8.0f; StageLayout layout; uint8_t aim[kNumSections] { AIM_VIOLIN, AIM_VIOLIN, AIM_VIOLIN, AIM_CELLO, AIM_BASS, AIM_WIND, AIM_HORN, AIM_TRUMPET, AIM_TROMBONE, AIM_VIOLIN }; };
 
     void prepare (float sampleRate)
     {
         sr = sampleRate;
         for (int s = 0; s < kNumSections; ++s)
         {
-            er[s].prepare (kErLen);
+            er[s].prepare (kErLen); erHi[s].prepare (kErLen);
             dirL[s].prepare (kDirLen);
             dirR[s].prepare (kDirLen);
         }
@@ -56,11 +77,11 @@ public:
     {
         for (int s = 0; s < kNumSections; ++s)
         {
-            er[s].clear(); dirL[s].clear(); dirR[s].clear();
+            er[s].clear(); erHi[s].clear(); erSplit[s].reset(); hiL[s].reset(); hiR[s].reset(); dirL[s].clear(); dirR[s].clear();
             airL[s].reset(); airR[s].reset();
         }
         bleedBufL.clear(); bleedBufR.clear(); bleedLp[0].reset(); bleedLp[1].reset();
-        for (int s = 0; s < kNumSections; ++s) { erAirL[s].reset(); erAirR[s].reset(); quietCount[s] = 0; dDel[s] = dDelT[s]; dGain[s] = dGainT[s]; }
+        for (int s = 0; s < kNumSections; ++s) { erAirL[s].reset(); erAirR[s].reset(); quietCount[s] = 0; dDel[s] = dDelT[s]; dGain[s] = dGainT[s]; dHigh[s] = dHighT[s]; }
         if (havePending) { compute (pendingGeo, sets[cur]); applyDirect (pendingGeo, true); currentGeo = pendingGeo; havePending = false; }
         fadePos = kFade;
     }
@@ -79,10 +100,10 @@ public:
     // direct sound plus its early reflections, as heard from where you sit. The bleed between
     // sections goes to bleedL/bleedR. erLevel scales the reflections (0 = dry); a section with
     // erApart set keeps only its direct sound and its reflections go to erOutL/erOutR instead
-    // (dry stems with the room on the main output).
+    // (dry stems with the room on the main output). hallL/hallR: what the instruments send into the hall but not to you.
     void process (float* const* secL, float* const* secR, const bool* secActive,
                   float* bleedL, float* bleedR, int n, float erLevel, float bleed,
-                  const bool* erApart, float* erOutL, float* erOutR)
+                  const bool* erApart, float* erOutL, float* erOutR, float* hallL, float* hallR)
     {
         if (havePending && fadePos >= kFade)
         {
@@ -99,7 +120,7 @@ public:
         const int bd1 = (int) (0.0090f * sr), bd2 = (int) (0.0135f * sr);
 
         // section by section; the reflections of a whole block at once, four samples at a time
-        constexpr int kMost = 64; alignas (16) float bl[kMost] {}, oL[kMost] {}, oR[kMost] {}, wA[kMost], wB[kMost], el[kMost + 4], eR[kMost + 4];
+        constexpr int kMost = 64; alignas (16) float bl[kMost] {}, oL[kMost] {}, oR[kMost] {}, hall[2][kMost] {}, wA[kMost], wB[kMost], el[kMost + 4], eR[kMost + 4];
         n = std::min (n, kMost);
         const bool fading = fadePos < kFade;
         if (fading) for (int i = 0; i < n; ++i) { const float f = fadePos + i < kFade ? (float) (fadePos + i) / (float) kFade : 1.0f; wA[i] = std::sin (0.5f * kPi * f); wB[i] = f < 1.0f ? std::cos (0.5f * kPi * f) : 0.0f; }
@@ -107,6 +128,7 @@ public:
         {
             float* const sl = secL[s]; float* const sr_ = secR[s];
             const bool silent = ! secActive[s] && quietCount[s] > kErLen;
+            const float hz = kBeams[currentGeo.aim[s]].hz; erSplit[s].setCutoff (hz, sr); hiL[s].setCutoff (hz, sr); hiR[s].setCutoff (hz, sr); const float pl = std::cos ((panT[s] + 1.0f) * 0.25f * kPi), pr = std::sin ((panT[s] + 1.0f) * 0.25f * kPi);
             for (int i = 0; i < n; ++i)
             {
                 // smoothed direct delay, gain and air absorption
@@ -115,17 +137,18 @@ public:
                 const float xl = sl[i], xr = sr_[i];
                 dirL[s].push (xl); dirR[s].push (xr);
                 const float m = 0.5f * (xl + xr);
-                er[s].push (m);
+                const float lo = erSplit[s].process (m); er[s].push (lo); erHi[s].push (m - lo); dHigh[s] += (dHighT[s] - dHigh[s]) * smoothK;
                 if (silent) { sl[i] = sr_[i] = 0.0f; continue; }
                 const float dg = dGain[s] * kDirect[s];
-                sl[i] = airL[s].process (hermite (dirL[s], dDel[s]) * dg);
-                sr_[i] = airR[s].process (hermite (dirR[s], dDel[s]) * dg);
+                const float a = airL[s].process (hermite (dirL[s], dDel[s]) * dg), b = airR[s].process (hermite (dirR[s], dDel[s]) * dg);
+                const float ha = a - hiL[s].process (a), hb = b - hiR[s].process (b), more = dHigh[s] - 1.0f, away = -0.8f * more * (ha + hb) * 0.7071f;
+                sl[i] = a + more * ha; sr_[i] = b + more * hb; hall[0][i] += away * pl; hall[1][i] += away * pr;
                 bl[i] += m * dGain[s];
             }
             if (silent || erLevel <= 0.0f) continue;
             for (int i = 0; i < n; ++i) el[i] = eR[i] = 0.0f;
-            taps (er[s], A.t[s], fading ? wA : nullptr, n, el, eR);
-            if (fading) taps (er[s], B.t[s], wB, n, el, eR);
+            taps (er[s], A.t[s].d, A.t[s].gl, A.t[s].gr, fading ? wA : nullptr, n, el, eR); taps (erHi[s], A.t[s].d, A.t[s].hl, A.t[s].hr, fading ? wA : nullptr, n, el, eR);
+            if (fading) { taps (er[s], B.t[s].d, B.t[s].gl, B.t[s].gr, wB, n, el, eR); taps (erHi[s], B.t[s].d, B.t[s].hl, B.t[s].hr, wB, n, el, eR); }
             const float eg = erLevel * kEr[s]; const bool apart = erApart != nullptr && erApart[s];
             for (int i = 0; i < n; ++i)
             {   // reflections ride with the section, or go to the room bus (dry stems, wet return)
@@ -138,21 +161,21 @@ public:
             bleedBufL.push (bl[i]); bleedBufR.push (bl[i]);
             bleedL[i] = bleedLp[0].process (bleedBufL.read (bd1)) * bleedGain;
             bleedR[i] = bleedLp[1].process (bleedBufR.read (bd2)) * bleedGain;
-            erOutL[i] = oL[i]; erOutR[i] = oR[i];
+            erOutL[i] = oL[i]; erOutR[i] = oR[i]; hallL[i] = hall[0][i]; hallR[i] = hall[1][i];
         }
         fadePos = std::min (kFade, fadePos + n);
         for (int s = 0; s < kNumSections; ++s) quietCount[s] = secActive[s] ? 0 : quietCount[s] + n;
     }
 
 private:
-    struct SecTaps { int d[kTaps]; float gl[kTaps], gr[kTaps]; };
+    struct SecTaps { int d[kTaps]; float gl[kTaps], gr[kTaps], hl[kTaps], hr[kTaps]; };   // the lower part of the tone and the upper
     // adds the reflections of the last n samples, each tap a straight run through the delay line
-    template <typename Line> static void taps (const Line& line, const SecTaps& t, const float* w, int n, float* L, float* R)
+    template <typename Line> static void taps (const Line& line, const int* d, const float* gls, const float* grs, const float* w, int n, float* L, float* R)
     {
         const float* const b = line.buf.data(); const int size = line.mask + 1;
         for (int k = 0; k < kTaps; ++k)
         {
-            const int from = (line.w - n - t.d[k]) & line.mask; const float gl = t.gl[k], gr = t.gr[k];
+            const int from = (line.w - n - d[k]) & line.mask; const float gl = gls[k], gr = grs[k];
             if (from + n > size || w != nullptr) { for (int i = 0; i < n; ++i) { const float x = b[(size_t) ((from + i) & line.mask)] * (w != nullptr ? w[i] : 1.0f); L[i] += x * gl; R[i] += x * gr; } continue; }
             const float* const x = b + from; int i = 0;
            #if SK_SIMD_SSE
@@ -163,16 +186,17 @@ private:
         }
     }
     struct TapSet { SecTaps t[kNumSections]; };
-    // horns face their bells away from the audience: less direct sound, more room. Trumpets point at you.
-    static constexpr float kDirect[kNumSections] = { 1, 1, 1, 1, 1, 1, 0.62f, 1.08f, 0.95f, 1.1f };
-    static constexpr float kEr[kNumSections]     = { 1, 1, 1, 1, 1, 1, 1.45f, 0.95f, 1.05f, 0.85f };
+    // the lower part of a horn also goes round the player to get to you, a little weaker
+    static constexpr float kDirect[kNumSections] = { 1, 1, 1, 1, 1, 1, 0.8f, 1.0f, 0.97f, 1.1f };
+    static constexpr float kEr[kNumSections]     = { 1, 1, 1, 1, 1, 1, 1.15f, 1.0f, 1.0f, 0.85f };
     TapSet sets[2];
     int cur = 0, fadePos = kFade;
     bool haveGeo = false, havePending = false;
     Geometry pendingGeo, currentGeo;
     float sr = 48000.0f;
-    DelayBuf er[kNumSections], dirL[kNumSections], dirR[kNumSections], bleedBufL, bleedBufR;
-    OnePoleLP airL[kNumSections], airR[kNumSections], erAirL[kNumSections], erAirR[kNumSections], bleedLp[2];
+    DelayBuf er[kNumSections], erHi[kNumSections], dirL[kNumSections], dirR[kNumSections], bleedBufL, bleedBufR;
+    OnePoleLP airL[kNumSections], airR[kNumSections], erAirL[kNumSections], erAirR[kNumSections], bleedLp[2], erSplit[kNumSections], hiL[kNumSections], hiR[kNumSections];
+    float dHigh[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, dHighT[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     float dDel[kNumSections] {}, dDelT[kNumSections] {}, dGain[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, dGainT[kNumSections] { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, panT[kNumSections] {};
     int quietCount[kNumSections] {};
     float smoothK = 0.001f;
@@ -181,7 +205,7 @@ private:
     {
         if (a.room != b.room || std::fabs (a.distance - b.distance) > 0.02f) return false;
         for (int s = 0; s < kNumSections; ++s)
-            if (std::fabs (a.layout.pan[s] - b.layout.pan[s]) > 0.003f || std::fabs (a.layout.depth[s] - b.layout.depth[s]) > 0.003f) return false;
+            if (a.aim[s] != b.aim[s] || std::fabs (a.layout.pan[s] - b.layout.pan[s]) > 0.003f || std::fabs (a.layout.depth[s] - b.layout.depth[s]) > 0.003f) return false;
         return std::fabs (a.layout.listenerX - b.layout.listenerX) < 0.003f && std::fabs (a.layout.listenerY - b.layout.listenerY) < 0.003f;
     }
 
@@ -218,6 +242,24 @@ private:
         gr = 0.5f + 0.5f * (s55 * ux - c55 * uy);
     }
 
+    // Which way the players of a section point their instruments: they sit turned to the podium
+    static V3 axis (const Geometry& g, int s, const V3& src)
+    {
+        const RoomGeo& R = kRooms[g.room]; const Beam& B = kBeams[g.aim[s]];
+        float fx = R.W * 0.5f - src.x, fy = R.stageY + 1.0f - src.y; const float d = std::sqrt (fx * fx + fy * fy);
+        if (s == SO || d < 0.3f) { fx = 0.0f; fy = 1.0f; } else { fx /= d; fy /= d; }   // (the soloist turns to you)
+        V3 a { B.front * fx - B.right * fy, B.front * fy + B.right * fx, B.up }; const float n = std::sqrt (a.x * a.x + a.y * a.y + a.z * a.z); a.x /= n; a.y /= n; a.z /= n; return a;
+    }
+    // How much of the upper part leaves in direction v. The instruments were measured from the front, with a room around
+    // them, so what counts as their ordinary tone lies between what goes there and what goes everywhere
+    static float beam (const Beam& B, const V3& a, const V3& v)
+    {
+        auto shape = [&B] (float c) { return B.back + (1.0f - B.back) * std::pow (0.5f + 0.5f * c, B.narrow); };
+        float sum = 0.0f; for (int i = 0; i < 16; ++i) { const float q = shape (((float) i + 0.5f) / 8.0f - 1.0f); sum += q * q; }
+        const float r = std::sqrt (v.x * v.x + v.y * v.y + v.z * v.z), front = shape (clampf (a.y + 0.1f * a.z, -1.0f, 1.0f));
+        return shape (clampf ((a.x * v.x + a.y * v.y + a.z * v.z) / std::max (r, 1.0e-3f), -1.0f, 1.0f)) / std::sqrt (0.5f * sum / 16.0f + 0.5f * front * front);
+    }
+
     void applyDirect (const Geometry& g, bool snap)
     {
         V3 src[kNumSections], lis; positions (g, src, lis);
@@ -236,7 +278,8 @@ private:
             dGainT[s] = std::min (1.6f, std::pow (rmin / rr[s], 0.85f));
             const float air = clampf (20000.0f * std::exp (-rr[s] / 55.0f), 3000.0f, 20000.0f);
             airL[s].setCutoff (air, sr); airR[s].setCutoff (air, sr);
-            if (snap) { dDel[s] = dDelT[s]; dGain[s] = dGainT[s]; }
+            dHighT[s] = beam (kBeams[g.aim[s]], axis (g, s, src[s]), { lis.x - src[s].x, lis.y - src[s].y, lis.z - src[s].z });
+            if (snap) { dDel[s] = dDelT[s]; dGain[s] = dGainT[s]; dHigh[s] = dHighT[s]; }
         }
         refDist = rmin;
         smoothK = 1.0f - std::exp (-1.0f / (0.06f * sr));
@@ -258,7 +301,7 @@ private:
         for (int s = 0; s < kNumSections; ++s)
         {
             int k = 0;
-            const float dg = std::min (1.6f, std::pow (rmin / rdir[s], 0.85f));
+            const float dg = std::min (1.6f, std::pow (rmin / rdir[s], 0.85f)); const V3 ax = axis (g, s, src[s]);
             for (int nx = -1; nx <= 1; ++nx)
                 for (int ny = -1; ny <= 1; ++ny)
                     for (int nz = -1; nz <= 1; ++nz)
@@ -272,9 +315,12 @@ private:
                         const float a = dg * (rdir[s] / r) * std::pow (beta, (float) order) * 1.2f;
                         out.t[s].d[k] = std::clamp ((int) ((r - rmin) / 343.0f * sr), 0, kErLen - 4);
                         out.t[s].gl[k] = a * gl; out.t[s].gr[k] = a * gr;
+                        // the direction the sound left in: the way it arrives, with every bounce undone
+                        const V3 leaving { nx == 0 ? -v.x : v.x, ny == 0 ? -v.y : v.y, nz == 0 ? -v.z : v.z };
+                        const float h = a * beam (kBeams[g.aim[s]], ax, leaving); out.t[s].hl[k] = h * gl; out.t[s].hr[k] = h * gr;
                         ++k;
                     }
-            for (; k < kTaps; ++k) { out.t[s].d[k] = 0; out.t[s].gl[k] = out.t[s].gr[k] = 0; }
+            for (; k < kTaps; ++k) { out.t[s].d[k] = 0; out.t[s].gl[k] = out.t[s].gr[k] = out.t[s].hl[k] = out.t[s].hr[k] = 0; }
         }
     }
 };

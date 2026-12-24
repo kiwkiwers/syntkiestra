@@ -95,6 +95,12 @@ enum P : int
     SOLOIST, ROOMFOR,
     // knowing what comes: how far the players shape towards it, and how often inner voices walk into the next chord
     FORESIGHT, WALKIN,
+    // textures: a second thing to do with a long note, how much and how fast section by section, and for everyone how much
+    // the players listen to each other, how far the finger leads them, and whether they follow the tempo
+    LM0, LM1, LM2, LM3, LM4, LM5, LM6, LM7, LM8, LM9,
+    LA0, LA1, LA2, LA3, LA4, LA5, LA6, LA7, LA8, LA9,
+    LP0, LP1, LP2, LP3, LP4, LP5, LP6, LP7, LP8, LP9,
+    LNTOG, LNTOUCH, LNSYNC,
     NUM_PARAMS
 };
 
@@ -132,6 +138,7 @@ namespace conv
     float envMs (float v);
     float randHz (float v);
     float trateHz (float v);
+    constexpr float kTremolo = 0.64f, kFlutter = 1.46f, kTrill = 0.35f;   // what the rate means for each: 12.5 strokes, 28 rolls of the tongue, 7 trills a second in the middle
 }
 
 constexpr int kTechIndex[kNumSections]  = { TECH0, TECH1, TECH2, TECH3, TECH4, TECH5, TECH6, TECH7, TECH8, TECH9 };
@@ -148,6 +155,9 @@ constexpr int kCmIndex[kNumSections]    = { CM0, CM1, CM2, CM3, CM4, CM5, CM6, C
 constexpr int kCdIndex[kNumSections]    = { CD0, CD1, CD2, CD3, CD4, CD5, CD6, CD7, CD8, CD9 };
 constexpr int kCwIndex[kNumSections]    = { CW0, CW1, CW2, CW3, CW4, CW5, CW6, CW7, CW8, CW9 };
 constexpr int kLnIndex[kNumSections]    = { LN0, LN1, LN2, LN3, LN4, LN5, LN6, LN7, LN8, LN9 };
+constexpr int kLmIndex[kNumSections]    = { LM0, LM1, LM2, LM3, LM4, LM5, LM6, LM7, LM8, LM9 };
+constexpr int kLaIndex[kNumSections]    = { LA0, LA1, LA2, LA3, LA4, LA5, LA6, LA7, LA8, LA9 };
+constexpr int kLpIndex[kNumSections]    = { LP0, LP1, LP2, LP3, LP4, LP5, LP6, LP7, LP8, LP9 };
 constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8, IN9 };   // 0: as the orchestra, then world::Id + 1
 constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8, IM9 };
 
@@ -217,7 +227,7 @@ namespace texture
 }
 
 // Long notes: what a player does with a note that is simply held
-namespace longnote { enum { STILL, WAVES, EVOLVE, EPISODES, SINKING, BLOSSOM }; inline float speed (float v) { return std::pow (2.0f, (v - 0.5f) * 4.0f); } }
+namespace longnote { enum { STILL, WAVES, EVOLVE, EPISODES, SINKING, BLOSSOM, FEATHERED, SUDDEN, FOG, GLASS }; inline float speed (float v) { return std::pow (2.0f, (v - 0.5f) * 4.0f); } }
 
 namespace soloist { enum { OFF, TOP, NEWEST }; }   // which note is the soloist's
 namespace drone { enum { LOW, KEY, OFF }; }   // what the drones of pipes and hurdy-gurdies stand on

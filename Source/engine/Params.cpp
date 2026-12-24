@@ -127,8 +127,8 @@ static std::vector<ParamDef> build()
         C (kTamtIndex[s], "ta_" + id, nm + " amount", 1.0f);
         C (kTposIndex[s], "tp_" + id, nm + (strings ? " bow position" : " embouchure"), 0.5f);
         C (kTrateIndex[s], "tr_" + id, nm + " rate", 0.45f);
-        if (strings) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Off", "Con sord" });
-        else if (! winds) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Open", "Straight", "Cup", "Harmon" });
+        if (strings) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Off", "Con sord", "Practice" });
+        else if (! winds) H (kMuteIndex[s], "tm_" + id, nm + " mute", 0, { "Open", "Straight", "Cup", s == HN ? "Stopped" : "Harmon" });
         H (kFigIndex[s], "fig_" + id, nm + " figure", 0, { "Off", "Pulse", "Offbeat", "Gallop", "Syncopated", "Arp up", "Arp up-down", "Custom", "Portato", "Bariolage" });
         H (kFdivIndex[s], "fdiv_" + id, nm + " figure rate", 1, { "1/4", "1/8", "1/8T", "1/16", "1/16T" });
         C (kFlenIndex[s], "flen_" + id, nm + " figure length", 0.5f);
@@ -137,12 +137,19 @@ static std::vector<ParamDef> build()
         H (kCmIndex[s], "cm_" + id, nm + " chord motion", 0, { "Off", "Trill", "Flutter", "Alternate", "Glide", strings ? "Harmonics" : "Overtones" });
         C (kCdIndex[s], "cd_" + id, nm + " density", 0.5f);
         C (kCwIndex[s], "cw_" + id, nm + (strings ? " bow wander" : " colour wander"), 0.0f);
-        H (kLnIndex[s], "ln_" + id, nm + " long notes", 0, { "Still", "Waves", "Evolve", "Episodes", "Sinking", "Blossom" });
+        const std::vector<std::string> longNotes { "Still", "Waves", "Evolve", "Episodes", "Sinking", "Blossom", "Feathered", "Sudden", "Fog", "Glass" };
+        H (kLnIndex[s], "ln_" + id, nm + " long notes", 0, longNotes);
+        H (kLmIndex[s], "ln2_" + id, nm + " long notes too", 0, longNotes);
+        C (kLaIndex[s], "lna_" + id, nm + " long note amount", 0.5f);
+        C (kLpIndex[s], "lnp_" + id, nm + " long note pace", 0.5f);
     }
     C (CMSPEED, "cmspeed", "Motion speed", 0.5f);
     H (TRILLS, "trills", "Trills", 0, { "Smart", "Fixed" });
     C (LNAMT, "lnamt", "Long note amount", 0.7f);
     C (LNSPEED, "lnspeed", "Long note speed", 0.5f);
+    C (LNTOG, "lntogether", "Together", 0.35f);
+    C (LNTOUCH, "lntouch", "Touch leads", 0.5f);
+    H (LNSYNC, "lnsync", "Long notes follow", 0, { "Own time", "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars" });
 
     // instruments
     std::vector<std::string> worlds;
@@ -317,7 +324,7 @@ std::string formatParam (int i, float v)
         std::snprintf (b, sizeof b, "%+.1f dB", 40.0f * std::log10 (v / 0.8f)); return b;
     }
     if (i >= TU0 && i <= TU11) { std::snprintf (b, sizeof b, "%+.0f cents", tuneCents (v)); return b; }
-    if (inList (i, kTrateIndex)) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v)); return b; }
+    if (inList (i, kTrateIndex)) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v) * (i == TRATE0 || i == TRATE1 || i == TRATE2 || i == TRATE3 || i == TRATE4 || i == TRATE9 ? conv::kTremolo : conv::kFlutter)); return b; }   // as tremolo, or as flutter tongue
     if (i == TPOS0 || i == TPOS1 || i == TPOS2 || i == TPOS3 || i == TPOS4 || i == TPOS9)
     {
         if (v < 0.47f) std::snprintf (b, sizeof b, "Sul tasto %d", (int) std::lround ((0.5f - v) * 200));

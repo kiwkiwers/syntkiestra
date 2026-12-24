@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.2.0
+
+Textures
+- Players listen to each other. **Together** on the texture page goes from everyone alone, where a big orchestra averages out
+  and stands still, through movement that rolls across the stage from desk to desk, to one breath for all.
+- Waves now rise from real silence and sink back into it. You hear the bow before the tone, and the tone before it opens.
+- Four new long notes. **Feathered**: half the players rest at any moment and nobody hears them change places. **Sudden**: a flare out
+  of nowhere that leaves a hole. **Fog**: a note spreads into a cloud of quarter tones and closes again. **Glass**: notes
+  flicker into their harmonics and slide across them.
+- Two long notes at once, such as waves of glass, with amount and pace per section.
+- **Touch** gives them to your finger: on a Seaboard, pressing one key makes that note swell, blur or glint.
+- **Follow** ties them to the tempo, from half a bar to eight.
+- Dropped bows bounce like something dropped: ever faster and softer, then still. Patter comes in flurries instead of a grid.
+- Eleven new presets under minimal.
+
+Measured from recordings
+- Extended techniques are measured, instrument by instrument, from OrchideaSOL (Ircam) and the Philharmonia: mute, bridge, fingerboard,
+  tremolo, harmonics, pizzicato, col legno, flutter tongue, colour trills, cuivré, and straight, cup and harmon mutes. Harmonics, pizzicato
+  and muted brass change most: cup and harmon mutes were 17 to 25 decibels away from the real thing, and pizzicato rang too long.
+- Tremolo has the speed of real players, 12 to 13 strokes a second instead of 20, and flutter tongue 28 to 32 instead of 20.
+- New: the heavy **practice mute** for strings, and **stopped** horns in place of a harmon mute no horn has.
+- Air only on flutes has less hiss and more pipe.
+- Endings: players let go in their own time, and high harmonics stop before low ones. Short notes are really short.
+- Vibrato by height and loudness.
+- The string sections have a new tone, two to three decibels from recorded sections instead of four to six. Celli and basses gain most.
+- Wooden flute, tin whistle, low whistle, nyckelharpa, dizi and zurna are fitted to recordings.
+- Loud trumpets and low brass are less shrill.
+
+Playing
+- When you changed chords with your fingers overlapping, sections could stop and leave notes of the new chord to nobody, celli above
+  all. Now everyone who played the old chord joins the new one.
+
+The stage
+- Every instrument sends its sound its own way: horns at the wall behind them, trumpets at you, tubas at the ceiling. It
+  matters more the further back you sit.
+
+It needs about a tenth less processor time than 2.1. Existing projects open as they were, but they will sound different: strings
+and techniques above all.
+
 ## 2.1.0
 
 The orchestra, measured

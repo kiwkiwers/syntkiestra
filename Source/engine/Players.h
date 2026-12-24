@@ -34,7 +34,9 @@ struct Slur
     float glide[2];                  // how long the pitch takes: step, leap, ms
 };
 struct Life { float slow, fast; float at[kParts]; };   // dB: slower than 3 Hz and quicker, and the share of it in each part of the tone
-struct Model { Grid grid; Start start; Slur slur; Life life; };
+struct End { float ms[2]; float part[kParts]; float lead[kParts]; };   // how a note stops: ms the fundamental takes to fall 20 dB (low, high notes), how long the others take beside it, how much sooner they start
+struct Vibrato { float hz[2]; float cents[2][kDyn]; float am; };       // low and high notes; soft to loud, either side of the note; dB the loudness moves
+struct Model { Grid grid; Start start; Slur slur; Life life; End end; Vibrato vib; };
 
 // Where harmonic k lies among the six parts of kStart
 inline float partOf (int k)
@@ -87,9 +89,33 @@ struct Tables
             { 0.8f, 0.4f, { 0.18f, 0.28f, 0.65f, 1.00f, 1.50f, 1.80f } }, { 1.4f, 1.1f, { 0.20f, 0.36f, 0.58f, 1.00f, 1.45f, 1.75f } },
             { 0.9f, 0.5f, { 0.20f, 0.24f, 0.62f, 1.00f, 1.70f, 2.10f } }, { 1.3f, 0.7f, { 0.15f, 0.42f, 0.55f, 1.00f, 1.60f, 2.10f } },
         };
+        // the bow leaves and the string rings on, the high harmonics least; the breath stops and the tone closes from the top
+        static const End ends[kIns] = {
+            { { 226, 105 }, { 1.0f, 0.80f, 0.68f, 0.55f, 0.46f, 0.38f }, { 0, 10, 18, 26, 32, 36 } },    // violin
+            { { 200, 60 }, { 1.0f, 0.72f, 0.60f, 0.48f, 0.40f, 0.34f }, { 0, 10, 20, 28, 33, 36 } },     // viola
+            { { 154, 68 }, { 1.0f, 0.88f, 0.80f, 0.68f, 0.55f, 0.45f }, { 0, 14, 24, 34, 38, 40 } },     // cello
+            { { 220, 150 }, { 1.0f, 0.90f, 0.84f, 0.76f, 0.62f, 0.50f }, { 0, 14, 20, 30, 32, 34 } },    // double bass
+            { { 60, 28 }, { 1.0f, 0.82f, 0.74f, 0.70f, 0.68f, 0.66f }, { 0, 6, 10, 14, 17, 20 } },       // flute
+            { { 74, 62 }, { 1.0f, 0.95f, 0.95f, 0.92f, 0.90f, 0.88f }, { 0, 8, 15, 27, 40, 46 } },       // oboe
+            { { 92, 82 }, { 1.0f, 0.95f, 0.92f, 0.90f, 0.86f, 0.82f }, { 0, 26, 38, 46, 50, 52 } },      // clarinet
+            { { 89, 56 }, { 1.0f, 0.82f, 0.74f, 0.68f, 0.64f, 0.60f }, { 0, 10, 14, 20, 30, 36 } },      // bassoon
+            { { 98, 64 }, { 1.0f, 0.92f, 0.90f, 0.86f, 0.80f, 0.74f }, { 0, 16, 26, 44, 56, 62 } },      // horn
+            { { 92, 72 }, { 1.0f, 0.82f, 0.76f, 0.70f, 0.66f, 0.62f }, { 0, 12, 16, 26, 36, 42 } },      // trumpet
+            { { 112, 84 }, { 1.0f, 0.90f, 0.85f, 0.76f, 0.64f, 0.55f }, { 0, 12, 20, 34, 44, 50 } },     // trombone
+            { { 122, 88 }, { 1.0f, 0.88f, 0.80f, 0.70f, 0.58f, 0.48f }, { 0, 16, 22, 30, 32, 34 } },     // tuba
+        };
+        // (the recorded cellist hardly used any; it is a little more here)
+        static const Vibrato vibs[kIns] = {
+            { { 5.6f, 5.7f }, { { 13, 17, 19 }, { 15, 20, 22 } }, 0.6f }, { { 5.9f, 6.1f }, { { 13, 18, 22 }, { 20, 26, 29 } }, 0.8f },   // violin, viola
+            { { 5.2f, 5.7f }, { { 8, 10, 12 }, { 10, 15, 19 } }, 0.6f }, { { 5.0f, 5.6f }, { { 8, 8, 9 }, { 9, 10, 13 } }, 0.6f },         // cello, double bass
+            { { 5.0f, 5.2f }, { { 5, 10, 10 }, { 5, 11, 12 } }, 1.9f }, { { 4.6f, 4.8f }, { { 6, 6, 8 }, { 10, 10, 12 } }, 1.1f },          // flute, oboe
+            { { 4.8f, 5.0f }, { { 1, 1, 1 }, { 1, 1, 1 } }, 0.3f }, { { 4.4f, 4.8f }, { { 4, 4, 5 }, { 9, 8, 8 } }, 0.6f },                 // clarinet, bassoon
+            { { 4.2f, 4.6f }, { { 1, 1, 2 }, { 1, 1, 2 } }, 0.3f }, { { 4.6f, 4.9f }, { { 3, 4, 5 }, { 4, 5, 6 } }, 0.7f },                 // horn, trumpet
+            { { 4.4f, 4.8f }, { { 1, 2, 2 }, { 2, 2, 3 } }, 0.4f }, { { 4.0f, 4.4f }, { { 4, 5, 6 }, { 4, 5, 7 } }, 0.5f },                 // trombone, tuba
+        };
         for (int i = 0; i < kIns; ++i)
         {
-            auto& M = of[i]; M.grid.lo = (float) kRange[i][0]; M.grid.hi = (float) kRange[i][1]; M.grid.regs = kReg; M.slur = slurs[i]; M.life = lives[i];
+            auto& M = of[i]; M.end = ends[i]; M.vib = vibs[i]; M.grid.lo = (float) kRange[i][0]; M.grid.hi = (float) kRange[i][1]; M.grid.regs = kReg; M.slur = slurs[i]; M.life = lives[i];
             for (int r = 0; r < kReg; ++r) for (int d = 0; d < kDyn; ++d) for (int k = 0; k < kMaxPartials; ++k) M.grid.db[r][d][k] = along (kGrid[i][r][d], lk, kKnots, std::log2 ((float) (k + 1)));
             for (int d = 0; d < kDyn; ++d) for (int g = 0; g < 2; ++g) { M.start.ms[d][g] = kStartMs[i][d][g]; for (int p = 0; p < kParts; ++p) for (int t = 0; t < kTimes; ++t) M.start.part[d][g][p][t] = 0.01f * (float) kStart[i][d][g][p][t]; }
             float ta[kTone]; for (int b = 0; b < kTone; ++b) ta[b] = (float) b;
@@ -151,6 +177,25 @@ inline void startGains (const Start& S, float place, float dyn, float u, int K, 
     const auto& T = tables();
     for (int k = 0; k < K; ++k) w[k] = lerpf (p[T.partLo[k]], p[T.partLo[k] + 1], T.partX[k]);
 }
+
+// How much further than the fundamental each harmonic has fallen, ms after the note was let go. fall: ms the fundamental
+// takes to fall by 20 dB here and now; part, lead: as in End (lead may be null). Multiplies w
+inline void endGains (const float* part, const float* lead, float ms, float fall, float natural, int K, float* w)
+{
+    float p[kParts]; const float hurry = std::min (1.6f, fall / std::max (natural, 1.0f)) * std::min (1.0f, ms / 12.0f);
+    for (int i = 0; i < kParts; ++i) p[i] = -0.1660964f * clampf (20.0f / fall * ((ms + (lead != nullptr ? lead[i] * hurry : 0.0f)) / part[i] - ms), 0.0f, 80.0f);
+    const auto& T = tables(); for (int k = 0; k < K; ++k) w[k] *= fastExp2 (lerpf (p[T.partLo[k]], p[T.partLo[k] + 1], T.partX[k]));
+}
+// Strings that nobody bows any more: plucked, struck with the wood, or left by a bouncing bow. ms to fall 20 dB, and the parts
+// kin: violin, viola, cello, bass
+inline float pluckedMs (float f0, int kin = 0)
+{
+    static const float ms[4] = { 320.0f, 350.0f, 400.0f, 400.0f }, up[4] = { 0.9f, 0.9f, 0.75f, 0.65f }, lo[4] = { 0.4f, 0.45f, 0.42f, 0.6f }, hi[4] = { 1.7f, 2.2f, 2.9f, 3.0f };
+    return ms[kin] * clampf (std::pow (311.0f / f0, up[kin]), lo[kin], hi[kin]);
+}
+inline float struckMs (float f0, int kin = 0) { static const float longer[4] = { 0.85f, 1.0f, 1.3f, 1.8f }; return 350.0f * longer[kin] * clampf (std::pow (311.0f / f0, 1.1f), 0.24f, 2.0f); }
+inline float bouncedMs (float f0) { return 150.0f * clampf (std::pow (294.0f / f0, 0.55f), 0.42f, 1.7f); }
+constexpr float kPluckedLow[kParts] = { 1.0f, 0.92f, 0.74f, 0.50f, 0.33f, 0.25f }, kPluckedParts[kParts] = { 1.0f, 0.74f, 0.62f, 0.37f, 0.25f, 0.20f }, kStruckParts[kParts] = { 1.0f, 0.62f, 0.46f, 0.23f, 0.16f, 0.13f }, kBouncedParts[kParts] = { 1.0f, 0.80f, 0.68f, 0.50f, 0.37f, 0.30f };
 
 // Slow noise to look up instead of working it out: two octaves of smoothed random values, unit variance
 struct Drift
