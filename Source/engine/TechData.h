@@ -10,7 +10,7 @@
 
 namespace sk::technique::data
 {
-enum Curve { SORDINO_VN, SORDINO_VA, SORDINO_VC, SORDINO_CB, LEAD_VN, LEAD_VA, LEAD_VC, PONT_VN, PONT_VA, PONT_VC, PONT_CB, PONT_FAR, TASTO_VN, TASTO_VA, TASTO_VC, TASTO_CB, TREMOLO_VN, TREMOLO_VA, TREMOLO_VC, TREMOLO_CB, LEGNO_VN, LEGNO_VA, LEGNO_VC, LEGNO_CB, PIZZ_VN, PIZZ_VA, PIZZ_VC, PIZZ_CB, FLUTTER_FL, FLUTTER_OB, FLUTTER_CL, FLUTTER_BN, COLOUR_FL, COLOUR_OB, BRASSY_HN, BRASSY_TP, BRASSY_TB, STRAIGHT_HN, STOPPED_HN, STRAIGHT_TP, CUP_TP, HARMON_TP, STRAIGHT_TB, CUP_TB, HARMON_TB, STRAIGHT_BT, HARMONIC_VN, HARMONIC_VA, HARMONIC_VC, HARMONIC_CB, kCurves };
+enum Curve { SORDINO_VN, SORDINO_VA, SORDINO_VC, SORDINO_CB, LEAD_VN, LEAD_VA, LEAD_VC, PONT_VN, PONT_VA, PONT_VC, PONT_CB, PONT_FAR, TASTO_VN, TASTO_VA, TASTO_VC, TASTO_CB, TREMOLO_VN, TREMOLO_VA, TREMOLO_VC, TREMOLO_CB, LEGNO_VN, LEGNO_VA, LEGNO_VC, LEGNO_CB, PIZZ_VN, PIZZ_VA, PIZZ_VC, PIZZ_CB, FLUTTER_FL, FLUTTER_OB, FLUTTER_CL, FLUTTER_BN, COLOUR_FL, COLOUR_OB, BRASSY_HN, BRASSY_TP, BRASSY_TB, STRAIGHT_HN, STOPPED_HN, STRAIGHT_TP, CUP_TP, HARMON_TP, STRAIGHT_TB, CUP_TB, HARMON_TB, STRAIGHT_BT, DRAG_VN, DRAG_VA, DRAG_VC, DRAG_CB, HARMONIC_VN, HARMONIC_VA, HARMONIC_VC, HARMONIC_CB, kCurves };
 constexpr int kKnots = 16, kBands = 26;   // harmonics as in PlayersData.h; thirds of an octave from 50 Hz
 // tenths of a decibel: by harmonic, by frequency
 constexpr int16_t kBy[kCurves][kKnots] = {
@@ -60,6 +60,10 @@ constexpr int16_t kBy[kCurves][kKnots] = {
   { -15, -12, -8, -7, -8, -10, -11, -7, 2, 14, 26, 35, 39, 50, 62, 75 },   // cup mute, trombone
   { 236, 179, 128, 82, 46, 22, 10, 0, -18, -45, -80, -115, -141, -151, -142, -129 },   // harmon mute, trombone
   { 28, 29, 38, 55, 71, 79, 80, 79, 77, 74, 66, 61, 69, 84, 104, 121 },   // mute, tuba
+  { 24, 13, 6, -1, -9, -17, -24, -31, -39, -48, -54, -53, -40, -19, 2, 23 },   // the wood of the bow drawn along the string, violin
+  { 11, 14, 18, 17, 14, 12, 12, 15, 18, 13, -3, -21, -35, -48, -60, -74 },   // the wood of the bow drawn along the string, viola
+  { 2, 6, 6, 0, -13, -29, -47, -62, -70, -71, -67, -56, -39, -17, 9, 40 },   // the wood of the bow drawn along the string, cello
+  { -57, -41, -30, -23, -23, -23, -22, -19, -18, -20, -21, -17, -12, -15, -13, -12 },   // the wood of the bow drawn along the string, bass
   { -62, -167, -223, -270, -304, -339, -363, -387, -421, -454, -499, -535, -573, -610, -648, -687 },   // the tone of a harmonic, violin
   { -36, -152, -218, -269, -306, -343, -370, -398, -436, -469, -509, -539, -571, -603, -635, -668 },   // the tone of a harmonic, viola
   { -14, -132, -199, -252, -290, -329, -356, -385, -425, -466, -517, -556, -596, -635, -675, -714 },   // the tone of a harmonic, cello
@@ -112,6 +116,10 @@ constexpr int16_t kHz[kCurves][kBands] = {
   { 307, 238, 168, 97, 25, -43, -92, -115, -119, -100, -67, -23, 29, 55, 31, -9, -35, -75, -37, 35, 66, 69, 59, 48, 37, 26 },
   { -22, -37, -52, -70, -92, -121, -151, -182, -218, -258, -294, -310, -281, -196, -151, -125, -64, 48, 196, 263, 270, 266, 273, 260, 245, 230 },
   { 0, -32, -56, -64, -57, -50, -42, -35, -28, -26, -16, -3, 30, 84, 127, 170, 220, 256, 277, 278, 279, 283, 284, 269, 254, 239 },
+  { -19, -20, -21, -22, -22, -23, -22, -22, -20, -15, -9, -1, 4, 5, 3, -3, -9, -23, -41, -54, -57, -44, -45, -57, -71, -84 },
+  { 5, 3, 1, -2, -4, -7, -9, -12, -13, -12, -9, -7, -12, -23, -31, -23, -18, -21, -14, -8, -13, -17, -13, -3, 2, 7 },
+  { -60, -51, -42, -34, -28, -20, -7, 12, 26, 33, 33, 27, 14, -2, -21, -35, -48, -57, -84, -117, -131, -142, -130, -109, -64, -19 },
+  { -33, -15, 6, 28, 52, 70, 80, 79, 70, 56, 42, 32, 25, 12, -13, -29, -59, -87, -116, -158, -161, -164, -166, -169, -167, -165 },
   { -18, -13, -8, -3, 2, 7, 12, 18, 24, 31, 38, 45, 52, 59, 67, 76, 87, 93, 93, 84, 58, 23, -16, -50, -76, -103 },
   { -5, -1, 3, 6, 10, 14, 17, 21, 24, 28, 31, 34, 38, 43, 51, 61, 73, 77, 69, 45, 18, -1, -9, -10, -10, -11 },
   { 6, 7, 7, 7, 8, 8, 8, 8, 7, 7, 7, 9, 14, 26, 43, 61, 73, 65, 44, 30, 25, 29, 33, 30, 19, 8 },

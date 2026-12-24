@@ -39,7 +39,7 @@ What the five dimensions do:
 
 | Seaboard | MPE message | syntkiestra |
 |---|---|---|
-| Strike | velocity | the start of each note (bite, accent, attack) |
+| Strike | velocity | the start of each note (bite, accent, attack; hard strikes are sforzati, see *shape*) |
 | Press | pressure | dynamics of that note (or swell, or vibrato: Settings → Press) |
 | Glide | pitch bend | bends that note only; held notes around it stay in tune |
 | Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, vibrato, or blends into each section's technique: Settings → Slide). With a choir on stage it opens and closes the vowel of that note, from oo through ah to ee |
@@ -244,7 +244,7 @@ player to player, which is what your own offsets are for.
     for as long as you hold a note (also sarod);
   - *middle east*: kemenche, kamancheh, yayli tanbur, ney, duduk, qanun, oud (also zurna);
   - *irish*: fiddles, concertina, wooden flute, uilleann pipes, tin whistle and wire-strung harp over soft
-    symphonic celli and basses (also low whistle, button accordion, lever harp, bouzouki, tenor banjo,
+    symphonic celli and basses (also low whistle, button accordion, harp, bouzouki, tenor banjo,
     sean-nós singer);
   - *korean*: haegeum, ajaeng, daegeum, piri, gayageum, geomungo (also danso, taepyeongso, pansori voice);
   - *medieval*: vielle, rebec, hurdy-gurdy, recorder, portative organ, shawm, bray harp (also crumhorn,
@@ -302,7 +302,9 @@ player to player, which is what your own offsets are for.
 - **tech**: technique, per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
   half- and whole-step trills, measured rebowing, **whisper** (the bow barely touching, high over the fingerboard),
   **air only** (toneless), **ice** (fingers brushing over natural harmonics), **ricochet** (a dropped bow: every bounce comes sooner and softer than the last, until it lies still),
-  **patter** (soft strokes in little flurries, like rain), bow position (sul tasto ↔ sul ponticello), con sordino or the heavy **practice** mute. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, air only, **colour trill** (one note, two fingerings),
+  **patter** (soft strokes in little flurries, like rain), **frost** (harmonics in tremolo), **dragged wood** (the wood of the bow drawn along
+  the string: a thin note under a low rubbing noise), **behind bridge** (four thin, fixed notes on the short ends of the strings; your
+  keys only choose the string, and with amount below half they come to the nearest octave of your keys), bow position (sul tasto ↔ sul ponticello), con sordino or the heavy **practice** mute. Woodwinds: flutter tongue, breathy, growl, key clicks, trills, air only, **colour trill** (one note, two fingerings),
   **whistle tones** with soft multiphonics, embouchure. Horns, trumpets
   and low brass (each on their own): flutter tongue, growl, fall, cuivré, trills, rip, air only, colour trill, and straight,
   cup and harmon mutes (horns are **stopped** with the hand instead of harmon). Rate sets tremolo,
@@ -343,7 +345,9 @@ player to player, which is what your own offsets are for.
 - **tuning**: see [Tuning](#tuning) below.
 - **shape**: attack (around the way each instrument starts by itself), swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
-  brass notes blat, strings catch with a short scrape).
+  brass notes blat, strings catch with a short scrape). **Sforzato** is how far a hard strike jumps out of the note that is held after it. In the
+  middle it does what recorded players do: strings jump by 9 to 12 dB, horns, trumpets and trombones by 7 to 9, tubas by 11, oboes and bassoons by 5, and brass flares bright. It needs a velocity
+  above 90 to show, and is there in full at 127.
 - **hall**: studio, hall or cathedral; decay, pre-delay, distance, width, bleed, mix.
 - **mix**: section levels, mute and solo.
 - **mod**: three LFOs, two envelopes, a random source and a 16-step sequencer, each running per
@@ -372,12 +376,14 @@ explained in the line at the bottom as you hover it.
 - **Bow and breath noise** (`Source/engine/Air.h`) is made by every player for themselves and let through once per
   vibration, when the string slips or the reed, lips or jet open, because only then does the ear hear it as part of
   the tone (Chafe, 1990). It also rings for a moment in the string or the pipe. Level and colour of strings,
-  woodwinds and brass are fitted to the CC0 recordings of the
-  [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), those of erhu, viola da gamba, recorder, organ
+  woodwinds and brass are fitted, instrument by instrument, to OrchideaSOL and to the CC0 recordings of the
+  [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), measured halfway between the harmonics. Most of it is heard
+  where a note sets out: the bow catching the string, the breath before a trombone speaks. Those of erhu, viola da gamba, recorder, organ
   and daegeum to recordings of their own; the others borrow from their nearest relative. No recordings are included.
 - **Techniques** (`Source/engine/Technique.h`) are measured too, on every instrument by itself: mute and practice mute, bridge,
   fingerboard, tremolo, harmonics, plucked, the wood of the bow, flutter tongue, the other fingering of a colour trill, brass
-  forced until it blares, straight, cup and harmon mutes, the hand in the bell of a horn. They come from
+  forced until it blares, straight, cup and harmon mutes, the hand in the bell of a horn, the wood drawn along the string, the short
+  ends of the strings behind the bridge. They come from
   [OrchideaSOL](https://forum.ircam.fr/projects/detail/orchideasol/), Ircam's collection of extended techniques, and from the Philharmonia's
   players, who recorded the same notes both ways. The difference is taken apart into what belongs to the number of the harmonic and
   what belongs to its frequency, and laid over the ordinary tone. Plucked, struck and touched strings get a tone of their own, and
@@ -388,7 +394,10 @@ explained in the line at the bottom as you hover it.
   height and loudness; it leaves 2 to 3 dB from note to note. The sections and soloists of the
   [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0) and the
   [Sonatina Symphonic Orchestra](https://github.com/peastman/sso) balance out what belongs to one player or one microphone.
-  Played by the engine, the twelve solo players stay within 1 to 4 dB of that grid, the string sections within 2 to 3. No recordings are included; the tools are in
+  A second player of every instrument (`Source/engine/PlayersB.h`) comes from the ordinary notes of OrchideaSOL. The two differ by 3 to 9 dB, as
+  two people do, and every chair is its own mix of them. Then every note of every chair is its own: from one semitone to the next a
+  harmonic changes by 4 to 5 dB in strings and woodwinds and by 2 to 3 in brass, as it does on the real instruments.
+  Against recorded string sections the engine stays within about 3 dB in every band. No recordings are included; the tools are in
   `tools/measure`.
 - **The start of a note** is measured from the same recordings, part by part: a horn's fundamental is there after 15 ms,
   its upper harmonics after 100, and they overshoot before they settle. Soft notes take longer than loud ones.
@@ -400,7 +409,9 @@ explained in the line at the bottom as you hover it.
   harmonics dip further and come back last. In a section nobody moves at quite the same moment. Slides are laid over it
   by drama, and by the habits of instruments that slide anyway.
 - **Held notes**: the level of every harmonic wanders by itself, by as much as measured, slowly in winds and brass,
-  quickly under a bow.
+  quickly under a bow. So does the pitch, by one or two cents, even in a note without vibrato.
+- **Sforzato**: how far the start of a hard note stands above what follows, how long it takes to come down and how much brighter it is, from
+  900 recorded notes, for each of the twelve instruments.
 - **Bodies**: every player carries the resonances of the instrument in its own harmonics. Brass gets an anti-aliased saturator for cuivré.
 - **Listening to each other** (`Source/engine/Texture.h`): slow movements are coupled the way fireflies or pendulum clocks
   are, after Kuramoto: each player keeps a time of their own and is drawn towards the time of the orchestra. Single gestures start
@@ -426,9 +437,10 @@ explained in the line at the bottom as you hover it.
   fiddle, sarangi, esraj, bansuri, ney, kemenche, kamancheh, yayli tanbur, sarod, qanun, lur,
   goat horn and willow flute are modelled from descriptions and from related instruments: no free recordings of single
   notes were good enough to measure. Where the recordings come from is listed in `tools/measure`.
-- **The Irish, Korean and medieval instruments**: Irish fiddle, uilleann pipes, accordion, bagpipe, recorder, lever
+- **The Irish, Korean and medieval instruments**: Irish fiddle, uilleann pipes, accordion, bagpipe, recorder,
   harp, banjo, psaltery, gayageum, daegeum, wooden flute and tin whistle were fitted to recordings (the low whistle is the same whistle, twice as long); haegeum, crumhorn and shawm follow
-  published measurements. Concertina, ajaeng, geomungo, danso, piri, taepyeongso, vielle,
+  published measurements. The accordion follows 568 recorded notes in four registers, the harp 240 (`Source/engine/HarpData.h`): how strong each partial
+  is just after the pluck and how long it rings, nine seconds in the bass and one at the top. Concertina, ajaeng, geomungo, danso, piri, taepyeongso, vielle,
   rebec, hurdy-gurdy, portative organ, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
   from descriptions and related instruments. The lengths of cuts and taps, the lilt of a reel and the speed and
   depth of Korean vibrato come from published studies.

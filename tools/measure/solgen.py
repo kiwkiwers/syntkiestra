@@ -46,6 +46,7 @@ put('STRAIGHT_HN',pairs('Horn+sordina','ordinario','Horn'),extra=G.MHORN,help='s
 for a,i,h in(('TP','Trumpet_C','trumpet'),('TB','Trombone','trombone')):
     for m,t,n in(('straight','ordinario','STRAIGHT'),('cup','ordinario','CUP'),('harmon','ordinario','HARMON')): put(n+'_'+a,pairs(f'{i}+sordina_{m}',t,i),help=m+' mute, '+h)
 put('STRAIGHT_BT',pairs('Bass_Tuba+sordina','ordinario','Bass_Tuba',dyn='mf'),extra=G.MTUBA,w=2,help='mute, tuba')
+for a,i,h in S4: put('DRAG_'+a,pairs(i,'col_legno_tratto'),help='the wood of the bow drawn along the string, '+h)
 # harmonics: the tone itself, by its own partials and by frequency
 H={}
 phil=pickle.load(open(REC+'/tech.pkl','rb')); PI={'Violin':'violin','Viola':'viola','Violoncello':'cello','Contrabass':'double-bass'}

@@ -4,9 +4,10 @@
 // (Chafe, "Pulsed noise in self-sustained oscillations of musical instruments", ICASSP 1990). It also rings
 // in the string or the pipe, which gathers it around the harmonics. So every player makes their own noise here,
 // in step with their own oscillator, and each instrument has its own colour.
-// Level and colour of the orchestral instruments are fitted to the CC0 recordings of the VSCO 2 Community
-// Edition (Versilian Studios), erhu, viola da gamba, recorder, organ and daegeum to recordings of their own;
-// the others take the colour of their nearest relative.
+// Level and colour of the orchestral instruments are fitted to the recordings of OrchideaSOL (Ircam) and of the VSCO 2
+// Community Edition (Versilian Studios, CC0), measured halfway between the harmonics. The noise of a bow is not only hiss:
+// it reaches down to the lowest note and has as much body as the string has. Erhu, viola da gamba, recorder, organ and
+// daegeum are fitted to recordings of their own; the others take the colour of their nearest relative.
 #pragma once
 #include "Dsp.h"
 #include <algorithm>
@@ -18,7 +19,7 @@
 
 namespace sk::air
 {
-enum Class { VIOLIN, VIOLA, CELLO, BASS, HUQIN, GAMBA, FLUTE, PIPE, WOODS, REED, TRUMPET, HORN, TROMBONE, VOICE, FREEREED, kClasses };
+enum Class { VIOLIN, VIOLA, CELLO, BASS, HUQIN, GAMBA, FLUTE, PIPE, WOODS, REED, TRUMPET, HORN, TROMBONE, VOICE, FREEREED, OBOE, CLARINET, BASSOON, TUBA, kClasses };
 
 struct Colour
 {
@@ -30,21 +31,25 @@ struct Colour
 inline const Colour& colour (int c)
 {
     static const Colour t[kClasses] = {
-        { -33.3f, -33.8f, 799, 5757, 441, -4.3f, 0.90f, 1546, -13.8f, 1.08f, 0.55f, 0.65f, 0.45f, 0.0f, 2.6f, 5.0f },   // violin
-        { -34.0f, -34.5f, 463, 6052, 1120, -3.3f, 1.08f, 1119, -3.3f, 1.08f, 0.55f, 0.65f, 0.45f, 0.05f, 2.6f, 4.5f },  // viola
-        { -34.0f, -35.0f, 80, 6915, 5308, -4.5f, 1.00f, 2935, 3.1f, 1.67f, 0.50f, 0.65f, 0.45f, 0.1f, 2.6f, 4.0f },     // cello
-        { -33.4f, -33.2f, 90, 4318, 519, -6.5f, 1.99f, 3831, -14.0f, 0.93f, 0.55f, 0.75f, 0.40f, 0.1f, 2.6f, 3.5f },    // double bass
+        { -24.5f, -28.5f, 310, 5200, 1646, -12.0f, 0.57f, 540, -1.0f, 0.96f, 0.55f, 0.65f, 0.40f, 0.0f, 2.6f, 5.0f },   // violin
+        { -27.5f, -29.7f, 265, 4571, 1408, -14.0f, 0.42f, 5175, -6.0f, 1.83f, 0.55f, 0.65f, 0.45f, 0.05f, 2.6f, 4.5f },   // viola
+        { -30.0f, -30.8f, 60, 7475, 559, -4.2f, 2.46f, 5437, -7.2f, 0.88f, 0.50f, 0.65f, 0.50f, 0.1f, 2.6f, 4.0f },   // cello
+        { -36.0f, -34.8f, 136, 5956, 522, -13.5f, 2.46f, 4098, -14.0f, 0.55f, 0.55f, 0.75f, 0.42f, 0.1f, 2.6f, 3.5f },   // double bass
         { -30.5f, -30.5f, 374, 8442, 821, 5.4f, 1.52f, 2730, 5.4f, 1.37f, 0.45f, 0.55f, 0.45f, 0.0f, 3.2f, 5.5f },      // erhu
         { -37.7f, -37.7f, 198, 3618, 1403, -8.0f, 0.82f, 4091, -5.3f, 0.86f, 0.65f, 0.75f, 0.45f, 0.0f, 2.4f, 4.0f },   // viola da gamba
-        { -35.6f, -36.5f, 345, 8622, 1831, 12.6f, 1.27f, 5906, -2.0f, 1.14f, 0.20f, 0.32f, 0.62f, 0.4f, 1.6f, 3.0f },   // flute
+        { -38.4f, -35.0f, 573, 6946, 713, -12.9f, 1.29f, 4893, -13.0f, 1.22f, 0.20f, 0.32f, 0.35f, 0.4f, 1.6f, 3.0f },   // flute
         { -36.5f, -37.0f, 229, 5963, 1252, 4.5f, 0.81f, 2025, 5.4f, 1.45f, 0.15f, 0.25f, 0.62f, 0.15f, 1.2f, 2.5f },    // recorder, whistle, organ pipe
-        { -36.8f, -38.1f, 151, 7587, 330, 2.8f, 1.06f, 1895, 8.9f, 1.25f, 0.30f, 0.60f, 0.45f, 0.2f, 1.6f, 3.0f },      // flutes, oboes, clarinets and bassoons together
+        { -41.8f, -40.2f, 266, 7528, 450, -8.8f, 0.51f, 5352, -11.4f, 0.73f, 0.30f, 0.60f, 0.22f, 0.2f, 1.6f, 3.0f },   // flutes, oboes, clarinets and bassoons together
         { -37.0f, -41.9f, 337, 5047, 662, -6.5f, 1.07f, 2644, -4.2f, 1.71f, 0.35f, 0.50f, 0.30f, -0.1f, 1.4f, 3.0f },   // double reeds
-        { -32.6f, -32.8f, 448, 4974, 1517, 4.3f, 1.67f, 4133, -8.0f, 0.91f, 0.45f, 1.00f, 0.35f, 0.5f, 1.4f, 3.0f },    // trumpet
-        { -39.0f, -37.3f, 97, 4020, 612, 13.3f, 0.96f, 3564, -14.0f, 0.69f, 0.20f, 0.45f, 0.50f, -0.2f, 1.4f, 2.5f },   // horn
-        { -38.1f, -32.9f, 80, 4642, 675, 7.3f, 0.88f, 3689, -12.4f, 0.72f, 0.20f, 1.00f, 0.45f, 0.1f, 1.4f, 2.5f },     // trombone and tuba
+        { -34.8f, -29.0f, 86, 6200, 490, -4.8f, 1.22f, 1504, 9.3f, 0.41f, 0.45f, 1.00f, 0.20f, 1.3f, 1.4f, 3.0f },   // trumpet
+        { -36.0f, -35.0f, 397, 3258, 1657, -14.0f, 0.62f, 3783, -14.0f, 0.41f, 0.20f, 0.45f, 0.20f, 0.8f, 1.4f, 2.5f },   // horn
+        { -40.5f, -33.0f, 60, 6500, 720, 14.0f, 0.56f, 4781, -13.9f, 0.64f, 0.20f, 1.00f, 0.18f, 1.4f, 1.4f, 2.5f },   // trombone
         { -38.9f, -39.1f, 181, 8545, 2658, 3.9f, 0.88f, 1129, 2.7f, 0.95f, 0.50f, 0.70f, 0.10f, 0.1f, 1.8f, 3.0f },     // voices
         { -44.3f, -43.6f, 80, 5889, 493, 2.4f, 0.92f, 4305, -6.1f, 0.82f, 0.20f, 0.30f, 0.20f, 0.05f, 0.8f, 2.0f },     // free reeds
+        { -41.8f, -41.8f, 437, 7767, 284, -10.7f, 0.57f, 1807, 6.9f, 1.37f, 0.35f, 0.50f, 0.20f, 0.0f, 1.2f, 3.0f },    // oboe
+        { -46.0f, -38.8f, 60, 11000, 199, 12.8f, 1.06f, 1647, 14.0f, 0.42f, 0.30f, 0.60f, 0.15f, 0.3f, 1.4f, 3.0f },    // clarinet
+        { -38.5f, -39.8f, 60, 11000, 477, 14.0f, 1.57f, 829, 14.0f, 0.45f, 0.35f, 0.50f, 0.20f, 0.3f, 1.4f, 3.0f },     // bassoon
+        { -37.0f, -23.5f, 179, 2673, 2446, -14.0f, 0.44f, 2446, -14.0f, 0.44f, 0.20f, 1.00f, 0.18f, 1.2f, 1.4f, 2.5f }, // tuba
     };
     return t[c];
 }

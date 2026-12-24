@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.3.0
+
+Everything here is measured from the notes of OrchideaSOL (Ircam). No recording is in the plugin.
+
+The players
+- **A second player at every desk.** Until now all violins were one violinist, played with small differences. Now two people are
+  measured on every instrument, 3 to 9 decibels apart as real players are, and every chair is its own mix of them. Quiet clarinets
+  and trombones are darker.
+- **Every note its own.** From one semitone to the next, a harmonic now changes by 4 to 5 decibels in strings and woodwinds, as in
+  the recordings. It was 2 to 3, which made scales sound like one note moved along.
+- **Straight notes that live.** Without vibrato, pitch drifts by a cent or two, and the high harmonics of strings flicker as much
+  as the recorded ones.
+- **Bow and breath noise per instrument.** Oboe, clarinet, bassoon and tuba have their own. The bow noise of strings has the low, woody
+  part it lacked, and most of it comes where a note sets out. Quiet horns and trombones are heard breathing in the moment before the tone.
+
+Sforzato
+- Strike a key hard and the players dig in, then let the note down: strings jump by 9 to 12 decibels, trumpets by 8 and much
+  brighter, oboes by 5. It was 3 for everyone. **Sforzato** on the shape page sets how far, from nothing to twice as much.
+- *Sudden* long notes use it as well.
+
+Three string techniques
+- **Frost**: harmonics in tremolo.
+- **Dragged wood**: the wood of the bow drawn along the string, a thin note under a low rubbing noise.
+- **Behind bridge**: the short ends of the strings, four fixed, thin notes on every instrument. With amount below half they come to the nearest
+  octave of your keys.
+
+Harp and accordion
+- Both are fitted again, note by note. The harp's low strings ring for nine seconds instead of six, and the accordion has the reedy top it
+  lacked: in its highest octave the upper harmonics were more than 30 decibels too weak.
+
+Also
+- Seven new presets: frost, driftwood, far side of the bridge, splintered light, dig in, harp by the window, harbour lights.
+- The help of whisper, air only, ice, ricochet and patter was missing on the tech page.
+- The tone of the string sections is tuned again. My test setup had been moving the colour while I measured, by one to three
+  decibels at the top.
+
+It needs about a tenth more processor time than 2.2. Existing projects open as they were, but they will sound a little different everywhere, and
+hard strikes most. Turn sforzato to zero for the old accents.
+
 ## 2.2.0
 
 Textures

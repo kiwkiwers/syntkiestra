@@ -1,6 +1,7 @@
+import os
 import sys
 import pickle,numpy as np,steady,collections
-R=pickle.load(open('tech.pkl','rb')); NORM={}
+R=pickle.load(open(os.environ.get('REC','/tmp/rec')+'/tech.pkl','rb')); NORM={}
 def prep(r):
     A=r['A'].astype(float); N=r['N'].astype(float); t=r['t']; tot=10*np.log10((10**(A/10)).sum(1)); mx=np.percentile(tot,95); g=tot>mx-12; e=np.where(np.diff(np.r_[0,g.astype(int),0]))[0].reshape(-1,2); a,b=max(e,key=lambda q:q[1]-q[0]); L=b-a
     s=slice(a+int(.15*L),max(a+int(.15*L)+3,b-int(.15*L))); M=10*np.log10((10**(A[s]/10)).mean(0)); Nn=10*np.log10((10**(N[s]/10)).mean(0)); T=10*np.log10((10**(M/10)).sum()); return M-T,Nn-T,tot,s

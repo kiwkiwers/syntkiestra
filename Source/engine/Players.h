@@ -12,6 +12,7 @@
 #pragma once
 #include "Dsp.h"
 #include "PlayersData.h"
+#include "PlayersB.h"
 
 namespace sk
 {
@@ -33,9 +34,25 @@ struct Slur
     float fall, rise, highRise;      // ms
     float glide[2];                  // how long the pitch takes: step, leap, ms
 };
-struct Life { float slow, fast; float at[kParts]; };   // dB: slower than 3 Hz and quicker, and the share of it in each part of the tone
+struct Life { float slow, fast; float at[kParts]; float cents[3]; };   // dB: slower than 1 Hz and up to 18, and the share of it in each part of the tone; the pitch: slow, a few times a second, quicker, cents
 struct End { float ms[2]; float part[kParts]; float lead[kParts]; };   // how a note stops: ms the fundamental takes to fall 20 dB (low, high notes), how long the others take beside it, how much sooner they start
 struct Vibrato { float hz[2]; float cents[2][kDyn]; float am; };       // low and high notes; soft to loud, either side of the note; dB the loudness moves
+// Sforzato: how far the start of a hard struck note stands above what is held after it, dB; when it is half way down again, ms, and
+// how steeply it gets there; how much brighter it is, dB per octave; and how much of it only comes once the bow has dug in, and
+// how soon, ms. Measured on some 900 notes of OrchideaSOL (Ircam), violin to tuba
+struct Sforzato
+{
+    float db, half, steep, bright, late, dig;
+    float at (float ms) const { const float x = ms / half; return (1.0f - late * fastExp (-ms / dig)) / (1.0f + std::pow (std::max (x, 1.0e-4f), steep)); }
+};
+inline const Sforzato& sforzato (int ins)
+{
+    static const Sforzato t[kIns] = {
+        { 11.5f, 680, 4.0f, 0.0f, 0.45f, 110 }, { 12.5f, 680, 4.0f, 0.3f, 0.40f, 70 }, { 10.5f, 590, 2.6f, 0.9f, 0.30f, 50 }, { 14.0f, 440, 2.6f, 0.6f, 0.15f, 40 },
+        { 10.5f, 240, 1.8f, -0.6f, 0, 50 }, { 5.0f, 520, 4.0f, 0.9f, 0, 50 }, { 8.8f, 520, 3.0f, 2.4f, 0.20f, 90 }, { 5.3f, 240, 2.0f, 1.8f, 0, 50 },
+        { 8.0f, 320, 3.0f, 1.8f, 0.20f, 80 }, { 9.6f, 320, 2.6f, 5.0f, 0.20f, 60 }, { 10.0f, 320, 3.0f, 3.3f, 0.20f, 50 }, { 13.0f, 200, 2.6f, 5.0f, 0, 50 } };
+    return t[std::clamp (ins, 0, kIns - 1)];
+}
 struct Model { Grid grid; Start start; Slur slur; Life life; End end; Vibrato vib; };
 
 // Where harmonic k lies among the six parts of kStart
@@ -51,6 +68,7 @@ struct Tables
 {
     Model of[kIns];
     float body[kIns][kBins + 2] {};             // the resonances, dB
+    Grid gridB[kIns]; float bodyB[kIns][kBins + 2] {};   // the second player of the desk: another person, another instrument
     float section[kIns][kBins + 2] {};          // how a section in a hall differs from the soloist, dB
     float height[3][kPlaces][kMaxPartials] {};  // bowed, flute, reed: what height does to instruments that weren't measured
     int partLo[kMaxPartials] {}; float partX[kMaxPartials] {};
@@ -81,13 +99,13 @@ struct Tables
             { { { 11.0f, 9.4f }, { 11.0f, 11.6f } }, 9.0f, 30, 32, 48, { 24, 26 } },  // trombone
             { { { 9.6f, 7.8f }, { 8.0f, 10.6f } }, 3.0f, 34, 36, 55, { 28, 28 } },    // tuba
         };
-        static const Life lives[kIns] = {   // what is left to add once vibrato and resonances have done their part
-            { 1.2f, 2.6f, { 0.32f, 0.40f, 0.62f, 0.95f, 1.15f, 1.15f } }, { 1.2f, 2.5f, { 0.34f, 0.44f, 0.72f, 0.95f, 1.10f, 1.15f } },
-            { 1.6f, 1.6f, { 0.30f, 0.36f, 0.50f, 1.00f, 1.25f, 1.25f } }, { 1.5f, 1.2f, { 0.32f, 0.36f, 0.48f, 1.00f, 1.30f, 1.45f } },
-            { 1.4f, 1.7f, { 0.20f, 0.42f, 0.70f, 1.00f, 1.20f, 1.20f } }, { 1.1f, 1.0f, { 0.25f, 0.32f, 0.70f, 1.00f, 1.45f, 1.70f } },
-            { 2.0f, 0.8f, { 0.14f, 0.42f, 0.62f, 1.00f, 1.35f, 1.60f } }, { 0.6f, 0.7f, { 0.32f, 0.32f, 0.55f, 1.00f, 1.30f, 1.40f } },
-            { 0.8f, 0.4f, { 0.18f, 0.28f, 0.65f, 1.00f, 1.50f, 1.80f } }, { 1.4f, 1.1f, { 0.20f, 0.36f, 0.58f, 1.00f, 1.45f, 1.75f } },
-            { 0.9f, 0.5f, { 0.20f, 0.24f, 0.62f, 1.00f, 1.70f, 2.10f } }, { 1.3f, 0.7f, { 0.15f, 0.42f, 0.55f, 1.00f, 1.60f, 2.10f } },
+        static const Life lives[kIns] = {   // held notes without vibrato, a little of the bow or the breath in every harmonic
+            { 1.89f, 0.85f, { 0.25f, 0.32f, 0.50f, 0.80f, 1.10f, 1.25f }, { 1.56f, 0.60f, 1.08f } }, { 2.16f, 0.95f, { 0.22f, 0.32f, 0.50f, 0.80f, 1.15f, 1.30f }, { 1.92f, 0.84f, 1.32f } },    // violin, viola
+            { 1.76f, 1.04f, { 0.22f, 0.30f, 0.50f, 0.85f, 1.15f, 1.35f }, { 2.04f, 0.84f, 1.20f } }, { 1.49f, 0.62f, { 0.30f, 0.35f, 0.55f, 0.85f, 1.10f, 1.30f }, { 1.56f, 0.60f, 0.84f } },    // cello, double bass
+            { 1.35f, 0.56f, { 0.15f, 0.40f, 0.70f, 1.00f, 1.15f, 1.20f }, { 0.84f, 0.54f, 0.42f } }, { 0.88f, 0.26f, { 0.25f, 0.32f, 0.70f, 1.00f, 1.20f, 1.30f }, { 0.66f, 0.54f, 0.36f } }, // flute, oboe
+            { 2.97f, 0.36f, { 0.08f, 0.40f, 0.60f, 1.10f, 1.35f, 1.50f }, { 0.96f, 0.24f, 0.14f } }, { 0.54f, 0.18f, { 0.30f, 0.30f, 0.50f, 1.00f, 1.30f, 1.40f }, { 1.20f, 0.72f, 0.36f } },    // clarinet, bassoon
+            { 0.68f, 0.22f, { 0.15f, 0.25f, 0.60f, 1.00f, 1.60f, 1.90f }, { 2.04f, 1.14f, 1.02f } }, { 0.81f, 0.24f, { 0.20f, 0.35f, 0.55f, 1.00f, 1.60f, 2.00f }, { 1.92f, 0.84f, 0.66f } },    // horn, trumpet
+            { 0.54f, 0.16f, { 0.20f, 0.25f, 0.60f, 1.00f, 1.90f, 2.40f }, { 1.20f, 0.54f, 0.42f } }, { 0.68f, 0.28f, { 0.20f, 0.35f, 0.60f, 1.00f, 1.70f, 2.00f }, { 1.44f, 1.08f, 1.32f } },    // trombone, tuba
         };
         // the bow leaves and the string rings on, the high harmonics least; the breath stops and the tone closes from the top
         static const End ends[kIns] = {
@@ -116,7 +134,8 @@ struct Tables
         for (int i = 0; i < kIns; ++i)
         {
             auto& M = of[i]; M.end = ends[i]; M.vib = vibs[i]; M.grid.lo = (float) kRange[i][0]; M.grid.hi = (float) kRange[i][1]; M.grid.regs = kReg; M.slur = slurs[i]; M.life = lives[i];
-            for (int r = 0; r < kReg; ++r) for (int d = 0; d < kDyn; ++d) for (int k = 0; k < kMaxPartials; ++k) M.grid.db[r][d][k] = along (kGrid[i][r][d], lk, kKnots, std::log2 ((float) (k + 1)));
+            for (int r = 0; r < kReg; ++r) for (int d = 0; d < kDyn; ++d) for (int k = 0; k < kMaxPartials; ++k) { M.grid.db[r][d][k] = along (kGrid[i][r][d], lk, kKnots, std::log2 ((float) (k + 1))); gridB[i].db[r][d][k] = along (kGridB[i][r][d], lk, kKnots, std::log2 ((float) (k + 1))); }
+            gridB[i].lo = M.grid.lo; gridB[i].hi = M.grid.hi; gridB[i].regs = kReg;
             for (int d = 0; d < kDyn; ++d) for (int g = 0; g < 2; ++g) { M.start.ms[d][g] = kStartMs[i][d][g]; for (int p = 0; p < kParts; ++p) for (int t = 0; t < kTimes; ++t) M.start.part[d][g][p][t] = 0.01f * (float) kStart[i][d][g][p][t]; }
             float ta[kTone]; for (int b = 0; b < kTone; ++b) ta[b] = (float) b;
             for (int b = 0; b < kBins + 2; ++b)
@@ -124,6 +143,7 @@ struct Tables
                 const float hz = 20.0f * std::exp2 ((float) b / kBinsPerOct), h = 2.0f * std::log2 (hz / 63.0f), solo = along (kToneDb[i][0], ta, kTone, h);
                 const float x = 12.0f * std::log2 (hz / 50.0f); const int j = std::clamp ((int) std::floor (x), 0, kBody - 2); const float u = clampf (x - (float) j, 0.0f, 1.0f);
                 body[i][b] = 0.1f * lerpf ((float) kBodyDb[i][j], (float) kBodyDb[i][j + 1], u) + solo;
+                bodyB[i][b] = 0.1f * lerpf ((float) kBodyDbB[i][j], (float) kBodyDbB[i][j + 1], u);
                 section[i][b] = along (kToneDb[i][1], ta, kTone, h) - solo;
             }
         }
@@ -219,7 +239,7 @@ inline void wander (const Life& L, double ms, uint32_t seed, float amount, int K
 {
     if (amount < 0.001f) return;
     const auto& D = drift(); const auto& T = tables();
-    const float as = L.slow * amount, af = L.fast * amount; const int ps = (int) std::fmod (ms * 0.001 * 1.9 * Drift::kKnot, (double) Drift::kLen), pf = (int) std::fmod (ms * 0.001 * 13.0 * Drift::kKnot, (double) Drift::kLen);
+    const float as = L.slow * amount, af = L.fast * amount; const int ps = (int) std::fmod (ms * 0.001 * 1.6 * Drift::kKnot, (double) Drift::kLen), pf = (int) std::fmod (ms * 0.001 * 34.0 * Drift::kKnot, (double) Drift::kLen);
     uint32_t h = seed;
     for (int k = 0; k < K; ++k)
     {
@@ -227,6 +247,18 @@ inline void wander (const Life& L, double ms, uint32_t seed, float amount, int K
         const float w = lerpf (L.at[T.partLo[k]], L.at[T.partLo[k] + 1], T.partX[k]);
         db[k] += w * (as * D.v[(ps + (int) (h >> 19)) & (Drift::kLen - 1)] + af * D.v[(pf + (int) (h >> 7)) & (Drift::kLen - 1)]);
     }
+}
+// And of the pitch, cents: nobody holds a note perfectly still
+inline float waver (const Life& L, double ms, uint32_t seed, float& loud)   // loud: and of the loudness, against one
+{
+    const auto& D = drift(); const uint32_t h = hash32 (seed + 0x9A7Fu); static const double rate[3] = { 1.5, 8.0, 36.0 }; float c = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        const double x = std::fmod (ms * 0.001 * rate[i] * Drift::kKnot + (double) ((h >> (i * 9)) & (Drift::kLen - 1)), (double) Drift::kLen); const int k = (int) x;
+        c += L.cents[i] * lerpf (D.v[k], D.v[(k + 1) & (Drift::kLen - 1)], (float) (x - k));
+        if (i < 2) loud += (i == 0 ? 1.0f : 0.5f) * D.v[(k + 2900) & (Drift::kLen - 1)];
+    }
+    return c;
 }
 } // namespace players
 } // namespace sk

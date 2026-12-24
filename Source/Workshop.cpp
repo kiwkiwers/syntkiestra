@@ -22,7 +22,7 @@ bool points (const juce::var& v, std::vector<world::Pt>& c, float lo, float hi)
     return true;
 }
 // the numbers of a plucked string, in the order of pluck::Def, with the range each may have
-constexpr int kPluckFields = (int) (sizeof (pluck::Def) / sizeof (float));
+constexpr int kPluckFields = (int) (sizeof (pluck::Def) / sizeof (float)) - 1;   // (all but the last: nobody's own string is the measured harp's)
 constexpr float kPluckLo[kPluckFields] = { 0.1f, -1.0f, 0.02f, 0.0f, 0.03f, 0.02f, 0.01f, 0.0f, 1.0f, 0.0f, 0.0f, -40.0f, 0.0f, 0.5f, 0.0f, 0.0f };
 constexpr float kPluckHi[kPluckFields] = { 30.0f, 2.0f, 20.0f, 0.002f, 0.5f, 4.0f, 3.0f, 2.0f, 8.0f, 1.0f, 8.0f, 40.0f, 1.0f, 30.0f, 2.0f, 3.0f };
 }

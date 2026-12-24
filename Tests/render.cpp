@@ -524,7 +524,7 @@ int main (int argc, char** argv)
     if (multi) st.outputs = std::atoi (std::getenv ("OUTPUTS"));
     e.pushSettings (st);
     if (const char* so = std::getenv ("SOLO")) { StageLayout lay; lay.solo[std::atoi (so)] = true; e.pushStage (lay); }
-    Routes rt; rt.n = 1; rt.r[0] = { SRC_LFO1, paramIndex ("color"), 0.2f };
+    Routes rt; rt.n = scen == "file" ? 0 : 1; rt.r[0] = { SRC_LFO1, paramIndex ("color"), 0.2f };   // (a file is played as it is: it may be measured)
     e.pushRoutes (rt);
 
     std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });

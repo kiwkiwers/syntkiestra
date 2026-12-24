@@ -16,6 +16,7 @@
 // with a short scrape of the nail. The body is on the section bus (modes below).
 #pragma once
 #include "World.h"
+#include "HarpData.h"
 #include <cstring>
 
 namespace sk::pluck
@@ -36,7 +37,27 @@ struct Def
     float rollHz;            // speed of the roll
     float jaw;               // how far the string buzzes along its bridge
     float softPitch;         // how much rounder the pluck gets per octave up (fingertips on short strings)
+    float measured = 0.0f;   // 1: a measured harp's strings, with its ringing times. Then softMs and hardMs only say how much brighter or darker than the real one
 };
+
+// the measured harp: strength of the first partials just after the pluck, and how long they ring
+constexpr int kPlucked = 96;
+struct Harp
+{
+    float db[harpdata::kReg][harpdata::kDyn][kPlucked];
+    Harp()
+    {
+        static const float knot[harpdata::kKnots] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 26, 34, 44, 64 };
+        for (int r = 0; r < harpdata::kReg; ++r) for (int d = 0; d < harpdata::kDyn; ++d) for (int k = 0; k < kPlucked; ++k)
+        {
+            const float h = (float) (k + 1); int j = 0; while (j < harpdata::kKnots - 2 && h > knot[j + 1]) ++j;
+            db[r][d][k] = 0.1f * lerpf ((float) harpdata::kGrid[r][d][j], (float) harpdata::kGrid[r][d][j + 1], std::log2 (h / knot[j]) / std::log2 (knot[j + 1] / knot[j]));   // (goes on falling above the last)
+        }
+    }
+    static float place (float hz) { return clampf ((69.0f + 12.0f * std::log2 (hz / 440.0f) - harpdata::kLo) / (harpdata::kHi - harpdata::kLo), 0.0f, 1.0f) * (float) (harpdata::kReg - 1); }
+    static float along (const float* t, float hz) { const float x = place (hz); const int i = std::min (harpdata::kReg - 2, (int) x); return t[i] * std::pow (t[i + 1] / t[i], x - (float) i); }
+};
+inline const Harp& harp() { static const Harp h; return h; }
 // your own instruments, with their strings and bodies (world::Bank holds the rest)
 struct Bank : world::Bank { Def string[world::kOwn]; Mode body[world::kOwn][kBodyModes]; uint64_t key[world::kOwn] {}; };
 inline const Bank* ownBank() { return static_cast<const Bank*> (world::bank); }
@@ -68,8 +89,8 @@ inline const Def& def (int id)
         { 3.2f, 0.62f, 0.95f, 7.0e-5f, 0.10f, 0.30f, 0.07f, 0.50f, 2.2f, 0.72f, 2.0f, -2.5f, 0.5f, 12.5f, 0 },
         // wire-strung harp: brass wire and fingernails, rings until it is stopped
         { 9.0f, 0.5f, 3.2f, 4.0e-5f, 0.28f, 0.32f, 0.08f, 0.26f, 1.8f, 0.45f, 0.6f, -2.0f, 1.0f, 9.0f, 0 },
-        // lever harp: gut and nylon, plucked near the middle with the fingertips. Measured: 5 s at 290 Hz, 2 s at 600, 1 s at 4 kHz
-        { 6.4f, 0.8f, 0.90f, 9.0e-5f, 0.42f, 0.90f, 0.32f, 0.05f, 1.7f, 0.42f, 0.6f, 0.0f, 0.9f, 9.0f, 0 },
+        // harp: gut and nylon, wire in the bass, plucked near the middle with the fingertips. Tone and ringing measured on a concert harp, note by note
+        { 6.4f, 0.8f, 0.90f, 1.6e-4f, 0.30f, 0.90f, 0.32f, 0.05f, 1.9f, 0.42f, 0.6f, 0.0f, 0.9f, 9.0f, 0, 0, 1.0f },
         // bouzouki: four pairs of steel strings and a plectrum
         { 5.0f, 0.55f, 2.0f, 3.0e-5f, 0.15f, 0.26f, 0.07f, 0.34f, 2.2f, 0.75f, 3.0f, -1.0f, 0.22f, 12.0f, 0 },
         // tenor banjo: steel over a tight skin. Measured on a five-string: 2.2 s, and as long at 2 kHz as at 200 Hz
@@ -143,6 +164,7 @@ struct Loop
     static float apDelay (float c, float w0) { return 1.0f - 2.0f / w0 * std::atan2 (c * std::sin (w0), 1.0f + c * std::cos (w0)); }
     static float lpDelay (float a, float w0) { return std::atan2 (a * std::sin (w0), 1.0f - a * std::cos (w0)) / w0; }
 
+    float lossDb (float w) const { return std::min (12.0f, -20.0f * std::log10 (std::max (1.0e-4f, g * (1.0f - a) / std::sqrt (std::max (1.0e-9f, 1.0f - 2.0f * a * std::cos (w) + a * a))))); }   // each time round
     // decay times at the fundamental and at fh, stiffness B
     void design (float f0, float t0, float th, float fh, float B, float sr)
     {
@@ -225,7 +247,7 @@ struct String
     float hpX = 0.0f, hpY = 0.0f;
 
     void prepare (float rate, uint32_t seed) { sr = rate; v.prepare ((int) (rate / 24.0f) + 8); h.prepare ((int) (rate / 24.0f) + 8); rng.seed (seed); reset(); }
-    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); quiet = 0; }
+    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; exK = 0; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); quiet = 0; }
 
     void setPitch (float hz, int n)
     {   // glide the delay lines to the new length over the block
@@ -241,10 +263,11 @@ struct String
         const float oct = std::log2 (hz / 220.0f);
         float t0 = d.t60 * std::exp2 (-d.t60Pitch * oct); t0 = clampf (t0, 0.25f, std::max (12.0f, d.t60));
         float th = d.t60Hf * (hz > 1000.0f ? 0.8f : 1.0f);
+        if (d.measured > 0.0f) { const float longer = std::exp2 (std::log2 (d.t60 / 6.4f) * d.measured), m = std::min (1.0f, d.measured); t0 = lerpf (t0, Harp::along (harpdata::kRing, hz) * longer, m); th = lerpf (th, Harp::along (harpdata::kRingTop, hz) * longer, m); }
         if (muted > 0.0f) { t0 = lerpf (t0, 0.16f, muted); th = lerpf (th, 0.05f, muted); }
         const float B = d.stiff * std::exp2 (0.9f * oct);   // short strings are stiffer
         detune = std::exp2 (d.moveCents * (0.6f + 0.8f * rng.unit()) / 1200.0f);
-        v.design (hz, t0 / d.bloom, th * 0.75f, 4000.0f, B, sr);
+        v.design (hz, t0 / (d.measured > 0.5f ? lerpf (1.0f, d.bloom, smoothstep (0.25f * Harp::place (hz))) : d.bloom), th * 0.75f, 4000.0f, B, sr);
         h.design (hz * detune, t0, th * 1.25f, 4000.0f, B, sr);
         second = d.second;
         if (! active) { v.clear(); h.clear(); }
@@ -256,7 +279,8 @@ struct String
         const float ms = d.softMs * std::pow (d.hardMs / d.softMs, clamp01 (vel));
         excEdge = std::max (1.5f, ms * 0.001f * sr * (d.softPitch != 0.0f ? std::exp2 (d.softPitch * oct) : 1.0f));
         excAmp = amp * 0.707f / std::sqrt (std::max (beta * (1.0f - beta), 0.02f)); excMean = (float) excW / (float) std::max (1, excN);
-        excPos = 0;
+        excPos = 0; exK = 0; exEnd = 0.0f;
+        if (d.measured > 0.5f) pluckTone (d, hz, clamp01 (vel), amp, (point - 0.5f) * 6.0f);
         nailAmp = amp * d.nail * (0.15f + 0.85f * vel * vel); nailDecay = std::exp (-1.0f / ((0.0014f + 0.0012f * rng.unit()) * sr));
         nailF.set (3600.0f + 1500.0f * vel, 0.8f, sr);
         jaw = muted > 0.5f ? 0.0f : d.jaw;
@@ -264,6 +288,37 @@ struct String
         knock = amp * 0.5f * (0.3f + 0.7f * vel); knockDecay = std::exp (-1.0f / (0.007f * sr)); knockLp.setCutoff (320.0f, sr);
         loss = 1.0f; active = true; quiet = 0; f0 = hz;
     }
+    // one period of the string as it is just after the pluck, built from its measured partials
+    int exK = 0; alignas (32) float exC[kPlucked] {}, exS[kPlucked] {}, exRc[kPlucked] {}, exRs[kPlucked] {};
+    void pluckTone (const Def& d, float hz, float vel, float amp, float tilt)
+    {
+        const Harp& H = harp(); const float x = Harp::place (hz); const int r = std::min (harpdata::kReg - 2, (int) x); const float u = x - (float) r;
+        static const float at[3] = { 0.16f, 0.60f, 1.0f }; const int q = vel < at[1] ? 0 : 1; const float loud = clampf ((vel - at[q]) / (at[q + 1] - at[q]), q == 0 ? -0.4f : 0.0f, q == 0 ? 1.0f : 1.2f);
+        tilt += 1.6f * std::log2 (0.90f / std::max (d.softMs, 0.01f));
+        const int K = std::min (kPlucked, (int) (0.42f * sr / hz)); const uint32_t who = hash32 ((uint32_t) std::lround (69.0f + 12.0f * std::log2 (hz / 440.0f)) * 7919u + 0x4A4Bu);
+        const float w = kTwoPi * hz / sr, b = 0.3f; float sum = 0.0f; 
+        for (int k = 0; k < K; ++k)
+        {
+            const float n = (float) (k + 1), f = hz * n;
+            float db = lerpf (lerpf (H.db[r][q][k], H.db[r][q + 1][k], loud), lerpf (H.db[r + 1][q][k], H.db[r + 1][q + 1][k], loud), u) + tilt * std::log2 (n);
+            const float y = clampf (12.0f * std::log2 (f / 50.0f), 0.0f, (float) harpdata::kBody - 1.01f); const int j = (int) y; db += 0.1f * lerpf ((float) harpdata::kBoard[j], (float) harpdata::kBoard[j + 1], y - (float) j);
+            db += 6.5f * (2.0f * hashUnit (who + (uint32_t) k * 31u) - 1.0f) + 2.0f * rng.bipolar();   // no two strings are alike, and no two plucks
+            db += std::min (11.0f, 0.04f * hz * (this->v.lossDb (w * n) * 0.5f + this->h.lossDb (w * n) * 0.5f));   // (measured over the first tenth of a second, while it was already fading)
+            const float a = std::exp2 (0.16609640f * db), ph = kPi * n * b; const float s = std::sin (ph) < 0.0f ? -a : a;
+            exC[k] = s * std::cos (ph); exS[k] = -s * std::sin (ph); exRc[k] = std::cos (w * n); exRs[k] = std::sin (w * n); sum += a * a;
+        }
+        const float n = amp / std::sqrt (std::max (sum, 1.0e-12f)); for (int k = 0; k < K; ++k) { exC[k] *= n; exS[k] *= n; }
+        exK = K; excEdge = clampf (0.0009f * sr, 2.0f, 0.4f * sr / hz); exEnd = sr / hz;
+    }
+    float exEnd = 0.0f;
+    inline float nextTone()
+    {
+        float y = 0.0f; const int K = exK;
+        for (int k = 0; k < K; ++k) { const float c = exC[k], s = exS[k]; y += c; exC[k] = c * exRc[k] - s * exRs[k]; exS[k] = c * exRs[k] + s * exRc[k]; }
+        const float t = (float) excPos; if (t >= exEnd + excEdge) exK = 0;
+        return y * std::min (smoothstep (t / excEdge), 1.0f - smoothstep ((t - exEnd) / excEdge));
+    }
+
     // the key is up: the hand (or the lack of one) stops the string within about ms
     void damp (float ms) { loss = std::pow (10.0f, -3.0f / std::max (1.0f, ms * 0.001f * std::max (f0, 30.0f))); }
 
@@ -274,7 +329,8 @@ struct String
         for (int i = 0; i < n; ++i)
         {
             float x = 0.0f;
-            if (excPos < excN + (int) excEdge)
+            if (exK > 0) { x = nextTone(); ++excPos; }
+            else if (excPos < excN + (int) excEdge && exEnd == 0.0f)
             {
                 const float t = (float) excPos;
                 const float up = smoothstep (t / excEdge), down = 1.0f - smoothstep ((t - (float) excW) / excEdge);
@@ -296,7 +352,7 @@ struct String
         gL = gl; gR = gr;
         peak = pk;
         if (! std::isfinite (pk) || pk > 1.0e3f) { peak = 1.0f; reset(); return; }
-        quiet = pk < 2.0e-5f && excPos >= excN ? quiet + n : 0;
+        quiet = pk < 2.0e-5f && excPos >= excN && exK == 0 ? quiet + n : 0;
         if (quiet > (int) (0.05f * sr)) { peak = 1.0f; reset(); }
     }
 };

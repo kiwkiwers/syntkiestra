@@ -101,6 +101,7 @@ enum P : int
     LA0, LA1, LA2, LA3, LA4, LA5, LA6, LA7, LA8, LA9,
     LP0, LP1, LP2, LP3, LP4, LP5, LP6, LP7, LP8, LP9,
     LNTOG, LNTOUCH, LNSYNC,
+    SFORZ,          // how far a hard strike jumps out of the note that is held after it
     NUM_PARAMS
 };
 
@@ -169,7 +170,8 @@ constexpr bool inList (int i, const int (&list)[N]) { for (size_t k = 0; k < N; 
 // Technique choice indices per family
 namespace tech
 {
-    enum Strings { S_NORMALE, S_FLAUTANDO, S_COLLEGNO, S_TREMOLO, S_HARMONICS, S_PIZZ, S_TRILL_H, S_TRILL_W, S_REBOW, S_WHISPER, S_AIR, S_ICE, S_RICOCHET, S_PATTER };
+    enum Strings { S_NORMALE, S_FLAUTANDO, S_COLLEGNO, S_TREMOLO, S_HARMONICS, S_PIZZ, S_TRILL_H, S_TRILL_W, S_REBOW, S_WHISPER, S_AIR, S_ICE, S_RICOCHET, S_PATTER,
+                   S_FROST, S_DRAGGED, S_BEHIND };   // harmonics in tremolo; the wood of the bow drawn along the string; behind the bridge
     enum Winds   { W_NORMALE, W_FLUTTER, W_BREATHY, W_GROWL, W_CLICKS, W_TRILL_H, W_TRILL_W, W_AIR, W_COLOUR, W_WHISTLE };
     enum Brass   { B_NORMALE, B_FLUTTER, B_GROWL, B_FALL, B_CUIVRE, B_TRILL_H, B_TRILL_W, B_RIP, B_AIR, B_COLOUR };
     enum BrassMute { M_OPEN, M_STRAIGHT, M_CUP, M_HARMON };
@@ -188,7 +190,7 @@ namespace tech
         { S_REBOW,     W_NORMALE,  B_RIP },       // rebow / rip
     };
     // the quiet ones: how an instrument of another family plays them, and what the strip in the interface sets
-    constexpr int kTextures = 7;
+    constexpr int kTextures = 10;
     constexpr int kTextureMap[kTextures][3] = {
         { S_WHISPER,   W_BREATHY,  B_AIR },       // whisper
         { S_AIR,       W_AIR,      B_AIR },       // air only
@@ -197,6 +199,9 @@ namespace tech
         { S_PATTER,    W_FLUTTER,  B_NORMALE },   // patter
         { S_NORMALE,   W_COLOUR,   B_COLOUR },    // colour trill
         { S_NORMALE,   W_WHISTLE,  B_NORMALE },   // whistle tones
+        { S_FROST,     W_FLUTTER,  B_FLUTTER },   // harmonics in tremolo
+        { S_DRAGGED,   W_BREATHY,  B_AIR },       // dragged wood
+        { S_BEHIND,    W_WHISTLE,  B_NORMALE },   // behind the bridge
     };
 }
 

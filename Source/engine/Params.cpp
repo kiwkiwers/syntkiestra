@@ -116,7 +116,7 @@ static std::vector<ParamDef> build()
 
     const char* secIds[kNumSections]   = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb", "so" };
     const char* secNames[kNumSections] = { "Violins I", "Violins II", "Violas", "Celli", "Basses", "Woodwinds", "Horns", "Trumpets", "Low brass", "Soloist" };
-    const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow", "Whisper", "Air only", "Ice", "Ricochet", "Patter" };
+    const std::vector<std::string> techStrings { "Normale", "Flautando", "Col legno", "Tremolo", "Harmonics", "Pizzicato", "Trill 1/2", "Trill 1", "Rebow", "Whisper", "Air only", "Ice", "Ricochet", "Patter", "Frost", "Dragged wood", "Behind the bridge" };
     const std::vector<std::string> techWinds   { "Normale", "Flutter", "Breathy", "Growl", "Key clicks", "Trill 1/2", "Trill 1", "Air only", "Colour trill", "Whistle tones" };
     const std::vector<std::string> techBrass   { "Normale", "Flutter", "Growl", "Fall", "Cuivre", "Trill 1/2", "Trill 1", "Rip", "Air only", "Colour trill" };
     for (int s = 0; s < kNumSections; ++s)
@@ -150,6 +150,7 @@ static std::vector<ParamDef> build()
     C (LNTOG, "lntogether", "Together", 0.35f);
     C (LNTOUCH, "lntouch", "Touch leads", 0.5f);
     H (LNSYNC, "lnsync", "Long notes follow", 0, { "Own time", "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars" });
+    C (SFORZ, "sforz", "Sforzato", 0.5f);
 
     // instruments
     std::vector<std::string> worlds;

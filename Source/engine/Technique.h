@@ -61,6 +61,27 @@ inline void touched (int kin, float hz, float size, float* out)
     alignas (32) float d[16]; read (HARMONIC_VN + kin, hz, size, 16, d); for (int k = 0; k < 16; ++k) out[k] = d[k] - d[0];
 }
 
+// Behind the bridge a string is only a few centimetres long: four thin, fixed notes, whatever the left hand does. Measured on a
+// violin, a viola, a cello and a double bass, lowest string first: the pitch, and the first six harmonics, dB
+struct Short { float hz, db[6]; };
+inline const Short& behind (int kin, int string)
+{
+    static const Short t[4][4] = {
+        { { 1130, { -12, 0, -11, -17, -28, -34 } }, { 1652, { 0, -13, -13, -22, -28, -32 } }, { 2492, { 0, -14, -22, -25, -32, -38 } }, { 3376, { 0, -7, -18, -25, -30, -38 } } },
+        { { 697, { 0, -9, -18, -19, -27, -32 } }, { 987, { 0, -2, -3, -6, -25, -30 } }, { 1431, { 0, 0, -5, -16, -26, -22 } }, { 1629, { -5, 0, -5, -18, -26, -32 } } },
+        { { 285, { -16, 0, -16, -2, -15, -14 } }, { 420, { 0, -12, -20, -15, -20, -28 } }, { 601, { 0, -11, -9, -24, -29, -33 } }, { 836, { -1, 0, -9, -12, -19, -26 } } },
+        { { 573, { 0, -20, -22, -28, -32, -36 } }, { 825, { 0, -11, -15, -21, -18, -20 } }, { 973, { 0, -12, -24, -23, -30, -34 } }, { 1184, { 0, -18, -26, -30, -34, -38 } } } };
+    return t[std::clamp (kin, 0, 3)][std::clamp (string, 0, 3)];
+}
+// Which of the four a player is on for a key, and what it sounds: the real, fixed note, or (tuned) that note moved to the nearest octave of the key
+inline float behindHz (int kin, float size, float note, uint32_t who, float real)
+{
+    static const float low[4] = { 55, 48, 36, 28 };
+    const float at = (note - low[std::clamp (kin, 0, 3)] - 12.0f * std::log2 (std::max (0.1f, size))) / 8.5f + 1.5f * (hashUnit (who + 1u) - 0.5f);
+    const float own = std::log2 (behind (kin, (int) std::floor (std::max (0.0f, at))).hz * size) + 0.07f * (hashUnit (who + 2u) - 0.5f), key = std::log2 (440.0f) + (note - 69.0f) / 12.0f;
+    return std::exp2 (lerpf (key + std::round (own - key), own, real));
+}
+
 // Everything a bow, a finger or a mute can do. db: the note as it is played ordinarily. kin: violin, viola, cello or bass,
 // whichever it is or resembles; size: 1, or less if it is bigger than that one
 inline void bowed (const SpecIn& in, int kin, float size, int K, float* db, SpecOut& o)
@@ -84,6 +105,16 @@ inline void bowed (const SpecIn& in, int kin, float size, int K, float* db, Spec
         case tech::S_ICE:       own = HARMONIC_VN; ownA = A; scatter = 7.0f; o.noise *= 1.0f + 0.3f * A; o.levelDb -= 4.0f * A; o.vibScale = 1.0f - 0.9f * A; break;
         case tech::S_RICOCHET:  own = LEGNO_VN; ownA = 0.16f * A; o.noise *= 1.0f + 0.5f * A; break;
         case tech::S_PATTER:    tasto = std::max (tasto, 0.45f * A); light = 0.35f * A; tilt = -1.0f * A; o.noise *= 1.0f + 0.5f * A; o.levelDb -= 3.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
+        // a fingertip on the node, and a bow that shivers at the tip
+        case tech::S_FROST:     own = HARMONIC_VN; ownA = A; scatter = 7.0f; tilt = -2.2f * A; o.noise *= 1.0f + (3.2f + 0.4f * (float) kin) * A; o.airTop -= 0.2f * A; o.airMin = 0.12f * A; o.levelDb -= 2.0f * A; o.vibScale = 1.0f - 0.8f * A; break;
+        // the wood instead of the hair: it hardly grips, so there is little tone, and much of a low, rubbing noise
+        case tech::S_DRAGGED: { static const float rub[4] = { 5.0f, 4.0f, 7.0f, 6.0f }, dull[4] = { 0.5f, 0.7f, 1.1f, 1.2f };
+                                add (DRAG_VN + kin, A, in.f0, size, K, db); o.noise *= 1.0f + (rub[kin] - 1.0f) * A; o.airTop -= dull[kin] * A; o.airMin = 0.30f * A; o.airRing = 0.2f * A; o.levelDb -= 7.0f * A; o.vibScale = 1.0f - 0.6f * A; break; }
+        case tech::S_BEHIND:  { static const float hiss[4] = { 5.5f, 5.5f, 3.6f, 3.2f }, quiet[4] = { 3.0f, 4.0f, 5.0f, 7.0f };
+                                int s = 0; float best = 1.0e9f; for (int i = 0; i < 4; ++i) { const float d = std::fabs (std::log2 (in.f0 / (behind (kin, i).hz * size))); if (d < best) { best = d; s = i; } }
+                                const float x = clamp01 (3.0f * A); const Short& b = behind (kin, s);
+                                for (int k = 0; k < K; ++k) db[k] = lerpf (db[k], (k < 6 ? b.db[k] : -38.0f - 5.0f * (float) (k - 5)) + (k > 0 ? 4.0f * (hashUnit (in.grain + (uint32_t) k * 97u) * 2.0f - 1.0f) : 0.0f), x);
+                                o.noise *= 1.0f + (hiss[kin] - 1.0f) * x; o.airTop += 0.5f * x; o.airMin = 0.35f * x; o.airRing = 0.35f * x; o.airOpen = 0.5f * x; o.levelDb -= quiet[kin] * x; o.vibScale = 1.0f - x; break; }
         default: break;
     }
     if (own >= 0) become (own + kin, ownA, in.f0, size, K, db, in.grain, scatter);

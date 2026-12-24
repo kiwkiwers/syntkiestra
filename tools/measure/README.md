@@ -45,6 +45,22 @@ python3 am.py; python3 short.py; python3 ends.py; python3 vib.py    # reports: f
 The endings, the short notes, the vibrato, how long plucked strings ring, and the speed and depth of tremolo and flutter tongue were
 typed into `Source/engine/Players.h` and `Engine.cpp`.
 
+## The second player, noise, movement, sforzato, harp and accordion
+
+All from OrchideaSOL, with `SOL` set as above and `sol.py` done:
+
+```
+python3 fitB.py && OUT=PlayersB.h python3 genB.py  # a second set of players: Source/engine/PlayersB.h
+python3 harpm.py && OUT=HarpData.h python3 harpfit.py    # the harp: every partial after the pluck, and how it fades
+python3 accfit.py                                  # the accordion, for folk.py
+python3 nz.py && python3 nzfit.py                  # the noise of held notes by instrument, and the colours for Air.h
+python3 moves.py                                   # how a held note moves, by speed
+python3 sfz.py; python3 dragged.py; python3 behind.py    # reports: sforzati, dragged wood, behind the bridge
+```
+
+`nz.py`, `moves.py`, `evl.py` and `sev.py` also take test programs (`Tests/render.cpp`) as arguments and measure them in the same way as the recordings. Life
+and sforzato were typed into `Source/engine/Players.h`, the noise into `Air.h`, the strings behind the bridge into `Technique.h`.
+
 ## Folk instruments
 
 `Source/engine/FolkData.h` was made by the plugin's own teaching (`Source/engine/Learn.cpp`) from free recordings of single notes:
