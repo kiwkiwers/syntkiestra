@@ -233,7 +233,7 @@ player to player, which is what your own offsets are for.
   there. Right-click any control to **pin it to home**.
 - **find** (the lens, or `/`): type a word and go straight to a control, an instrument, a technique, a rhythm or a
   setting. *Reverb*, *portamento* and *staccato* work too.
-- **players**: who sits on the stage. **Orchestra** seats one of eleven:
+- **players**: who sits on the stage. **Orchestra** seats one of fourteen:
   - *symphony*;
   - *chinese*: erhu, zhonghu, gehu, pipa, dizi, sheng, suona (also gaohu, guzheng, ruan, xiao, guan);
   - *mongolian*: morin khuur, ikh khuur, yatga, limbe, throat singers, long song (also ever buree);
@@ -248,7 +248,11 @@ player to player, which is what your own offsets are for.
     sean-nós singer);
   - *korean*: haegeum, ajaeng, daegeum, piri, gayageum, geomungo (also danso, taepyeongso, pansori voice);
   - *medieval*: vielle, rebec, hurdy-gurdy, recorder, portative organ, shawm, bray harp (also crumhorn,
-    bagpipe, psaltery, lute, chant voices).
+    bagpipe, psaltery, lute, chant voices);
+  - *parlour*: a small string group, glass harmonica, harmonium, ondes and a felt piano, with a musical saw as the
+    soloist (also upright piano);
+  - *early electric*: tape violins, celli, flutes and choir, string machine, ondes Martenot, theremin;
+  - *carpathian*: village fiddles, kontra, basy, kaval, fujara, gajdy, cimbalom.
 
   Every list of instruments also has twelve *solo players* of the symphony orchestra (violin to tuba, each measured from
   recordings of one player) and your own from the [workshop](#the-workshop).
@@ -261,7 +265,7 @@ player to player, which is what your own offsets are for.
   *played*, the lowest key is their drone and the highest key picks the overtone they sing above it.
   They can only sing the natural overtones of the drone, so the root, second, third and fifth of its
   key are the best notes; a fourth or sixth lands on the nearest overtone, a little out of tune.
-  **Drones** appears when uilleann pipes, a bagpipe or a hurdy-gurdy are on stage. With *low key*, a lowest
+  **Drones** appears when uilleann pipes, a bagpipe, gajdy or a hurdy-gurdy are on stage. With *low key*, a lowest
   key below A2 holds the drones, your top note is the tune, and on the uilleann pipes the notes between go to
   the regulators, the keyed pipes that play chords. With *key note* the drones sound under every note, on the
   root of your tuning (or of the key). *Off* leaves only the tune.
@@ -455,6 +459,13 @@ explained in the line at the bottom as you hover it.
   rebec, hurdy-gurdy, portative organ, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
   from descriptions and related instruments. The lengths of cuts and taps, the lilt of a reel and the speed and
   depth of Korean vibrato come from published studies.
+- **The parlour, early electric and Carpathian instruments.** The upright piano is measured from 126 notes of two uprights (`Source/engine/PianoData.h`): how
+  strong each partial is after the hammer, how stiff the strings are, how the first part of a note fades faster than the rest, and the
+  knock of the wood. The felt piano is the same one with what a strip of felt takes away; that part is an estimate. Glass harmonica (rubbed wine
+  glasses), tape violins, celli, flutes and choir are fitted to recordings, and so are the wow and flutter of the tapes. The fujara has the measured voice of a bass
+  recorder, an octave lower and with more air. The ondes follow a technical study of their timbres (Francois, 2008), the string machine the
+  circuit of three moving delays, the cimbalom the modes of a hammered dulcimer (Brigham Young University, 2011). Theremin, musical saw,
+  village fiddle, kontra, basy, kaval and gajdy are modelled from descriptions and related instruments.
 - **Teaching** (`Source/engine/Learn.cpp`): each note is straightened to a constant pitch, so that vibrato doesn't smear its
   harmonics, and every harmonic and the noise between them is measured. A harmonic's strength depends on its number (the
   source) and on its frequency (the body); with notes of different pitch, both are solved for together by least squares.

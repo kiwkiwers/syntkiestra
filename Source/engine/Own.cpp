@@ -119,7 +119,7 @@ void compose (const Recipes& R, pluck::Bank& B, uint32_t serial)
         if (q.on && o.on && q.key != 0 && q.key == B.key[i]) continue;
         B.key[i] = q.key; o.on = false; if (! q.on) continue;
         const BankScope none (nullptr);
-        auto idOf = [] (const Part& p) { return p.taught != nullptr ? -1 : p.id <= SYMPHONIC || p.id >= OWN1 ? (int) SOLO_VIOLIN : p.id; };
+        auto idOf = [] (const Part& p) { return p.taught != nullptr ? -1 : p.id <= SYMPHONIC || p.id >= kInstruments || isOwn (p.id) ? (int) SOLO_VIOLIN : p.id; };
         auto defOf = [&] (const Part& p) -> const Def& { return p.taught != nullptr ? p.taught->def : def (idOf (p)); };
         auto pluckOf = [&] (const Part& p) -> const pluck::Def& { return p.taught != nullptr ? p.taught->pluck : pluck::def (idOf (p)); };
         auto modesOf = [&] (const Part& p) { return p.taught != nullptr ? p.taught->modes : pluck::body (idOf (p)); };

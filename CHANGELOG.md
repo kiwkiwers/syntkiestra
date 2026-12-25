@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.5.0
+
+Three new ensembles with eighteen instruments. All of them can also sit in any other orchestra, be the soloist, or lend their parts to the workshop.
+
+- **Parlour**: felt piano, upright piano, musical saw and glass harmonica, with harmonium, ondes and a small string group.
+- **Early electric**: tape violins, celli, flutes and choir, string machine, ondes Martenot and theremin.
+- **Carpathian**: village fiddle, kontra, basy, kaval, fujara, gajdy and cimbalom.
+
+How they are made
+- Measured from recordings: the upright piano (126 notes of two uprights), the glasses, the four tapes with their wow and flutter, and the voice under
+  the fujara, which is a bass recorder. No recording is in the plugin.
+- The felt piano is the measured upright with my estimate of what felt takes away. Theremin, musical saw, ondes, string machine, village fiddle, kontra, basy, kaval,
+  gajdy and cimbalom are modelled from descriptions, circuits and related instruments, because I found no free single notes of them.
+
+How they play
+- The theremin and the saw slide into every note. Pianos and tapes never do.
+- **Style** makes the tapes older, sends the notes of the fujara tumbling down through its overtones, and keeps long notes on the cimbalom alive with a
+  tremolo of both sticks.
+- **Bow** or **lip** on the tech page opens the drawer of the ondes: from a pure wave, through triangle and square, to a thin pulse.
+- A glass and a saw sound on after you let go.
+
+Also
+- Fifteen new presets under world, from room with a piano to answer from the next hill.
+- Fixed: an export with the soloist on could differ slightly depending on what was played before it.
+- With drones held by a low key, the soloist now waits until you play a tune above it.
+
+Apart from the last two points, existing projects sound the same.
+
 ## 2.4.0
 
 The synth page is new. It has five views, and a live picture of the harmonics that you can draw on.

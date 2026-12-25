@@ -17,6 +17,7 @@
 #pragma once
 #include "World.h"
 #include "HarpData.h"
+#include "PianoData.h"
 #include <cstring>
 
 namespace sk::pluck
@@ -38,26 +39,35 @@ struct Def
     float jaw;               // how far the string buzzes along its bridge
     float softPitch;         // how much rounder the pluck gets per octave up (fingertips on short strings)
     float measured = 0.0f;   // 1: a measured harp's strings, with its ringing times. Then softMs and hardMs only say how much brighter or darker than the real one
+    // struck strings (nobody's own, so not saved with a taught one)
+    float piano = 0.0f;      // 1: a measured upright piano's strings
+    float struck = 0.0f;     // 1: a light hammer near the end of the string. softMs and hardMs are how long it touches
+    float felt = 0.0f;       // a strip of felt between hammer and string: dB per octave it takes away above 450 Hz
+    float thump = 1.0f, thumpHz = 320.0f, thumpMs = 7.0f;   // the knock on the wood
+    float action = 0.0f;     // the sound of the key coming back
 };
+constexpr int kOwnFields = 16;   // how many of these a taught string has
 
-// the measured harp: strength of the first partials just after the pluck, and how long they ring
+// measured strings, harp and piano: strength of the first partials just after the pluck or the stroke, and how long they ring
 constexpr int kPlucked = 96;
-struct Harp
+static_assert (harpdata::kReg == 10 && harpdata::kDyn == 3 && harpdata::kKnots == 16 && harpdata::kBody == 100);
+struct Measured
 {
-    float db[harpdata::kReg][harpdata::kDyn][kPlucked];
-    Harp()
+    float db[harpdata::kReg][harpdata::kDyn][kPlucked]; const int16_t* board; const float *ring, *ringTop, *bloom, *stiff; float t60;
+    Measured (const int16_t (&grid)[harpdata::kReg][harpdata::kDyn][harpdata::kKnots], const int16_t* b, const float* r, const float* top, const float* bl, const float* st, float t) : board (b), ring (r), ringTop (top), bloom (bl), stiff (st), t60 (t)
     {
         static const float knot[harpdata::kKnots] = { 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 26, 34, 44, 64 };
-        for (int r = 0; r < harpdata::kReg; ++r) for (int d = 0; d < harpdata::kDyn; ++d) for (int k = 0; k < kPlucked; ++k)
+        for (int g = 0; g < harpdata::kReg; ++g) for (int d = 0; d < harpdata::kDyn; ++d) for (int k = 0; k < kPlucked; ++k)
         {
             const float h = (float) (k + 1); int j = 0; while (j < harpdata::kKnots - 2 && h > knot[j + 1]) ++j;
-            db[r][d][k] = 0.1f * lerpf ((float) harpdata::kGrid[r][d][j], (float) harpdata::kGrid[r][d][j + 1], std::log2 (h / knot[j]) / std::log2 (knot[j + 1] / knot[j]));   // (goes on falling above the last)
+            db[g][d][k] = 0.1f * lerpf ((float) grid[g][d][j], (float) grid[g][d][j + 1], std::log2 (h / knot[j]) / std::log2 (knot[j + 1] / knot[j]));   // (goes on falling above the last)
         }
     }
     static float place (float hz) { return clampf ((69.0f + 12.0f * std::log2 (hz / 440.0f) - harpdata::kLo) / (harpdata::kHi - harpdata::kLo), 0.0f, 1.0f) * (float) (harpdata::kReg - 1); }
     static float along (const float* t, float hz) { const float x = place (hz); const int i = std::min (harpdata::kReg - 2, (int) x); return t[i] * std::pow (t[i + 1] / t[i], x - (float) i); }
 };
-inline const Harp& harp() { static const Harp h; return h; }
+inline const Measured& harp()  { static const Measured h (harpdata::kGrid, harpdata::kBoard, harpdata::kRing, harpdata::kRingTop, nullptr, nullptr, 6.4f); return h; }
+inline const Measured& piano() { static const Measured h (pianodata::kGrid, pianodata::kBoard, pianodata::kRing, pianodata::kRingTop, pianodata::kBloom, pianodata::kStiff, 6.0f); return h; }
 // your own instruments, with their strings and bodies (world::Bank holds the rest)
 struct Bank : world::Bank { Def string[world::kOwn]; Mode body[world::kOwn][kBodyModes]; uint64_t key[world::kOwn] {}; };
 inline const Bank* ownBank() { return static_cast<const Bank*> (world::bank); }
@@ -104,7 +114,13 @@ inline const Def& def (int id)
         // lute: pairs of gut strings over tied frets, fingertips
         { 2.9f, 0.5f, 0.85f, 5.0e-5f, 0.17f, 0.52f, 0.16f, 0.14f, 2.2f, 0.62f, 1.8f, 1.0f, 0.22f, 11.0f, 0 },
         // bray harp: a gothic harp whose wooden pins touch the strings and make them buzz
-        { 4.2f, 0.6f, 2.4f, 6.0e-5f, 0.32f, 0.62f, 0.20f, 0.05f, 1.8f, 0.42f, 0.6f, 1.0f, 0.75f, 9.0f, 0.75f } };
+        { 4.2f, 0.6f, 2.4f, 6.0e-5f, 0.32f, 0.62f, 0.20f, 0.05f, 1.8f, 0.42f, 0.6f, 1.0f, 0.75f, 9.0f, 0.75f },
+        // upright piano: two of them measured, soft to loud. The knock of the hammer lies between 180 and 800 Hz
+        { 6.0f, 0.2f, 0.80f, 3.0e-4f, 0.12f, 0.48f, 0.30f, 0.0f, 2.4f, 0.30f, 0.7f, 4.5f, 0.02f, 9.0f, 0, 0, 0, 1.0f, 0, 0.0f, 1.9f, 700.0f, 55.0f, 0.03f },
+        // the same piano with a strip of felt in front of the strings, listened to from inside
+        { 5.4f, 0.2f, 0.70f, 3.0e-4f, 0.12f, 1.25f, 0.45f, 0.0f, 2.4f, 0.34f, 1.0f, 6.0f, 0.05f, 8.0f, 0, 0, 0, 1.0f, 0, 5.0f, 3.0f, 520.0f, 60.0f, 0.13f },
+        // cimbalom: three to five strings to a note, struck an eighth from the end by a light stick wound with cotton
+        { 7.0f, 0.55f, 2.2f, 5.0e-5f, 0.115f, 1.50f, 0.42f, 0.045f, 1.9f, 0.70f, 2.2f, -3.5f, 0.30f, 11.5f, 0, 0, 0, 0, 1.0f, 0, 0.9f, 900.0f, 14.0f, 0 } };
     switch (id)
     {
         case world::PIPA: return d[0];    case world::GUZHENG: return d[1]; case world::RUAN: return d[2];
@@ -113,6 +129,7 @@ inline const Def& def (int id)
         case world::WIREHARP: return d[10]; case world::HARP: return d[11];     case world::BOUZOUKI: return d[12];
         case world::BANJO: return d[13];    case world::GAYAGEUM: return d[14]; case world::GEOMUNGO: return d[15];
         case world::PSALTERY: return d[16]; case world::LUTE: return d[17];     case world::BRAYHARP: return d[18];
+        case world::UPRIGHT: return d[19];  case world::FELTPIANO: return d[20]; case world::CIMBALOM: return d[21];
         default: return d[3];
     }
 }
@@ -139,6 +156,8 @@ inline const Mode* body (int id)
     static const Mode psa[kBodyModes] = { { 130, -7, 1.3f }, { 260, 0, 4 }, { 410, 3, 6 }, { 580, 3, 6 }, { 800, 3, 5 }, { 1150, 4, 4 }, { 1700, 3, 3 }, { 2800, 2, 1.6f }, { 5000, 2, 1.0f }, { 9500, 1, 0.7f } };
     static const Mode lut[kBodyModes] = { { 120, 1, 3 }, { 205, 4, 6 }, { 290, 3, 6 }, { 400, 4, 6 }, { 560, 3, 6 }, { 820, 1, 5 }, { 1300, -1, 3 }, { 2100, -3, 1.8f }, { 3700, -3, 1.2f }, { 8000, -5, 0.7f } };
     static const Mode bry[kBodyModes] = { { 100, -3, 1.6f }, { 190, 2, 4 }, { 290, 3, 5 }, { 430, 3, 6 }, { 640, 3, 5 }, { 980, 3, 4 }, { 1600, 3, 2.5f }, { 2700, 2, 1.8f }, { 4300, 0, 1.2f }, { 9000, -4, 0.7f } };
+    static const Mode upr[kBodyModes] = { { 82, -1, 2.0f }, { 140, 3, 4 }, { 215, 3, 5 }, { 330, 2, 6 }, { 480, 2, 5 }, { 760, 1, 4 }, { 1200, 0, 2.5f }, { 2100, -1, 1.6f }, { 3800, -3, 1.0f }, { 9000, -6, 0.7f } };   // (the rest is in PianoData.h)
+    static const Mode cim[kBodyModes] = { { 90, -8, 1.2f }, { 189, 3, 4 }, { 270, 5, 4 }, { 380, 3, 5 }, { 488, 4, 5 }, { 700, 3, 4 }, { 1037, 4, 3 }, { 1800, 3, 2 }, { 3000, 1, 1.4f }, { 9000, -4, 0.7f } };   // modes of a hammered dulcimer (BYU, 2011)
     switch (id)
     {
         case world::PIPA: return pipa;   case world::GUZHENG: return zheng; case world::RUAN: return ruan;
@@ -147,6 +166,7 @@ inline const Mode* body (int id)
         case world::WIREHARP: return wih; case world::HARP: return hrp;     case world::BOUZOUKI: return bou;
         case world::BANJO: return ban;    case world::GAYAGEUM: return gay; case world::GEOMUNGO: return geo;
         case world::PSALTERY: return psa; case world::LUTE: return lut;     case world::BRAYHARP: return bry;
+        case world::UPRIGHT: case world::FELTPIANO: return upr; case world::CIMBALOM: return cim;
         default: return yat;
     }
 }
@@ -240,14 +260,14 @@ struct String
     int excN = 0, excPos = 1 << 30, excW = 0; float excEdge = 8.0f, excAmp = 0.0f, excMean = 0.0f;
     float relight = 1.0f; int relightN = 0;             // what is left of the old vibration when the nail lands on it
     float nailAmp = 0.0f, nailDecay = 0.0f; SVF nailF; Rng rng;
-    float knock = 0.0f, knockDecay = 0.0f; OnePoleLP knockLp;
+    float knock = 0.0f, knockDecay = 0.0f, back = 0.0f; OnePoleLP knockLp, wood1, wood2; bool wood = false;
     float loss = 1.0f, second = 0.3f, detune = 1.0f, jaw = 0.0f;
     float gL = 0.0f, gR = 0.0f;                         // output gain at the end of the last block
     float peak = 0.0f; int quiet = 0;
     float hpX = 0.0f, hpY = 0.0f;
 
     void prepare (float rate, uint32_t seed) { sr = rate; v.prepare ((int) (rate / 24.0f) + 8); h.prepare ((int) (rate / 24.0f) + 8); rng.seed (seed); reset(); }
-    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; exK = 0; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); quiet = 0; }
+    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; exK = 0; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); wood1.reset(); wood2.reset(); quiet = 0; }
 
     void setPitch (float hz, int n)
     {   // glide the delay lines to the new length over the block
@@ -263,11 +283,13 @@ struct String
         const float oct = std::log2 (hz / 220.0f);
         float t0 = d.t60 * std::exp2 (-d.t60Pitch * oct); t0 = clampf (t0, 0.25f, std::max (12.0f, d.t60));
         float th = d.t60Hf * (hz > 1000.0f ? 0.8f : 1.0f);
-        if (d.measured > 0.0f) { const float longer = std::exp2 (std::log2 (d.t60 / 6.4f) * d.measured), m = std::min (1.0f, d.measured); t0 = lerpf (t0, Harp::along (harpdata::kRing, hz) * longer, m); th = lerpf (th, Harp::along (harpdata::kRingTop, hz) * longer, m); }
+        const bool keys = d.piano > d.measured; const Measured& M = keys ? piano() : harp(); const float known = std::min (1.0f, keys ? d.piano : d.measured);
+        if (known > 0.0f) { const float longer = std::exp2 (std::log2 (d.t60 / M.t60) * (keys ? d.piano : d.measured)); t0 = lerpf (t0, Measured::along (M.ring, hz) * longer, known); th = lerpf (th, Measured::along (M.ringTop, hz) * longer, known); }
         if (muted > 0.0f) { t0 = lerpf (t0, 0.16f, muted); th = lerpf (th, 0.05f, muted); }
-        const float B = d.stiff * std::exp2 (0.9f * oct);   // short strings are stiffer
+        float B = d.stiff * std::exp2 (0.9f * oct);   // short strings are stiffer
+        if (keys) B = lerpf (B, Measured::along (M.stiff, hz) * lerpf (0.55f, 1.0f, smoothstep ((hz - 300.0f) / 400.0f)), known);   // (four allpasses bend the middle partials a little more than a string does)
         detune = std::exp2 (d.moveCents * (0.6f + 0.8f * rng.unit()) / 1200.0f);
-        v.design (hz, t0 / (d.measured > 0.5f ? lerpf (1.0f, d.bloom, smoothstep (0.25f * Harp::place (hz))) : d.bloom), th * 0.75f, 4000.0f, B, sr);
+        v.design (hz, t0 / (known > 0.5f ? (keys ? Measured::along (M.bloom, hz) : lerpf (1.0f, d.bloom, smoothstep (0.25f * Measured::place (hz)))) : d.bloom), th * 0.75f, 4000.0f, B, sr);
         h.design (hz * detune, t0, th * 1.25f, 4000.0f, B, sr);
         second = d.second;
         if (! active) { v.clear(); h.clear(); }
@@ -280,29 +302,38 @@ struct String
         excEdge = std::max (1.5f, ms * 0.001f * sr * (d.softPitch != 0.0f ? std::exp2 (d.softPitch * oct) : 1.0f));
         excAmp = amp * 0.707f / std::sqrt (std::max (beta * (1.0f - beta), 0.02f)); excMean = (float) excW / (float) std::max (1, excN);
         excPos = 0; exK = 0; exEnd = 0.0f;
-        if (d.measured > 0.5f) pluckTone (d, hz, clamp01 (vel), amp, (point - 0.5f) * 6.0f);
+        if (known > 0.5f || d.struck > 0.5f) pluckTone (d, known > 0.5f ? &M : nullptr, hz, clamp01 (vel), amp, (point - 0.5f) * 6.0f);
         nailAmp = amp * d.nail * (0.15f + 0.85f * vel * vel); nailDecay = std::exp (-1.0f / ((0.0014f + 0.0012f * rng.unit()) * sr));
         nailF.set (3600.0f + 1500.0f * vel, 0.8f, sr);
         jaw = muted > 0.5f ? 0.0f : d.jaw;
         if (jaw > 0.0f) { v.buzz (jaw, amp, sr, hz); h.buzz (jaw * 0.8f, amp, sr, hz); }
-        knock = amp * 0.5f * (0.3f + 0.7f * vel); knockDecay = std::exp (-1.0f / (0.007f * sr)); knockLp.setCutoff (320.0f, sr);
+        knock = amp * 0.5f * d.thump * (keys ? (1.25f - 0.75f * vel) * std::exp2 (0.75f * std::max (0.0f, oct - 1.8f)) : 0.3f + 0.7f * vel); knockDecay = std::exp (-1.0f / (0.001f * d.thumpMs * sr)); knockLp.setCutoff (d.thumpHz, sr); wood = d.thumpMs > 10.0f; if (wood) { wood1.setCutoff (1.4f * d.thumpHz, sr); wood2.setCutoff (2.0f * d.thumpHz, sr); } back = amp * d.action;   // (a soft stroke on a piano is mostly knock)
         loss = 1.0f; active = true; quiet = 0; f0 = hz;
     }
     // one period of the string as it is just after the pluck, built from its measured partials
     int exK = 0; alignas (32) float exC[kPlucked] {}, exS[kPlucked] {}, exRc[kPlucked] {}, exRs[kPlucked] {};
-    void pluckTone (const Def& d, float hz, float vel, float amp, float tilt)
+    void pluckTone (const Def& d, const Measured* M, float hz, float vel, float amp, float tilt)
     {
-        const Harp& H = harp(); const float x = Harp::place (hz); const int r = std::min (harpdata::kReg - 2, (int) x); const float u = x - (float) r;
-        static const float at[3] = { 0.16f, 0.60f, 1.0f }; const int q = vel < at[1] ? 0 : 1; const float loud = clampf ((vel - at[q]) / (at[q + 1] - at[q]), q == 0 ? -0.4f : 0.0f, q == 0 ? 1.0f : 1.2f);
-        tilt += 1.6f * std::log2 (0.90f / std::max (d.softMs, 0.01f));
+        const float x = Measured::place (hz); const int r = std::min (harpdata::kReg - 2, (int) x); const float u = x - (float) r;
+        static const float atH[3] = { 0.16f, 0.60f, 1.0f }, atP[3] = { 0.12f, 0.55f, 0.95f }; const bool keys = M == &piano(); const float* at = keys ? atP : atH;
+        const int q = vel < at[1] ? 0 : 1; const float loud = clampf ((vel - at[q]) / (at[q + 1] - at[q]), q == 0 ? -0.4f : 0.0f, q == 0 ? 1.0f : 1.2f);
+        if (M != nullptr) tilt += 1.6f * std::log2 (0.90f / std::max (d.softMs, 0.01f));
         const int K = std::min (kPlucked, (int) (0.42f * sr / hz)); const uint32_t who = hash32 ((uint32_t) std::lround (69.0f + 12.0f * std::log2 (hz / 440.0f)) * 7919u + 0x4A4Bu);
-        const float w = kTwoPi * hz / sr, b = 0.3f; float sum = 0.0f; 
+        const float w = kTwoPi * hz / sr, b = 0.3f, touch = 0.55f / (0.001f * d.softMs * std::pow (d.hardMs / d.softMs, vel)) * std::exp2 (0.3f * std::log2 (hz / 220.0f)), at0 = clampf (d.beta * (0.95f + 0.1f * hashUnit (who + 9u)), 0.03f, 0.48f); float sum = 0.0f;
         for (int k = 0; k < K; ++k)
         {
-            const float n = (float) (k + 1), f = hz * n;
-            float db = lerpf (lerpf (H.db[r][q][k], H.db[r][q + 1][k], loud), lerpf (H.db[r + 1][q][k], H.db[r + 1][q + 1][k], loud), u) + tilt * std::log2 (n);
-            const float y = clampf (12.0f * std::log2 (f / 50.0f), 0.0f, (float) harpdata::kBody - 1.01f); const int j = (int) y; db += 0.1f * lerpf ((float) harpdata::kBoard[j], (float) harpdata::kBoard[j + 1], y - (float) j);
-            db += 6.5f * (2.0f * hashUnit (who + (uint32_t) k * 31u) - 1.0f) + 2.0f * rng.bipolar();   // no two strings are alike, and no two plucks
+            const float n = (float) (k + 1), f = hz * n; float db = tilt * std::log2 (n);
+            if (M != nullptr)
+            {
+                db += lerpf (lerpf (M->db[r][q][k], M->db[r][q + 1][k], loud), lerpf (M->db[r + 1][q][k], M->db[r + 1][q + 1][k], loud), u);
+                const float y = clampf (12.0f * std::log2 (f / 50.0f), 0.0f, (float) harpdata::kBody - 1.01f); const int j = (int) y; db += 0.1f * lerpf ((float) M->board[j], (float) M->board[j + 1], y - (float) j);
+            }
+            else
+            {   // a hammer near the end: no harmonic with a still point there, and nothing much quicker than its touch
+                const float z = f / touch; db += 6.0206f * std::log2 (0.05f + std::fabs (std::sin (kPi * n * at0))) - 3.0103f * std::log2 (1.0f + z * z * z * z);
+            }
+            if (d.felt > 0.0f) db -= d.felt * std::max (0.0f, std::log2 (f / 450.0f));
+            db += (keys ? 4.0f : 6.5f) * (2.0f * hashUnit (who + (uint32_t) k * 31u) - 1.0f) + (keys ? 1.0f : 2.0f) * rng.bipolar();   // no two strings are alike, and no two strokes
             db += std::min (11.0f, 0.04f * hz * (this->v.lossDb (w * n) * 0.5f + this->h.lossDb (w * n) * 0.5f));   // (measured over the first tenth of a second, while it was already fading)
             const float a = std::exp2 (0.16609640f * db), ph = kPi * n * b; const float s = std::sin (ph) < 0.0f ? -a : a;
             exC[k] = s * std::cos (ph); exS[k] = -s * std::sin (ph); exRc[k] = std::cos (w * n); exRs[k] = std::sin (w * n); sum += a * a;
@@ -320,7 +351,7 @@ struct String
     }
 
     // the key is up: the hand (or the lack of one) stops the string within about ms
-    void damp (float ms) { loss = std::pow (10.0f, -3.0f / std::max (1.0f, ms * 0.001f * std::max (f0, 30.0f))); }
+    void damp (float ms) { knock = std::max (knock, back); back = 0.0f; loss = std::pow (10.0f, -3.0f / std::max (1.0f, ms * 0.001f * std::max (f0, 30.0f))); }
 
     void process (float* L, float* R, int n, float gl, float gr)
     {
@@ -341,7 +372,7 @@ struct String
             if (relightN > 0) { keep *= relight; --relightN; }
             float extra = 0.0f;
             if (nailAmp > 1.0e-6f) { nailF.tick (rng.bipolar() * nailAmp); extra = nailF.bandNorm(); nailAmp *= nailDecay; }
-            if (knock > 1.0e-6f) { extra += 2.0f * knockLp.process (rng.bipolar() * knock); knock *= knockDecay; }
+            if (knock > 1.0e-6f) { float z = 2.0f * knockLp.process (rng.bipolar() * knock); if (wood) z = 1.3f * wood2.process (wood1.process (z)); extra += z; knock *= knockDecay; }   // (wood gives nothing high)
             const float a = jaw > 0.0f ? v.tickBuzz (x + 0.25f * extra, keep) : v.tick (x + 0.25f * extra, keep), b = jaw > 0.0f ? h.tickBuzz (x * 0.8f, keep) : h.tick (x * 0.8f, keep);
             float y = a * (1.0f - 0.35f * second) + b * second + extra;
             const float hp = y - hpX + 0.9985f * hpY; hpX = y; hpY = hp; y = hp;

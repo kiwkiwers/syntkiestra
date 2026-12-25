@@ -73,3 +73,18 @@ and sforzato were typed into `Source/engine/Players.h`, the noise into `Air.h`, 
   github.com/ATLAS-Institute/Nyckelharpa-Interactive-Spatial-Drone-Project
 
 `learned.cpp` teaches from raw 32-bit float files at 48 kHz and writes down what it heard; `folk.py` turns those into the header.
+
+## Pianos, glasses and tapes
+
+- upright pianos, wine glasses and bass recorder: the Versilian Community Sample Library, github.com/sgossner/VCSL (CC0). Point `VCSL` at it.
+- tape violins, celli, flutes and choir: github.com/ExistentiaVirae/Mellotron-SFZ, the samples of leisureland.us. Free to use, but not in commercial
+  software. Only measurements of them are used here.
+
+```
+python3 pianom.py && OUT=PianoData.h python3 pianofit.py    # the upright piano: partials after the hammer, stiffness, fading
+python3 thump.py                                            # report: the knock of the hammer
+python3 tape.py tviol tcel tflute tchoir gfast gslow        # report: wow, flutter and unsteadiness
+```
+
+The glasses, the tapes and the recorder went through `learned.cpp` and `folk.py` like the folk instruments. Wow and flutter were typed into `Source/engine/Engine.cpp`, the
+knock into `Source/engine/Pluck.h`.

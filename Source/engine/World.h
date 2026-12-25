@@ -35,7 +35,15 @@
 //  - solo violin to tuba, and all of the symphony's sections: measured at every height and loudness (Players.h). Their curves below are an
 //    average of that, for the workshop, where the body of one meets the string of another;
 //  - Hardanger fiddle, tagelharpa, sarangi, esraj, bansuri, ney, kemenche, kamancheh,
-//    yayli tanbur, lur, goat horn, willow flute: from descriptions and related instruments.
+//    yayli tanbur, lur, goat horn, willow flute: from descriptions and related instruments;
+//  - upright and felt piano: two uprights measured note by note (PianoData.h). The felt one is the same piano with what a strip of felt takes away;
+//  - glass harmonica: measured from rubbed wine glasses. Tape violins, celli, flutes and choir: measured from the notes of an old tape
+//    keyboard, its wow and flutter included;
+//  - ondes Martenot: its drawer of timbres as described by Francois (2008): sine, triangle, even harmonics, square, narrow pulse. String machine: a
+//    sawtooth through three moving delays, the circuit of the Dutch ones of the seventies. Theremin: a rounded wave through an old loudspeaker;
+//  - cimbalom: struck strings on the modes of a hammered dulcimer (Brigham Young University, 2011);
+//  - musical saw, village fiddle, kontra, basy, kaval, gajdy: from descriptions and related instruments. The fujara is a bass recorder's voice
+//    (measured), an octave lower and with much more air.
 // No recordings are included or played back.
 #pragma once
 #include "Timbre.h"
@@ -56,14 +64,20 @@ enum Id { SYMPHONIC, GAOHU, ERHU, ZHONGHU, GEHU, PIPA, GUZHENG, RUAN, DIZI, XIAO
           HAEGEUM, AJAENG, GAYAGEUM, GEOMUNGO, DAEGEUM, DANSO, PIRI, TAEPYEONGSO, PANSORI,
           VIELLE, REBEC, HURDY, RECORDER, SHAWM, CRUMHORN, BAGPIPE, PORTATIVE, PSALTERY, LUTE, BRAYHARP, CHANT,
           SOLO_VIOLIN, SOLO_VIOLA, SOLO_CELLO, SOLO_BASS, SOLO_FLUTE, SOLO_OBOE, SOLO_CLARINET, SOLO_BASSOON, SOLO_HORN, SOLO_TRUMPET, SOLO_TROMBONE, SOLO_TUBA,
-          OWN1, kInstruments = OWN1 + 8 };
+          OWN1, OWN_END = OWN1 + 8,
+          // (whatever is added comes after them, so that every instrument keeps its number)
+          UPRIGHT = OWN_END, FELTPIANO, SAW, GLASSHARM,
+          ONDES, THEREMIN, STRINGMACHINE, TAPEVIOLINS, TAPECELLI, TAPEFLUTE, TAPECHOIR,
+          VILLAGEFIDDLE, KONTRA, BASY, KAVAL, FUJARA, GAJDY, CIMBALOM,
+          kInstruments };
 constexpr int kOwn = 8;   // seats for instruments put together or taught (Own.h)
-enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, W_CHOIR, W_BALKAN, W_NORTH, W_INDIAN, W_MIDEAST, W_IRISH, W_KOREAN, W_MEDIEVAL, kOrchestras };
-enum Kind { K_ORCH, K_BOWED, K_PLUCKED, K_FLUTE, K_REED, K_FREEREED, K_VOICE };
-enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE, O_BALKAN, O_NORDIC, O_INDIAN, O_MAQAM, O_IRISH, O_KOREAN, O_MEDIEVAL, kOrns };   // which decorations it likes
+constexpr bool isOwn (int id) { return id >= OWN1 && id < OWN_END; }
+enum Orchestra { W_SYMPHONY, W_CHINESE, W_MONGOLIAN, W_CHOIR, W_BALKAN, W_NORTH, W_INDIAN, W_MIDEAST, W_IRISH, W_KOREAN, W_MEDIEVAL, W_PARLOUR, W_ELECTRIC, W_CARPATHIAN, kOrchestras };
+enum Kind { K_ORCH, K_BOWED, K_PLUCKED, K_FLUTE, K_REED, K_FREEREED, K_VOICE, K_PURE };   // (pure: a blade, a glass, a circuit. Nobody in the orchestra is related to it)
+enum Orn { O_PLAIN, O_HUQIN, O_FLUTE, O_REED, O_PLUCK, O_VOICE, O_STEPPE, O_BALKAN, O_NORDIC, O_INDIAN, O_MAQAM, O_IRISH, O_KOREAN, O_MEDIEVAL, O_CARPATHIAN, kOrns };   // which decorations it likes
 
 // Which instrument sits where, for each orchestra: V1 V2 VA VC CB WW HN TP LB and the soloist
-constexpr const char* kOrchestraNames[kOrchestras] = { "Symphony", "Chinese", "Mongolian", "Choir", "Balkan choir", "Old North", "Indian", "Middle East", "Irish", "Korean", "Medieval" };
+constexpr const char* kOrchestraNames[kOrchestras] = { "Symphony", "Chinese", "Mongolian", "Choir", "Balkan choir", "Old North", "Indian", "Middle East", "Irish", "Korean", "Medieval", "Parlour", "Early electric", "Carpathian" };
 constexpr int kSeats[kOrchestras][kNumSections] = {
     { SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC },
     { ERHU, ERHU, ZHONGHU, GEHU, GEHU, DIZI, SHENG, SUONA, PIPA, ERHU },
@@ -76,6 +90,9 @@ constexpr int kSeats[kOrchestras][kNumSections] = {
     { FIDDLE, FIDDLE, CONCERTINA, SYMPHONIC, SYMPHONIC, IRFLUTE, PIPES, WHISTLE, WIREHARP, LOWWHISTLE },
     { HAEGEUM, HAEGEUM, AJAENG, AJAENG, AJAENG, DAEGEUM, PIRI, GAYAGEUM, GEOMUNGO, HAEGEUM },
     { VIELLE, REBEC, HURDY, VIELLE, VIELLE, RECORDER, PORTATIVE, SHAWM, BRAYHARP, VIELLE },
+    { SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, SYMPHONIC, GLASSHARM, HARMONIUM, ONDES, FELTPIANO, SAW },
+    { TAPEVIOLINS, STRINGMACHINE, STRINGMACHINE, TAPECELLI, ONDES, TAPEFLUTE, ONDES, THEREMIN, TAPECHOIR, THEREMIN },
+    { VILLAGEFIDDLE, VILLAGEFIDDLE, KONTRA, BASY, BASY, KAVAL, FUJARA, GAJDY, CIMBALOM, KAVAL },
 };
 
 struct Pt { float hz, db; };
@@ -113,6 +130,8 @@ struct Def
     float steady = 0.0f;   // blown from a bag or a bellows: how little the loudness follows the dynamics
     float grit = 0.0f;     // roughness that is always there
     float beat = 0.0f;     // two reeds to a note, this many cents apart
+    float after = 0.0f;    // how long it sounds on by itself when it is let go, ms (a blade, a glass)
+    float tape = 0.0f;     // played back from tape: wow, flutter and a start that slips
 };
 
 inline const std::array<Def, kInstruments>& makeDefs()
@@ -215,6 +234,18 @@ inline const std::array<Def, kInstruments>& makeDefs()
     static const std::vector<Pt> cru = { { 80, -5 }, { 200, 0 }, { 700, 0 }, { 1500, 1 }, { 3000, 2 }, { 5500, 1 }, { 8000, -2 }, { 10000, -5 }, { 14000, -16 } };   // still strong near 10 kHz (Campbell and Parks)
     static const std::vector<Pt> bag = { { 90, -10 }, { 160, -7 }, { 270, -6 }, { 380, -4 }, { 460, -1 }, { 640, 0 }, { 900, -2 }, { 1076, 2 }, { 1520, 2 }, { 2150, 1 }, { 2560, -3 }, { 3620, -4 }, { 4300, -9 }, { 5120, -11 }, { 6100, -18 }, { 7250, -22 }, { 8600, -38 }, { 12000, -56 } };
     static const std::vector<Pt> por = { { 150, 0 }, { 400, 1 }, { 900, 1 }, { 1800, -1 }, { 3000, -5 }, { 5000, -12 }, { 9000, -26 } };
+
+    // ---- parlour and early electric. An old loudspeaker: nothing below 100 Hz, a hump, nothing much above 5 kHz
+    static const std::vector<Pt> spk = { { 40, -24 }, { 80, -10 }, { 140, -3 }, { 260, 0 }, { 600, 2 }, { 1200, 2 }, { 2200, 1 }, { 3500, -3 }, { 5200, -10 }, { 8000, -22 }, { 14000, -40 } };
+    static const std::vector<Pt> spkOld = { { 40, -26 }, { 90, -10 }, { 160, -3 }, { 300, 0 }, { 550, 3 }, { 900, 3 }, { 1500, 0 }, { 2300, -5 }, { 3500, -13 }, { 5500, -26 }, { 10000, -48 } };
+    static const std::vector<Pt> stm = { { 50, -15 }, { 110, -8 }, { 220, -3 }, { 440, 0 }, { 1000, 1 }, { 2500, 1 }, { 4500, -2 }, { 7000, -8 }, { 10000, -17 }, { 15000, -34 } };
+    static const std::vector<Pt> pureLoud = { { 300, 0 }, { 1000, 2 }, { 4000, 5 } };
+    // ---- the carpathians
+    static const std::vector<Pt> vil = { { 150, -18 }, { 190, -7 }, { 262, 3 }, { 340, 1 }, { 455, 1 }, { 540, -1 }, { 700, -3 }, { 900, -1 }, { 1150, 1 }, { 1500, 0 }, { 1900, 1 }, { 2400, 3 }, { 3000, 2 }, { 3700, -2 }, { 4600, -9 }, { 6200, -18 }, { 9000, -32 }, { 15000, -52 } };
+    static const std::vector<Pt> kon = { { 90, -12 }, { 130, -5 }, { 200, 1 }, { 300, 3 }, { 430, 1 }, { 600, 3 }, { 850, 1 }, { 1150, 2 }, { 1600, 0 }, { 2100, -1 }, { 2800, -2 }, { 3600, -8 }, { 5000, -17 }, { 8000, -30 }, { 15000, -50 } };
+    static const std::vector<Pt> bsy = { { 45, -9 }, { 75, -2 }, { 115, 2 }, { 170, 2 }, { 250, 0 }, { 360, 2 }, { 520, 0 }, { 750, -1 }, { 1050, -2 }, { 1500, -5 }, { 2100, -8 }, { 3000, -14 }, { 4500, -22 }, { 8000, -36 }, { 15000, -52 } };
+    static const std::vector<Pt> kvl = { { 130, -5 }, { 250, 0 }, { 420, 2 }, { 700, 3 }, { 1000, 1 }, { 1500, 2 }, { 2200, 1 }, { 3200, -2 }, { 4800, -8 }, { 8000, -18 }, { 14000, -34 } };
+    static const std::vector<Pt> gjd = { { 120, -9 }, { 250, -4 }, { 420, 0 }, { 700, 1 }, { 1050, 3 }, { 1500, 4 }, { 2100, 5 }, { 2700, 3 }, { 3400, 0 }, { 4500, -7 }, { 6000, -15 }, { 9000, -32 }, { 15000, -54 } };
 
     // ---- solo players of the symphony orchestra, measured with Learn.cpp from the CC0 recordings of the VSCO 2 Community
     // Edition (viola and cello from its sections), relative to a 1/k source; louder is brighter by as much as was measured there
@@ -353,6 +384,27 @@ inline const std::array<Def, kInstruments>& makeDefs()
         { "Own 6", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
         { "Own 7", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
         { "Own 8", K_BOWED, STRINGS, O_PLAIN, 127, 0, -6, 2.2f, 0, 0, 4.5f, air::VIOLIN, 0, 1, 30, 5.7f, 0.45f, 0.5f, 1, 0.95f, 1, 0.12f, 1.5f, 1, sViolin, strLoud },
+        // ---- the parlour. After the curves: bottom, tract, ringing, spread, extra on the fundamental, steady loudness, grit, beating reeds, sounding on, tape
+        { "Upright piano", K_PLUCKED, STRINGS, O_PLAIN, 96, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 0.1f, 0, 0, 0, {}, {}, 28, -1, 0.15f, 0.35f },
+        { "Felt piano", K_PLUCKED, STRINGS, O_PLAIN, 96, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 0.1f, 0, 0, 0, {}, {}, 28, -1, 0.25f, 0.5f },
+        { "Musical saw", K_PURE, STRINGS, O_VOICE, 98, 1.0f, -13.0f, 2.5f, -3.0f, 0, 2.0f, air::VIOLIN, -3, 1.1f, 58, 5.7f, 0.5f, 1.2f, 0.6f, 2.0f, 1.5f, 0.85f, 2.6f, 0.8f, {}, pureLoud, 55, -1, 0, 1, 9.0f, 0, 0, 0, 2600.0f },
+        { "Glass harmonica", K_PURE, WINDS, O_PLAIN, 100, 2.0f, -6, 3, 0, 0, 1.5f, air::FLUTE, -14, 1.3f, 0, 5.0f, 0, 0, 1.0f, 2.2f, 0.25f, 0, 0.8f, 0.3f, {}, {}, 55, -1, 0, 0.7f, 0, 0.2f, 0, 0, 2100.0f },
+        // early electric
+        { "Ondes Martenot", K_PURE, WINDS, O_PLAIN, 100, 1.0f, 0, 1.5f, 0, 0, 1.5f, air::PIPE, -9, 1, 26, 5.0f, 0.6f, 0.3f, 0.9f, 1.2f, 1.4f, 0.4f, 0.8f, 0, spk, pureLoud, 29, -1, 0.8f, 0.5f, 0, 0, 0, 0, 60.0f },
+        { "Theremin", K_PURE, WINDS, O_VOICE, 91, 1.0f, -8.0f, 2.0f, -1.0f, 0, 1.5f, air::PIPE, -14, 1, 62, 5.9f, 0.45f, 1.6f, 0.7f, 1.7f, 1.7f, 1.0f, 4.0f, 0, spkOld, pureLoud, 38, -1, 0, 1.5f, 2.0f, 0, 0, 0, 60.0f },
+        { "String machine", K_PURE, STRINGS, O_PLAIN, 127, 0.0f, -6.2f, 0.8f, 0, 0, 0, air::FREEREED, 0, 1.3f, 0, 5.0f, 0, 0, 1.0f, 0.8f, 0.04f, 0, 0.3f, 0, stm, pureLoud, 0, -1, 0, 0.35f, 0, 0.5f, 0, 0, 220.0f },
+        { "Tape violins", K_BOWED, STRINGS, O_PLAIN, 89, -1.0f, -6, 2, 0, 0, 0, air::VIOLIN, 6, 1.2f, 0, 5.8f, 0, 0, 1.0f, 1.0f, 0.12f, 0, 0.8f, 0.6f, {}, {}, 55, -1, 0, 1.0f, 0, 0.35f, 0, 0, 90.0f, 1.0f },
+        { "Tape celli", K_BOWED, STRINGS, O_PLAIN, 65, 1.5f, -6, 2, 0, 0, 0, air::CELLO, 14, 1.2f, 0, 5.0f, 0, 0, 1.0f, 1.0f, 0.12f, 0, 0.8f, 0.6f, {}, {}, 31, -1, 0, 0.8f, 0, 0.35f, 0, 0, 90.0f, 1.0f },
+        { "Tape flutes", K_FLUTE, WINDS, O_PLAIN, 89, 1.5f, -6, 2, 0, 0, 0, air::FLUTE, 11, 1.0f, 0, 5.0f, 0, 0, 1.0f, 1.0f, 0.12f, 0, 0.6f, 0.6f, {}, {}, 55, -1, 0, 0.6f, 0, 0.35f, 0, 0, 90.0f, 1.2f },
+        { "Tape choir", K_VOICE, WINDS, O_PLAIN, 80, 0.0f, -6, 2, 0, 0, 0, air::VOICE, 11, 1.0f, 0, 5.0f, 0, 0, 1.0f, 1.0f, 0.12f, 0, 1.2f, 0.6f, {}, {}, 48, -1, 0, 1.2f, 0, 0.35f, 0, 0, 120.0f, 1.0f },
+        // the carpathians
+        { "Village fiddle", K_BOWED, STRINGS, O_CARPATHIAN, 127, 0.5f, -5.5f, 2.2f, 0, 0.09f, 7.0f, air::VIOLIN, 4, 1.05f, 9, 5.8f, 0.6f, 0.3f, 1.8f, 0.7f, 0.9f, 0.50f, 3.4f, 1.6f, vil, bowLoud, 0, -1, 0.4f, 1.5f, 0, 0, 0.05f },
+        { "Kontra", K_BOWED, STRINGS, O_PLAIN, 79, 2.0f, -5.7f, 2.0f, 0, 0.09f, 6.5f, air::VIOLA, 5, 1.0f, 3, 5.4f, 0.5f, 0.2f, 2.0f, 0.6f, 0.6f, 0.15f, 3.0f, 1.8f, kon, bowLoud, 0, -1, 0.3f, 1.4f, 0, 0, 0.06f },
+        { "Basy", K_BOWED, STRINGS, O_PLAIN, 64, 5.0f, -5.9f, 2.0f, 0, 0.10f, 6.5f, air::CELLO, 6, 0.85f, 3, 5.0f, 0.5f, 0.2f, 2.0f, 0.7f, 0.6f, 0.15f, 3.4f, 1.8f, bsy, bowLoud, 0, -1, 0.3f, 1.2f, 0, 0, 0.07f },
+        { "Kaval", K_FLUTE, WINDS, O_CARPATHIAN, 93, 2.0f, -8.6f, 3.6f, 1.0f, 0, 3.0f, air::FLUTE, 7, 0.8f, 24, 5.0f, 0.5f, 3.5f, 1.1f, 0.8f, 1.2f, 0.50f, 3.2f, 1.0f, kvl, irfLoud, 50, -1, 0, 1 },
+        { "Fujara", K_FLUTE, WINDS, O_CARPATHIAN, 81, 3.0f, -6, 3, 0, 0, 2.5f, air::PIPE, 9, 0.6f, 10, 4.5f, 0.5f, 3.0f, 1.3f, 1.0f, 0.5f, 0.20f, 2.8f, 0.9f, {}, irfLoud, 41, -1, 0, 1 },
+        { "Gajdy", K_REED, WINDS, O_CARPATHIAN, 79, 0.5f, -4.9f, 0.8f, -7.5f, 0, 3.5f, air::REED, -1, 1, 3, 5.6f, 0.5f, 0, 1.5f, 0.3f, 0.25f, 0.10f, 2.2f, 0, gjd, uilLoud, 60, -1, 0, 0.6f, 0, 0.95f, 0.03f },
+        { "Cimbalom", K_PLUCKED, STRINGS, O_PLUCK, 93, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 36, -1, 0.5f, 0.8f },
     } };
     return d;
 }
@@ -374,7 +426,7 @@ struct Own : Response
 struct Bank { Own own[kOwn]; uint32_t serial = 0; };
 inline thread_local const Bank* bank = nullptr;
 struct BankScope { const Bank* keep; explicit BankScope (const Bank* b) : keep (bank) { bank = b; } ~BankScope() { bank = keep; } };
-inline const Own* ownOf (int id) { return id >= OWN1 && bank != nullptr && bank->own[id - OWN1].on ? &bank->own[id - OWN1] : nullptr; }
+inline const Own* ownOf (int id) { return isOwn (id) && bank != nullptr && bank->own[id - OWN1].on ? &bank->own[id - OWN1] : nullptr; }
 
 inline const Def& def (int id) { const Own* o = ownOf (id); return o != nullptr ? o->def : defs()[(size_t) id]; }
 inline bool plucked (int id) { return def (id).kind == K_PLUCKED; }
@@ -402,13 +454,13 @@ struct Folk
             for (int d = 0; d < kDyn; ++d) for (int h = 0; h < 2; ++h) { o.model.start.ms[d][h] = (float) D.ms[d * 2 + h]; for (int p = 0; p < kParts; ++p) for (int t = 0; t < kTimes; ++t) o.model.start.part[d][h][p][t] = 0.01f * (float) D.start[((d * 2 + h) * kParts + p) * kTimes + t]; }
             o.model.life.slow = D.life[0]; o.model.life.fast = D.life[1]; for (int p = 0; p < kParts; ++p) o.model.life.at[p] = D.life[2 + p];
             for (int b = 0; b < kBins + 2; ++b) { const float x = 12.0f * std::log2 (20.0f * std::exp2 ((float) b / kBinsPerOct) / 50.0f); const int j = std::clamp ((int) std::floor (x), 0, kBody - 2); o.body[b] = 0.1f * lerpf ((float) D.body[j], (float) D.body[j + 1], clampf (x - (float) j, 0.0f, 1.0f)); }
-            const players::Model& near = *nearest (D.id); o.model.slur = near.slur; o.model.end = near.end; o.model.vib = near.vib;   // (single notes say nothing about slurs)
+            const players::Model* rel = nearest (D.id); const players::Model& near = rel != nullptr ? *rel : players::model (players::FLUTE); o.model.slur = near.slur; o.model.end = near.end; o.model.vib = near.vib;   // (single notes say nothing about slurs)
             of[(size_t) D.id] = &o;
         }
     }
 };
 inline Folk& folkTable() { static Folk f; return f; }
-inline const Folk::One* folkOf (int id) { return id >= 0 && id < OWN1 ? folkTable().of[(size_t) id] : nullptr; }
+inline const Folk::One* folkOf (int id) { return id >= 0 && ! isOwn (id) ? folkTable().of[(size_t) id] : nullptr; }
 
 // ---------------------------------------------------------------- measured players
 // The twelve soloists are measured at every height and loudness (Players.h); so are the instruments you teach it.
@@ -433,6 +485,9 @@ inline Compass compass (int id)
         set (KEMENCHE, 62, 91); set (KAMANCHEH, 55, 88); set (YAYLI, 40, 76); set (FIDDLE, 55, 93); set (IRFLUTE, 62, 91); set (WHISTLE, 74, 98); set (LOWWHISTLE, 62, 86); set (PIPES, 62, 86);
         set (CONCERTINA, 55, 91); set (ACCORDION, 53, 93); set (HAEGEUM, 56, 88); set (AJAENG, 36, 69); set (DAEGEUM, 58, 93); set (DANSO, 67, 93); set (PIRI, 56, 77); set (TAEPYEONGSO, 62, 86);
         set (VIELLE, 43, 81); set (REBEC, 55, 86); set (HURDY, 55, 86); set (RECORDER, 60, 93); set (SHAWM, 60, 86); set (CRUMHORN, 48, 76); set (BAGPIPE, 62, 81); set (PORTATIVE, 60, 91);
+        set (UPRIGHT, 28, 96); set (FELTPIANO, 28, 96); set (SAW, 57, 96); set (GLASSHARM, 55, 98); set (ONDES, 36, 96); set (THEREMIN, 43, 88); set (STRINGMACHINE, 36, 96);
+        set (TAPEVIOLINS, 55, 89); set (TAPECELLI, 31, 65); set (TAPEFLUTE, 55, 89); set (TAPECHOIR, 48, 80);
+        set (VILLAGEFIDDLE, 55, 91); set (KONTRA, 48, 76); set (BASY, 33, 62); set (KAVAL, 50, 88); set (FUJARA, 43, 79); set (GAJDY, 60, 79); set (CIMBALOM, 36, 93);
         for (int i = 0; i < players::kIns; ++i) set (SOLO_VIOLIN + i, players::data::kRange[i][0], players::data::kRange[i][1]);
         return c; }();
     return t[(size_t) std::clamp (id, 0, (int) kInstruments - 1)];
@@ -640,8 +695,9 @@ inline const Drones* drones (int id)
     static const Drones uilleann { 3, { { 1, -10, -8.5f, -7 }, { 2, -11, -8.5f, -7 }, { 4, 0, -8.5f, -6 } }, 36 };   // bass, baritone, tenor: three octaves
     static const Drones hurdy { 3, { { 1, -6, -5.5f, 0 }, { 2, -5, -5.5f, 0 }, { 3, -1, -5.0f, 0 } }, 36 };          // two bourdons and, a fifth higher, the trompette
     static const Drones bagpipe { 2, { { 1, 0, -6.0f, -4 }, { 2, -5, -6.0f, -4 } }, 43 };
+    static const Drones gajdy { 3, { { 1, 0, -5.4f, -7 }, { 3, -7, -5.8f, -7 }, { 4, -5, -5.8f, -7 } }, 36 };        // one long drone on the shoulder and two in the chanter, a fifth and an octave above its own octave
     id = sourceOf (id);
-    return id == PIPES ? &uilleann : id == HURDY ? &hurdy : id == BAGPIPE ? &bagpipe : nullptr;
+    return id == PIPES ? &uilleann : id == HURDY ? &hurdy : id == BAGPIPE ? &bagpipe : id == GAJDY ? &gajdy : nullptr;
 }
 inline int droneNote (int id, int midi) { const int lo = drones (id)->lo; return lo + (((midi - lo) % 12) + 12) % 12; }
 
@@ -659,6 +715,7 @@ struct Player
     float beat = 0.0f;      // slow phase between two reeds or drone pipes, in cycles of the fundamental
     int ins = -1, ins2 = -1; float insX = 0.0f;   // symphony winds and brass: which instrument this player holds (players::Ins), and one it is turning into
     float mix = 0.0f;       // the two people measured on each instrument of the orchestra: how much of the second is in this one
+    float ens[3] {}; bool ensemble = false;       // string machine: how far behind each of the three delays is, in cycles of the fundamental
     uint32_t notes = 0, stroke = 0;   // what makes each note of this player its own, and each time it is played
 };
 
@@ -694,6 +751,9 @@ inline float bodyShift (int id, float f0)
     if (id == VIELLE || id == AJAENG) oct += clampf (std::log2 (f0 / 196.0f), -2.2f, 0.0f) * 0.42f + clampf (std::log2 (f0 / 500.0f), 0.0f, 1.5f) * 0.3f;
     if (id == SHAWM || id == CRUMHORN || id == RECORDER) oct += clampf (std::log2 (f0 / 440.0f), -1.6f, 1.0f) * 0.35f;
     if (id == DAEGEUM || id == IRFLUTE) oct += clampf (std::log2 (f0 / 587.3f), 0.0f, 1.0f) * 0.15f;
+    if (id == VILLAGEFIDDLE) oct += clampf (std::log2 (f0 / 246.9f), -1.5f, 0.0f) * 0.4f;
+    if (id == KONTRA || id == BASY) oct += clampf (std::log2 (f0 / (id == KONTRA ? 196.0f : 98.0f)), -1.5f, 0.0f) * 0.35f;
+    if (id == KAVAL) oct += clampf (std::log2 (f0 / 440.0f), -1.0f, 1.0f) * 0.15f;
     if (id == DIZI) oct += clampf (std::log2 (f0 / 1200.0f), 0.0f, 1.0f) * 0.12f;
     return oct * kBinsPerOct;
 }
@@ -736,6 +796,22 @@ inline void droneSpectrum (int id, const SpecIn& in, const Player& pl, float bod
     o.K = K; o.levelDb = d.levelDb - (id == HURDY ? 5.0f : 3.0f) + (id == HURDY ? 8.0f * pl.buzz : 0.0f); o.toneDb = o.airMin = o.airRing = o.airOpen = 0.0f; o.noise = 0.6f + (id == HURDY ? 1.2f * pl.buzz : 0.0f); o.vibScale = 0.0f; o.airTop = 0.0f;
 }
 
+// The drawer of the ondes Martenot, from one end of the control to the other: onde (a sine), petit gambe (a triangle), then gambe (a square) with the
+// even harmonics of creux and the octave stop, both at full (nearly a sawtooth), and nasillard (a narrow pulse, hardly any fundamental).
+// Every player has the switches a little differently.
+inline void drawer (float pos, uint32_t who, int K, float* db)
+{
+    const float x = clampf (pos + 0.16f * (hashUnit (who + 77u) - 0.5f), 0.0f, 1.0f) * 4.0f; const int i = std::min (3, (int) x); const float u = smoothstep (x - (float) i);
+    static const float reg[5][5] = { { 1, 0.10f, 0, 0, 0 }, { 0.45f, 1, 0.10f, 0.12f, 0 }, { 0.2f, 0.45f, 0.60f, 0.38f, 0 }, { 0, 0, 1, 0.95f, 0.15f }, { 0, 0, 0.12f, 0.10f, 1 } };   // onde, petit gambe, gambe, creux, nasillard
+    float m[5]; for (int j = 0; j < 5; ++j) m[j] = lerpf (reg[i][j], reg[i + 1][j], u);
+    for (int k = 1; k <= K; ++k)
+    {
+        const float n = (float) k, odd = (k & 1) ? 1.0f : 0.0f;
+        const float a = (k == 1 ? m[0] : 0.0f) + odd * (m[1] / (n * n) + m[2] / n) + (1.0f - odd) * m[3] / n + m[4] * 2.6f * std::fabs (std::sin (0.19f * n)) / n * (n / (n + 2.5f));
+        db[k - 1] = 6.0206f * std::log2 (std::max (a, 1.0e-5f));
+    }
+}
+
 // Spectrum of one player, normalised to unit power. bodyAmt scales the response (0.5: as measured).
 inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt, SpecOut& o)
 {
@@ -753,7 +829,9 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     const players::Model* M = measured (id); const float* height0 = nullptr; const float* height1 = nullptr; float hx = 0.0f;
     alignas (32) float srcDb[kMaxPartials];
     float tilt = 2.4f * in.colour + 3.0f * in.bite + pl.jitter, even = 0.0f;   // dB per octave
-    if (M != nullptr) { players::source (M->grid, in.f0, in.dyn + 0.25f * in.bite, K, srcDb); if (folkOf (id) == nullptr) tilt += d.tilt + 6.0f; }   // (the rest of the slope is Bright, in the workshop)
+    const int src = sourceOf (id); const bool drawn = src == ONDES;
+    if (drawn) { drawer (in.pos, pl.who, K, srcDb); tilt -= d.soft * (1.0f - in.dyn); }
+    else if (M != nullptr) { players::source (M->grid, in.f0, in.dyn + 0.25f * in.bite, K, srcDb); if (folkOf (id) == nullptr) tilt += d.tilt + 6.0f; }   // (the rest of the slope is Bright, in the workshop)
     else
     {
         tilt += d.tilt - d.soft * (1.0f - in.dyn); even = d.even;
@@ -768,7 +846,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     const float beta = d.beta, combDepth = 0.55f;
     if (d.kind != K_BOWED)
     {
-        if (d.tract < 0) tilt += (in.pos - 0.5f) * 5.0f;   // (singers change their vowel instead)
+        if (d.tract < 0 && ! drawn) tilt += (in.pos - 0.5f) * 5.0f;   // (singers change their vowel instead)
         switch (in.tech)
         {
             case tech::W_FLUTTER: o.noise *= 1.0f + 0.35f * A; break;
@@ -792,18 +870,20 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
         tractResponse (d.tract, pl.vowel, in.f0, std::exp2 (pl.shift / (float) kBinsPerOct - (own != nullptr ? own->shift : 0.0f)), pl.who, K, sung, lv, nz);
         o.levelDb += lv; o.airTop = 0.6f * std::log2 (nz / 2200.0f);
     }
-    const int src = sourceOf (id), who = src >= SOLO_VIOLIN && src <= SOLO_TUBA && src == bodyOf (id) ? src - SOLO_VIOLIN : -1;
+    const int who = src >= SOLO_VIOLIN && src <= SOLO_TUBA && src == bodyOf (id) ? src - SOLO_VIOLIN : -1;
     alignas (32) float second[kMaxPartials]; const bool two = who >= 0 && M != nullptr && pl.mix > 0.0f;
     if (two) { players::source (players::tables().gridB[who], in.f0, in.dyn + 0.25f * in.bite, K, second); for (int k = 0; k < K; ++k) second[k] += look (players::tables().bodyB[who], base + L.log2k[k + 1] * kBinsPerOct) * respScale; }
     const float cb = 2.0f * std::cos (kPi * beta);
     float sm2 = 0.0f, sm1 = std::sin (kPi * beta);
     const float focusW = clamp01 (pl.focus);
+    const float kaba = src == KAVAL ? smoothstep ((311.0f - in.f0) / 120.0f) : 0.0f;   // the lowest notes of a kaval speak with their octave
     alignas (32) float dbs[kMaxPartials + 4];
     for (int k = 1; k <= K; ++k)
     {
         const float pos = base + L.log2k[k] * kBinsPerOct;
         float db = (sings ? sung[k - 1] : look (resp, pos)) * respScale;
-        if (M != nullptr) { db += srcDb[k - 1]; if (two) db = lerpf (db, second[k - 1], pl.mix); }
+        if (kaba > 0.0f && k <= 4) { static const float up[4] = { -5.0f, 8.0f, 3.0f, 2.0f }; db += kaba * up[k - 1]; }
+        if (M != nullptr || drawn) { db += srcDb[k - 1]; if (two) db = lerpf (db, second[k - 1], pl.mix); }
         else
         {
             db += look (loud, pos) * loudAmt;
@@ -826,7 +906,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     else if (in.tech == tech::W_FLUTTER || in.finger > 0.0f) { const int w = windKin (id); if (w >= players::FLUTE && w <= players::BASSOON) technique::blown (in, w, K, dbs, o); }
     dbToGains (dbs, o.a, K);
     float sumsq = 0.0f;
-    const bool plain = ! (beta > 0.0f || d.beat > 0.0f);
+    const bool plain = ! (beta > 0.0f || d.beat > 0.0f || pl.ensemble);
     if (plain)
         for (int k = 0; k < K; ++k) { const float edge = (nyq - (float) (k + 1) * in.f0) / (0.06f * in.sr); if (edge < 1.0f) o.a[k] *= clamp01 (edge); sumsq += o.a[k] * o.a[k]; }
     else
@@ -845,6 +925,11 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
         {   // two reeds a little apart: every harmonic beats at its own speed
             const float ph = (float) k * pl.beat * d.beat * 5.7779e-4f; sumsq += a * a;   // (cents to a ratio)
             o.a[k - 1] = a * (0.60f + 0.42f * fastSinCycles (ph - std::floor (ph))) * 1.36f; continue;
+        }
+        if (pl.ensemble)
+        {   // the sum of the three delays: every harmonic goes its own way through them
+            auto c = [&] (float x) { x = (float) k * x + 0.25f; return fastSinCycles (x - std::floor (x)); };
+            sumsq += a * a; o.a[k - 1] = a * std::sqrt (std::max (0.0f, 1.0f + 0.6666667f * (c (pl.ens[0] - pl.ens[1]) + c (pl.ens[1] - pl.ens[2]) + c (pl.ens[0] - pl.ens[2])))); continue;
         }
         o.a[k - 1] = a; sumsq += a * a;
     }

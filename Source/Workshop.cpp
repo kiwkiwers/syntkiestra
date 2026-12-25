@@ -22,7 +22,7 @@ bool points (const juce::var& v, std::vector<world::Pt>& c, float lo, float hi)
     return true;
 }
 // the numbers of a plucked string, in the order of pluck::Def, with the range each may have
-constexpr int kPluckFields = (int) (sizeof (pluck::Def) / sizeof (float)) - 1;   // (all but the last: nobody's own string is the measured harp's)
+constexpr int kPluckFields = pluck::kOwnFields;   // (nobody's own string is the measured harp's or a piano's)
 constexpr float kPluckLo[kPluckFields] = { 0.1f, -1.0f, 0.02f, 0.0f, 0.03f, 0.02f, 0.01f, 0.0f, 1.0f, 0.0f, 0.0f, -40.0f, 0.0f, 0.5f, 0.0f, 0.0f };
 constexpr float kPluckHi[kPluckFields] = { 30.0f, 2.0f, 20.0f, 0.002f, 0.5f, 4.0f, 3.0f, 2.0f, 8.0f, 1.0f, 8.0f, 40.0f, 1.0f, 30.0f, 2.0f, 3.0f };
 }
@@ -116,7 +116,7 @@ own::Recipes toRecipes (const juce::var& v)
         {
             own::Part p; const auto q = x[k];
             if (q.isString()) { const int n = q.toString().substring (1).getIntValue(); if (n >= 0 && n < (int) taught.size()) { p.taught = taught[(size_t) n]; key = key * 31 + marks[(size_t) n]; } }
-            else p.id = (int) num (q, world::SOLO_VIOLIN, 1, world::OWN1 - 1);
+            else { p.id = (int) num (q, world::SOLO_VIOLIN, 1, world::kInstruments - 1); if (world::isOwn (p.id)) p.id = world::SOLO_VIOLIN; }
             return p;
         };
         o.on = true; o.source = part ("src"); o.body = part ("body"); o.habits = part ("hab");

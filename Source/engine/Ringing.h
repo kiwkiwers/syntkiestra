@@ -42,6 +42,13 @@ public:
             case world::PSALTERY:    return { 60, 20, 4.0f, 1.8f };
             case world::BRAYHARP:    return { 48, 24, 2.8f, 1.0f };
             case world::BOUZOUKI:    return { 43, 12, 2.4f, 1.0f };
+            case world::ONDES:       return { 51, 12, 4.5f, 1.4f };   // the palme: twelve strings, one for every note of an octave
+            case world::UPRIGHT:     return { 41, 24, 4.0f, 0.8f };
+            case world::FELTPIANO:   return { 41, 24, 4.0f, 0.5f };
+            case world::CIMBALOM:    return { 45, 24, 4.0f, 1.3f };
+            case world::VILLAGEFIDDLE: return { 55, 12, 1.8f, 0.7f };
+            case world::KONTRA:      return { 48, 12, 1.8f, 0.6f };
+            case world::BASY:        return { 38, 12, 2.0f, 0.5f };
             default: break;
         }
         static const int lo[kNumSections] = { 60, 57, 50, 43, 36, 60, 50, 55, 43, 55 };

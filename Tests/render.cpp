@@ -374,12 +374,14 @@ int main (int argc, char** argv)
         setP ("t_lb", 1);   // the plucked players roll
         len = 13.0;
     }
-    if (scen == "choir" || scen == "balkan" || scen == "north" || scen == "indian" || scen == "mideast" || scen == "irish" || scen == "korean" || scen == "medieval")
+    if (scen == "choir" || scen == "balkan" || scen == "north" || scen == "indian" || scen == "mideast" || scen == "irish" || scen == "korean" || scen == "medieval" || scen == "parlour" || scen == "electric" || scen == "carpathian")
     {
-        const int w = scen == "choir" ? 3 : scen == "balkan" ? 4 : scen == "north" ? 5 : scen == "indian" ? 6 : scen == "mideast" ? 7 : scen == "irish" ? 8 : scen == "korean" ? 9 : 10;
+        const int w = scen == "choir" ? 3 : scen == "balkan" ? 4 : scen == "north" ? 5 : scen == "indian" ? 6 : scen == "mideast" ? 7 : scen == "irish" ? 8 : scen == "korean" ? 9 : scen == "medieval" ? 10 : scen == "parlour" ? 11 : scen == "electric" ? 12 : 13;
         setP ("world", (float) w); setP ("size", 0.9f); setP ("dyn", 0.65f); setP ("idiom", 0.7f);
         if (w == 5) setP ("tscale", 9); if (w == 6) setP ("tscale", 23); if (w == 7) setP ("tscale", 12);
         if (w == 8) { setP ("tscale", 35); setP ("lilt", 0.6f); } if (w == 9) setP ("tscale", 36); if (w == 10) { setP ("tscale", 37); setP ("drones", 1); }
+        if (w >= 11) setP ("soloist", 1);
+        if (w == 13) setP ("drones", 1);
         setP ("troot", 2);
         chord (0.2, 3.2, { 38, 45, 50, 57, 62, 66, 69 });
         lines (3.2, { { 74, 69 }, { 76, 71 }, { 78, 74 }, { 81, 78 }, { 78, 74 }, { 76, 71 }, { 74, 69 } }, 0.55);
