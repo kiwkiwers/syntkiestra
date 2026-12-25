@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.4.0
+
+The synth page is new. It has five views, and a live picture of the harmonics that you can draw on.
+
+Source
+- **Layers**: which part of a note is real and which is synth. Real start, synth start, real lows, synth lows, together, or blended as before. Handover
+  sets when or where one passes to the other.
+- **Two waves and a path between them**, with every player at a point of their own. Twenty-five waves instead of six. Eight of them are the harmonics of this
+  plugin's own instruments, held still.
+- **Draw your own wave** on the graph, out of 32 harmonics.
+
+Harmonics
+- **Stretch** them into bells and metal, let them **drift apart**, or **unfold** them one by one, upwards, downwards, scattered or rolling. All of it
+  works on the real players too.
+
+Filter
+- Seven types: two lowpasses, highpass, bandpass, notch, vowel and comb. A full envelope with attack, decay, sustain and release, and a choice of how far it
+  follows the keys.
+
+Circuits
+- **Age**, **faults** and **power sag**: every player is a slightly different old synth, and now and then one fails.
+
+Sections
+- Every section has its own amount of synth, place on the path, cutoff and envelope.
+
+Also
+- Ten new presets under synth: bow into current, half machine, electric violins, bells in deep water, aurora, slow dawn, thirty old machines, singing
+  filter, magnetic comb, metal rain.
+- The search knows the words for all of it.
+
+Everything new starts switched off, and existing projects sound the same, with one exception. If you have a modulator on cutoff, resonance or the filter
+envelope, it now moves every player on their own instead of all of them together. For an lfo, turn its spread to zero to get the old movement back.
+
 ## 2.3.0
 
 Everything here is measured from the notes of OrchideaSOL (Ircam). No recording is in the plugin.

@@ -102,6 +102,14 @@ enum P : int
     LP0, LP1, LP2, LP3, LP4, LP5, LP6, LP7, LP8, LP9,
     LNTOG, LNTOUCH, LNSYNC,
     SFORZ,          // how far a hard strike jumps out of the note that is held after it
+    // the synth: how it shares a note with the instrument, a second wave and the way to it, harmonics that misbehave,
+    // kinds of filter with a whole envelope, circuits that aren't quite stable, and all that matters section by section
+    SYNLAY, SYNPOINT, WAVEB, WPOS, WSPREAD, STRETCH, SCATTER, UNFOLD, UNFWAY, FTYPE, FATT, FSUS, FREL, FKEY, AGE, FAULTS, SAG,
+    SY0, SY1, SY2, SY3, SY4, SY5, SY6, SY7, SY8, SY9,
+    WP0, WP1, WP2, WP3, WP4, WP5, WP6, WP7, WP8, WP9,
+    FC0, FC1, FC2, FC3, FC4, FC5, FC6, FC7, FC8, FC9,
+    FE0, FE1, FE2, FE3, FE4, FE5, FE6, FE7, FE8, FE9,
+    HM0, HM31 = HM0 + 31,   // the harmonics drawn by hand
     NUM_PARAMS
 };
 
@@ -162,6 +170,11 @@ constexpr int kLpIndex[kNumSections]    = { LP0, LP1, LP2, LP3, LP4, LP5, LP6, L
 constexpr int kInIndex[kNumSections]    = { IN0, IN1, IN2, IN3, IN4, IN5, IN6, IN7, IN8, IN9 };   // 0: as the orchestra, then world::Id + 1
 constexpr int kImIndex[kNumSections]    = { IM0, IM1, IM2, IM3, IM4, IM5, IM6, IM7, IM8, IM9 };
 
+constexpr int kSyIndex[kNumSections]    = { SY0, SY1, SY2, SY3, SY4, SY5, SY6, SY7, SY8, SY9 };
+constexpr int kWpIndex[kNumSections]    = { WP0, WP1, WP2, WP3, WP4, WP5, WP6, WP7, WP8, WP9 };
+constexpr int kFcIndex[kNumSections]    = { FC0, FC1, FC2, FC3, FC4, FC5, FC6, FC7, FC8, FC9 };
+constexpr int kFeIndex[kNumSections]    = { FE0, FE1, FE2, FE3, FE4, FE5, FE6, FE7, FE8, FE9 };
+
 constexpr float tuneCents (float v) { return (v - 0.5f) * 200.0f; }   // own offsets, -100 .. +100
 
 template <size_t N>
@@ -218,7 +231,15 @@ namespace direct
 // Synth side of the tone
 namespace synth
 {
-    enum Wave { SAW, SQUARE, PULSE, TRIANGLE, ORGAN, GLASS, kWaves };
+    enum Wave { SAW, SQUARE, PULSE, TRIANGLE, ORGAN, GLASS, SOFT, HOLLOW, THIN, VOX, BELL, FIFTHS, OCTAVES, PRIMES, CLUSTER, DUST,
+                VIOLIN_TONE, CELLO_TONE, FLUTE_TONE, OBOE_TONE, CLARINET_TONE, BASSOON_TONE, HORN_TONE, TRUMPET_TONE, kWaves, DRAWN = kWaves };
+    enum Layers { BLEND, REAL_START, SYNTH_START, REAL_LOWS, SYNTH_LOWS, TOGETHER };   // how an instrument and a synth share a note
+    enum Filter { LP24, LP12, HP24, BP, NOTCH, VOWEL, COMB };
+    enum Unfold { UPWARDS, DOWNWARDS, SCATTERED, ROLLING };
+    constexpr int kDrawn = 32;
+    inline float pointMs (float v) { return 25.0f * std::pow (400.0f, v); }              // 25 ms .. 10 s: when one takes over from the other
+    inline float pointHz (float v) { return 80.0f * std::pow (100.0f, v); }              // 80 Hz .. 8 kHz: where one ends and the other begins
+    inline float drawnDefault (int k) { return std::max (0.0f, 1.0f - 0.13f * std::log2 ((float) (k + 1)) - (k % 2 == 1 ? 0.15f : 0.0f)); }
     inline float cutoffHz (float v) { return 40.0f * std::pow (2.0f, v * 9.0f); }       // 40 Hz .. 20 kHz
     inline float decayMs (float v) { return 15.0f * std::pow (2.0f, v * 8.0f); }        // 15 ms .. 3.8 s
     inline float intensity (float v) { return 1.0f + 3.0f * v * v; }                    // life x1 .. x4

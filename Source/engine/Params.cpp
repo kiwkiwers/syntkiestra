@@ -97,7 +97,8 @@ static std::vector<ParamDef> build()
     C (BITE, "bite", "Bite", 0.4f);
     C (ENS, "ens", "Detune", 0.5f);
     C (CHARACTER, "character", "Character", 0.5f);
-    H (WAVE, "wave", "Wave", 0, { "Saw", "Square", "Pulse", "Triangle", "Organ", "Glass" });
+    const std::vector<std::string> waves { "Saw", "Square", "Pulse", "Triangle", "Organ", "Glass", "Soft", "Hollow", "Thin", "Vox", "Bell", "Fifths", "Octaves", "Primes", "Cluster", "Dust", "Violin", "Cello", "Flute", "Oboe", "Clarinet", "Bassoon", "Horn", "Trumpet", "Drawn" };
+    H (WAVE, "wave", "Wave", 0, waves);
     C (CUTOFF, "cutoff", "Cutoff", 1.0f);
     C (RESO, "reso", "Resonance", 0.0f);
     C (FENV, "fenv", "Filter env", 0.0f);
@@ -142,6 +143,10 @@ static std::vector<ParamDef> build()
         H (kLmIndex[s], "ln2_" + id, nm + " long notes too", 0, longNotes);
         C (kLaIndex[s], "lna_" + id, nm + " long note amount", 0.5f);
         C (kLpIndex[s], "lnp_" + id, nm + " long note pace", 0.5f);
+        C (kSyIndex[s], "sy_" + id, nm + " synth", 0.5f);
+        C (kWpIndex[s], "wp_" + id, nm + " wave position", 0.5f);
+        C (kFcIndex[s], "fc_" + id, nm + " cutoff", 0.5f);
+        C (kFeIndex[s], "fe_" + id, nm + " filter env", 0.5f);
     }
     C (CMSPEED, "cmspeed", "Motion speed", 0.5f);
     H (TRILLS, "trills", "Trills", 0, { "Smart", "Fixed" });
@@ -151,6 +156,24 @@ static std::vector<ParamDef> build()
     C (LNTOUCH, "lntouch", "Touch leads", 0.5f);
     H (LNSYNC, "lnsync", "Long notes follow", 0, { "Own time", "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars" });
     C (SFORZ, "sforz", "Sforzato", 0.5f);
+    H (SYNLAY, "synlay", "Synth layers", 0, { "Blend", "Real start", "Synth start", "Real lows", "Synth lows", "Together" });
+    C (SYNPOINT, "synpoint", "Handover", 0.5f);
+    H (WAVEB, "waveb", "Second wave", 1, waves);
+    C (WPOS, "wpos", "Wave position", 0.0f);
+    C (WSPREAD, "wspread", "Wave spread", 0.0f);
+    C (STRETCH, "stretch", "Stretch", 0.5f);
+    C (SCATTER, "scatter", "Drift apart", 0.0f);
+    C (UNFOLD, "unfold", "Unfold", 0.0f);
+    H (UNFWAY, "unfway", "Unfold direction", 0, { "Upwards", "Downwards", "Scattered", "Rolling" });
+    H (FTYPE, "ftype", "Filter type", 0, { "Lowpass 24", "Lowpass 12", "Highpass", "Bandpass", "Notch", "Vowel", "Comb" });
+    C (FATT, "fatt", "Filter attack", 0.0f);
+    C (FSUS, "fsus", "Filter sustain", 0.0f);
+    C (FREL, "frel", "Filter release", 0.45f);
+    C (FKEY, "fkey", "Filter follows key", 0.5f);
+    C (AGE, "age", "Circuit age", 0.0f);
+    C (FAULTS, "faults", "Faults", 0.0f);
+    C (SAG, "sag", "Power sag", 0.0f);
+    for (int i = 0; i < synth::kDrawn; ++i) C (HM0 + i, "hm" + std::to_string (i + 1), "Harmonic " + std::to_string (i + 1), synth::drawnDefault (i));
 
     // instruments
     std::vector<std::string> worlds;
@@ -280,6 +303,11 @@ std::string formatParam (int i, float v)
             return std::string (b);
         }
         case FDECAY: return ms (synth::decayMs (v));
+        case FATT: return ms (3.0f * std::pow (2.0f, v * 10.0f));
+        case FREL: return ms (15.0f * std::pow (2.0f, v * 8.0f));
+        case SYNPOINT: return v < 0.0f ? "" : ms (synth::pointMs (v)) + " / " + std::to_string ((int) std::lround (synth::pointHz (v))) + " Hz";
+        case UNFOLD: if (v < 0.005f) return "Off"; std::snprintf (b, sizeof b, "%.1f s", 0.4f * std::pow (40.0f, v)); return b;
+        case STRETCH: if (std::fabs (v - 0.5f) < 0.002f) return "In tune"; std::snprintf (b, sizeof b, v > 0.5f ? "Stretched %d" : "Squeezed %d", (int) std::lround (std::fabs (v - 0.5f) * 200.0f)); return b;
         case INTENSITY: std::snprintf (b, sizeof b, "x%.1f", synth::intensity (v)); return std::string (b);
         case SPLIT:
         {   // Ableton names: middle C is C3
@@ -324,6 +352,8 @@ std::string formatParam (int i, float v)
         if (v <= 0.001f) return "-inf dB";
         std::snprintf (b, sizeof b, "%+.1f dB", 40.0f * std::log10 (v / 0.8f)); return b;
     }
+    if (inList (i, kFcIndex)) { std::snprintf (b, sizeof b, "%+.1f oct", (v - 0.5f) * 8.0f); return b; }
+    if (inList (i, kSyIndex) || inList (i, kWpIndex) || inList (i, kFeIndex)) { std::snprintf (b, sizeof b, "%+d%%", (int) std::lround ((v - 0.5f) * 200.0f)); return b; }
     if (i >= TU0 && i <= TU11) { std::snprintf (b, sizeof b, "%+.0f cents", tuneCents (v)); return b; }
     if (inList (i, kTrateIndex)) { std::snprintf (b, sizeof b, "%.1f Hz", conv::trateHz (v) * (i == TRATE0 || i == TRATE1 || i == TRATE2 || i == TRATE3 || i == TRATE4 || i == TRATE9 ? conv::kTremolo : conv::kFlutter)); return b; }   // as tremolo, or as flutter tongue
     if (i == TPOS0 || i == TPOS1 || i == TPOS2 || i == TPOS3 || i == TPOS4 || i == TPOS9)

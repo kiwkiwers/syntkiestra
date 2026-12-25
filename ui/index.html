@@ -116,6 +116,7 @@ canvas{display:block}
 #tiles.p9{grid-template-columns:repeat(9,minmax(0,1fr))}
 #tiles.p9 [data-p^="fig_"] .opts.cols{gap:0 8px}
 #tiles.pt{grid-template-columns:repeat(10,minmax(0,1fr))}
+.tmenu.wv{height:auto;min-height:70px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:flex-start;color:var(--ink)}.tmenu.wv svg{color:var(--c);opacity:.9}#ctx .wvm button{display:flex;gap:16px;align-items:center}#ctx .wvm svg{margin-left:auto;width:48px;height:16px;color:var(--c3);opacity:.85}
 #tiles.p10{grid-template-columns:repeat(2,minmax(0,.86fr)) minmax(0,1.1fr) repeat(4,minmax(0,1fr)) minmax(0,2.3fr)}
 #tiles.p11{grid-template-columns:repeat(2,minmax(0,.84fr)) repeat(4,minmax(0,1.02fr)) repeat(2,minmax(0,.97fr)) minmax(0,1.12fr) minmax(0,.97fr) minmax(0,1.05fr)}
 #tiles.p11 .opts.cols{gap:0 8px;font-size:12.5px}#tiles.p11 .map{font-size:12px}#tiles.p11 .tview{font-size:13px}
@@ -612,14 +613,59 @@ P('tone','body','Body',.6,{},'Resonance of the instrument bodies: the woody warm
 P('tone','air','Air',.2,{},'Bow hair, breath and air in the tone, different for every instrument. A quarter of the way up is what a microphone hears; higher is closer than real.');
 P('tone','bite','Bite',.4,{},'Sharpness at the start of each note. At 40% notes start the way the real instrument does.');
 P('tone','ens','Detune',.5,{},'How far apart players in a section are tuned. Low is focused, high is lush.');
-P('synth','character','Character',.5,{bip:true,fmt:v=>v<.48?'Orchestra '+Math.round((.5-v)*200)+'%':v>.52?'Synth '+Math.round((v-.5)*200)+'%':'Neutral'},'Left makes it more of an orchestra: more body, air, articulation and spread. Right turns the players into synth voices: waveforms, no bow or breath noise, no body, clean starts.');
-P('synth','wave','Wave',0,{opts:['Saw','Square','Pulse','Triangle','Organ','Glass']},'The waveform of the synth side.');
-P('synth','cutoff','Cutoff',1,{fmt:v=>v>.995?'Open':(()=>{const h=40*Math.pow(2,v*9);return h<1000?Math.round(h)+' Hz':(h/1000).toFixed(1)+' kHz'})()},'A resonant 24 dB lowpass filter on every player. It follows the key and how hard you play.');
-P('synth','reso','Resonance',0,{},'A peak at the cutoff.');
-P('synth','fenv','Filter env',0,{},'Opens the filter at the start of every note and every figure stroke, then closes it again. Good for plucks and synth brass.');
-P('synth','fdecay','Env decay',.45,{fmt:v=>{const m=15*Math.pow(2,v*8);return m<1000?Math.round(m)+' ms':(m/1000).toFixed(2)+' s'}},'How fast the filter closes after it opens.');
-P('synth','chorus','Chorus',0,{},'A string-machine ensemble: each player\'s pitch wobbles slowly and quickly at its own phase.');
-P('synth','drive','Drive',0,{},'Warm saturation on every section.');
+/* the synth side, the same lists of harmonics as Synth.h: dust, then eight tones caught from the measured players, dB below the strongest */
+const TONES=[[2,99,99,99,9,13,99,15,99,99,99,13,99,99,99,18,25,99,99,99,99,99,99,99,17,99,99,99,99,99,24,99,99,21,99,24,99,99,22,21,99,99,24,20,23,28,99,99],[0,4,8,11,14,19,20,24,26,29,31,32,34,35,37,38,40,41,43,44,45,46,47,48,48,49,50,51,52,52,53,54,55,55,56,56,57,57,58,58,59,59,60,60,60,61,61,61],[0,0,6,8,13,18,20,24,26,28,31,33,34,35,37,38,39,40,41,42,44,45,46,47,48,49,49,50,51,51,52,53,53,54,54,55,55,56,56,57,57,57,58,58,58,59,59,59],[0,5,11,18,23,27,32,36,39,42,44,46,47,48,49,50,50,51,51,51,52,52,53,53,53,54,54,55,55,55,56,56,56,57,57,57,58,58,58,59,59,59,59,60,60,60,60,60],[4,0,3,7,11,18,24,29,33,37,39,41,43,45,46,48,50,52,53,55,56,57,58,59,60,60,61,62,63,63,64,65,65,66,67,67,68,68,69,70,70,71,71,72,72,72,73,73],[0,25,3,22,14,25,23,30,32,34,36,39,41,43,45,47,48,50,51,52,53,54,55,55,56,57,57,58,59,59,60,60,61,61,62,62,63,64,64,65,65,65,66,66,67,67,67,68],[3,0,3,9,15,14,19,22,25,28,30,31,32,34,35,36,38,40,41,42,43,44,45,46,47,47,48,49,49,50,50,51,51,52,52,53,53,53,53,54,54,54,54,55,55,55,55,55],[0,2,13,19,22,27,30,36,40,43,45,48,49,51,52,53,55,56,57,58,59,60,61,62,63,64,65,65,66,67,67,68,68,69,69,70,70,71,71,71,72,72,73,73,73,74,74,74],[0,1,2,5,7,11,13,15,16,17,21,24,26,29,31,33,35,36,37,39,40,40,41,42,43,44,44,45,46,46,47,48,48,49,49,49,50,50,50,51,51,51,51,52,52,52,52,53]];
+const WAVES=['Saw','Square','Pulse','Triangle','Organ','Glass','Soft','Hollow','Thin','Vox','Bell','Fifths','Octaves','Primes','Cluster','Dust','Violin','Cello','Flute','Oboe','Clarinet','Bassoon','Horn','Trumpet','Drawn'];
+const WAVEG=[['Classic',[0,1,2,3,6,7,8]],['Soft and glassy',[4,5,9,10]],['Patterns',[11,12,13,14,15]],['Caught from players',[16,17,18,19,20,21,22,23]],['Your own',[24]]];
+const WAVEH=['Bright and full, the classic string and brass synth.','Hollow, odd harmonics only.','Nasal and thin, like a narrow pulse.','Soft and round, almost a sine.','Drawbar organ: a few pure harmonics.','Glassy: a sine with a sparkle of high harmonics.','A saw with most of its edge taken off.','Mostly odd harmonics, like a stopped organ pipe.','A very narrow pulse: thin, bright and buzzing.','A voice singing ah that has turned into a waveform.','A few harmonics far apart. Stretch them and it becomes a real bell.','Only octaves and fifths. Chords stay wide open.','Only octaves, one above the other. It is hard to say how high it is.','Only prime harmonics: strange, but in tune.','A bass note under a tight cluster of eight high harmonics.','Harmonics picked by chance, always the same ones.',"A violin's harmonics without its body.","A cello's harmonics without its body.","A flute's harmonics without the breath.","An oboe's harmonics without the reed.","A clarinet's harmonics without the tube.","A bassoon's harmonics without the wood.","A horn's harmonics without the hand.","A trumpet's harmonics without the bell.",'Yours. Draw it on the graph.'];
+const isPrime=k=>{if(k<2)return false;for(let i=2;i*i<=k;i++)if(k%i===0)return false;return true},only23=k=>{while(k%2===0)k/=2;while(k%3===0)k/=3;return k===1},hump=(k,a,w)=>Math.exp(-.5*((k-a)/w)**2);
+const BELLK={1:.7,2:1,3:.55,5:.62,7:.36,9:.4,12:.27,16:.2,21:.13,27:.09,34:.06};
+const waveFn=(w,k)=>{const P=Math.PI;switch(w){case 0:return 1/k;case 1:return k%2?1/k:0;case 2:return Math.abs(Math.sin(P*k*.25))*1.41/k;case 3:return k%2?1/(k*k):0;case 4:return[0,1,.75,.55,.5,0,.3,0,.25,0,.12,0,.1,0,0,0,.06][k]||0;case 5:return({1:1,2:.18,3:.42,5:.28,7:.18})[k]||(k>=9&&k<=14?.09/(k-8):0);
+ case 6:return k**-1.7;case 7:return(k%2?1:.14)/k**1.15;case 8:return Math.abs(Math.sin(P*k*.055))/(k*.17);case 9:return k**-.8*(.12+hump(k,3,.9)+.9*hump(k,5,1)+.55*hump(k,12,1.6)+.35*hump(k,16,2));case 10:return BELLK[k]||0;case 11:return only23(k)?k**-.65:0;case 12:return(k&(k-1))===0?k**-.4:0;case 13:return k===1||isPrime(k)?k**-.8:0;case 14:return k===1?.45:k>=8&&k<=15?.42-.02*(k-8):.02/k;
+ default:{const d=TONES[w-15]?.[k-1]??(w===15?99:75);return d>98?0:10**(-d/20)}}};
+const drawnAmp=k=>{if(k<=32){const v=st.v['hm'+k];return v<=.005?0:10**((v-1)*48/20)}let l=0;for(let i=29;i<=32;i++)l+=.25*drawnAmp(i);return l*(32/k)**1.4};
+const waveAt=(w,k)=>w===24?drawnAmp(k):waveFn(w,k);
+const mixAt=(k,x,a=V('wave'),b=V('waveb'))=>{const p=Math.sqrt(waveAt(a,k)),q=Math.sqrt(waveAt(b,k));return(p+(q-p)*x)**2};
+const msOf=m=>m<1000?Math.round(m)+' ms':(m/1000).toFixed(2)+' s',hzOf=h=>h<1000?Math.round(h)+' Hz':(h/1000).toFixed(1)+' kHz';
+const VOWN=['mm','oo','oh','ah','eh','ee'],FTYPES=['Lowpass 24','Lowpass 12','Highpass','Bandpass','Notch','Vowel','Comb'];
+const pointMs=v=>25*400**v,pointHz=v=>80*100**v,unfoldS=v=>v<.005?0:.4*40**v,stretchPow=v=>{const x=(v-.5)*2,a=Math.abs(x);return a<.004?0:x>0?.55*a**1.7:-.34*a**1.5};
+const secSynth=id=>clamp((V('character')-.5)*2+(V('sy_'+id)-.5)*2),synthAny=()=>V('character')>.505||SECTIONS.some(x=>V('sy_'+x.id)>.505);
+const dimSyn={dimIf:()=>!synthAny()};
+let synView='source';
+const SYNV=[['source','Source','What the synth sounds like and how it shares a note with the instrument.'],['harmonics','Harmonics','Pull the harmonics apart, let them wander, or let them arrive one after another. This works on the instruments too.'],['filter','Filter','One filter for every player, with an envelope of its own.'],['circuits','Circuits','Every chair gets its own old synth, never quite the same as the neighbour\'s. Chorus and drive are here too.'],['sections','Sections','How much of a synth each section is, and its own place on the path between the waves and in the filter.']];
+{const sy=(v,id,l,d,o,h)=>P('synth',id,l,d,{...o,view:v},h);
+sy('source','character','Character',.5,{bip:true,fmt:v=>v<.48?'Orchestra '+Math.round((.5-v)*200)+'%':v>.52?'Synth '+Math.round((v-.5)*200)+'%':'Neutral'},'Left makes it more of an orchestra: more body, air, articulation and spread. Right turns the players into synth voices. Layers decides how the two share a note.');
+sy('source','synlay','Layers',0,{...dimSyn,opts:['Blend','Real start','Synth start','Real lows','Synth lows','Together']},'How the instrument and the synth share a note. Handover sets when or where one gives way to the other.');
+sy('source','synpoint','Handover',.5,{dimIf:()=>!synthAny()||[0,5].includes(V('synlay')),fmt:v=>[1,2].includes(V('synlay'))?msOf(pointMs(v)):[3,4].includes(V('synlay'))?hzOf(pointHz(v)):'Not used'},'With real start and synth start: how long one takes to turn into the other. With real lows and synth lows: the pitch where one ends and the other begins.');
+sy('source','wave','Wave',0,{...dimSyn,opts:WAVES,menu:'wave'},'The waveform of the synth side. Click for all of them. Draw on the graph to make your own.');
+sy('source','waveb','To wave',1,{...dimSyn,opts:WAVES,menu:'wave'},'Where the path from the first wave leads.');
+sy('source','wpos','Path',0,{dimIf:()=>!synthAny()||V('wave')===V('waveb')},'The way from the first wave to the second. Halfway it is one wave changing, not two at once. Send slide, pressure or an LFO here.');
+sy('source','wspread','Wave spread',0,{dimIf:()=>!synthAny()||V('wave')===V('waveb')},'Players stand at different points of the path and shift a little all the time.');
+sy('harmonics','stretch','Stretch',.5,{bip:true,fmt:v=>Math.abs(v-.5)<.002?'In tune':(v>.5?'+':'−')+Math.round(Math.abs(v-.5)*200)+'%',parse:x=>clamp(.5+x/200)},'Moves the harmonics out of their places. Up goes past bells to the bars of a metallophone. Down squeezes them together.');
+sy('harmonics','scatter','Drift apart',0,{},'Every harmonic of every player wanders off on its own, the high ones further. A little is a glow, a lot is a cloud.');
+sy('harmonics','unfold','Unfold',0,{fmt:v=>v<.005?'Off':unfoldS(v).toFixed(1)+' s'},'The harmonics of a note arrive one after another, over this much time.');
+sy('harmonics','unfway','Direction',0,{opts:['Upwards','Downwards','Scattered','Rolling'],dimIf:()=>V('unfold')<.005},'The order in which they arrive.');
+sy('filter','ftype','Type',0,{opts:FTYPES},'What the filter does.');
+sy('filter','cutoff','Cutoff',1,{fmt:v=>{if(V('ftype')===5){const x=v*5,a=Math.min(4,Math.floor(x)),q=Math.round((x-a)*100);return q<8?VOWN[a]:q>92?VOWN[a+1]:VOWN[a]+' to '+VOWN[a+1]}return v>.995?'Open':hzOf(40*2**(v*9))}},'Where the filter works. It follows how hard you play. With the vowel filter it moves from mm to ee.');
+sy('filter','reso','Reso',0,{},'A peak at the cutoff. For the comb and the vowels: how sharp they are.');
+sy('filter','fkey','Key',.5,{},'How far the cutoff goes along with the notes. At full every note is filtered alike.');
+sy('filter','fenv','Envelope',0,{},'Opens the filter at the start of every note and every figure stroke. Good for plucks and synth brass.');
+sy('filter','fatt','Attack',0,{fmt:v=>msOf(3*2**(v*10)),dimIf:()=>!fenvAny()},'How long the filter takes to open.');
+sy('filter','fdecay','Decay',.45,{fmt:v=>msOf(15*2**(v*8)),dimIf:()=>!fenvAny()},'How fast it falls after that.');
+sy('filter','fsus','Sustain',0,{dimIf:()=>!fenvAny()},'How far open it stays while you hold the note.');
+sy('filter','frel','Release',.45,{fmt:v=>msOf(15*2**(v*8)),dimIf:()=>!fenvAny()||V('fsus')<.005},'How fast it closes when you let go.');
+sy('circuits','age','Age',0,{},'How far the machines have drifted since somebody last tuned them: pitch, filter, envelopes, wave and level. Every chair always gets the same machine.');
+sy('circuits','faults','Faults',0,{},'Now and then something fails for a moment: a pitch slips, a filter falls shut, a contact crackles out.');
+sy('circuits','sag','Power sag',0,{},'They share one power supply. Loud chords pull the pitch, the filter and the level down, and it takes a moment to recover.');
+sy('circuits','chorus','Chorus',0,{},'A string-machine ensemble: each player\'s pitch wobbles slowly and quickly at its own phase.');
+sy('circuits','drive','Drive',0,{},'Warm saturation on every section.');
+for(const s of SECTIONS){const o={tsec:s.id,bip:true},pm=v=>{const x=Math.round((v-.5)*200);return x?(x>0?'+':'−')+Math.abs(x)+'%':'As the rest'},pp=x=>clamp(.5+x/200);
+ sy('sections','sy_'+s.id,'Synth',.5,{...o,fmt:pm,parse:pp},'How much more or less of a synth this section is than Character says. Synth violins over real celli, for example.');
+ sy('sections','wp_'+s.id,'Path',.5,{...o,dimIf:()=>!synthAny()||V('wave')===V('waveb'),fmt:pm,parse:pp},'This section\'s own place between the two waves.');
+ sy('sections','fc_'+s.id,'Cutoff',.5,{...o,fmt:v=>Math.abs(v-.5)<.006?'As the rest':(v>.5?'+':'−')+Math.abs((v-.5)*8).toFixed(1)+' oct',parse:x=>clamp(.5+x/8)},'Moves the filter for this section, by up to four octaves.');
+ sy('sections','fe_'+s.id,'Envelope',.5,{...o,fmt:pm,parse:pp},'More or less filter envelope for this section.')}
+for(let i=1;i<=32;i++)P('synth','hm'+i,'Harmonic '+i,Math.max(0,1-.13*Math.log2(i)-(i%2===0?.15:0)),{hidden:true,view:'source',fmt:v=>v<.005?'Off':Math.round((v-1)*48)+' dB'},'One harmonic of the drawn wave.')}
+const fenvAny=()=>V('fenv')>.001||SECTIONS.some(x=>V('fe_'+x.id)>.505);
 P('tone','vowel','Vowel',.6,{fmt:vowFmt,dimIf:()=>!anySung()},'What the choirs sing, from humming to ee. On an MPE keyboard, Slide opens and closes the vowel of each note on top of this.');
 P('tone','ringing','Ringing',.5,{fmt:v=>v<.01?'Off':v>.51?'On everything '+Math.round((v-.5)*200)+'%':pct(v*2)},'Strings that nobody plays, ringing along with the rest: Hardanger fiddle, nyckelharpa, sarangi and sitar have them. The upper half gives them to every instrument.');
 P('tone','buzz','Buzz',.5,{fmt:v=>v<.01?'Off':v>.51&&!anyBuzz()?'On all plucked '+Math.round((v-.5)*200)+'%':pct(v*2),dimIf:()=>!anyBuzz()&&V('buzz')<=.5},'Everything that rattles on purpose: the curved bridge of sitar and tanpura, the pins of the bray harp, the loose bridge of the hurdy-gurdy. The upper half adds it to other plucked strings.');
@@ -796,7 +842,8 @@ P('mod','step_rate','Rate',1,{msrc:'steps',opts:['1/16','1/8','1/4','1/2']},'Len
 P('mod','step_glide','Glide',.2,{msrc:'steps',fmt:pct},'How smoothly one step slides into the next.');
 for(let i=0;i<16;i++)P('mod','step'+(i+1),'Step '+(i+1),Math.fround(.5+.38*Math.fround(Math.sin(i*.95))*(i%4===0?1:.7)),{msrc:'steps',hidden:true,fmt:v=>Math.round((v*2-1)*100)+'%'},'Draw the steps in the graph.');
 CATS.mod=['modulation','#c2778e'];
-for(const d of D){if(d.page==='tech')CATOF[d.id]='tone';if(d.page==='mod')CATOF[d.id]='mod';if(d.page==='figures'&&d.tsec)CATOF[d.id]=d.id.startsWith('fig_')?'motion':d.id.startsWith('flen_')?'level':'time';if(d.page==='texture')CATOF[d.id]=d.id.startsWith('cw_')?'tone':d.id==='cmspeed'||d.id==='lnsync'||d.id==='lnspeed'||d.id.startsWith('lnp_')?'time':'motion'}
+Object.assign(CATOF,{synlay:'tone',synpoint:'time',wave:'tone',waveb:'tone',wpos:'tone',wspread:'tone',stretch:'pitch',scatter:'pitch',unfold:'time',unfway:'time',ftype:'tone',fkey:'pitch',fatt:'time',fsus:'time',frel:'time',age:'tone',faults:'motion',sag:'level'});
+for(const d of D){if(/^(sy|wp|fc)_|^hm\d/.test(d.id))CATOF[d.id]='tone';if(d.id.startsWith('fe_'))CATOF[d.id]='time';if(d.page==='tech')CATOF[d.id]='tone';if(d.page==='mod')CATOF[d.id]='mod';if(d.page==='figures'&&d.tsec)CATOF[d.id]=d.id.startsWith('fig_')?'motion':d.id.startsWith('flen_')?'level':'time';if(d.page==='texture')CATOF[d.id]=d.id.startsWith('cw_')?'tone':d.id==='cmspeed'||d.id==='lnsync'||d.id==='lnspeed'||d.id.startsWith('lnp_')?'time':'motion'}
 PAGECAT.tech='tone';PAGECAT.mod='mod';PAGECAT.figures='time';
 const PBASE={};{let b=0;for(const s of SECTIONS){PBASE[s.id]=b;b+=s.chairs}}
 const DP=Object.fromEntries(D.map(d=>[d.id,d]));
@@ -808,7 +855,10 @@ const OPTHELP={
  world2:['Morph towards the symphony orchestra.','Morph towards the Chinese orchestra.','Morph towards the Mongolian orchestra.','Morph towards the choir.','Morph towards the Balkan choir.','Morph towards the old north.','Morph towards the Indian orchestra.','Morph towards the Middle Eastern orchestra.','Morph towards the Irish ensemble.','Morph towards the Korean orchestra.','Morph towards the medieval ensemble.'],
  drones:['The lowest key is the drone, as long as it is below A2.','The drones sound with every note, on the key note, or on the root of your tuning.','Only the tune.'],
  overtone:['The lowest key is the drone. The highest key picks the overtone they sing above it.','The lowest key is the drone. The overtone melody wanders by itself.','They sing the notes you play, without a drone.'],
- wave:['Bright and full, the classic string and brass synth.','Hollow, odd harmonics only.','Nasal and thin, like a narrow pulse.','Soft and round, almost a sine.','Drawbar organ: a few pure harmonics.','Glassy: a sine with a sparkle of high harmonics.'],
+ wave:WAVEH,waveb:WAVEH,
+ synlay:['The instrument and the synth change into each other as one sound.','The note begins as the real player and turns into the synth.','The note begins as a synth and turns into the real player.','Real instruments below the handover, synth harmonics above it.','Synth harmonics below the handover, the real instrument above it.','Both at once, at full strength.'],
+ unfway:['From the lowest harmonic to the highest.','From the highest to the lowest. The note itself comes last.','In an order of each player\'s own.','A window goes up through the harmonics, over and over.'],
+ ftype:['Steep and dark, the classic synth filter.','A gentler slope that leaves more air.','Takes the bass away. The envelope lets it back in.','Only a narrow band is left, like a radio.','Cuts a gap. Move it slowly for a hollow, turning sound.','Sings: the cutoff goes from mm over ah to ee.','Teeth at even distances, as in a flanger. Metallic and tuned.'],
  arranger:['The orchestra arranges what you play: voicing, doubling, divisi, harmony.','You play it like an instrument: each note sounds as played, by the sections whose zone covers it.'],
  zones:['Each section plays its own part of the keyboard, with soft handovers between them: basses lowest, then celli, violas and violins.','Low sections play below the split point, high sections from it up.','Every section that can reach the note plays it.'],
  orch:['Every section.','Strings only.','Woodwinds only.','Horns, trumpets and low brass.','Strings and woodwinds.','Strings and horns.','Strings and all the brass.'],
@@ -1314,21 +1364,21 @@ const LANEHELP_DIRECT='Where each section plays on the keyboard. Bright dots are
 const LANEHELP={home:'What the orchestra is playing. Hover a control above and it shows the graph of that control\'s own page instead.',players:'Every seat and its instrument. Click a name on the left to change it, or on the right to choose what the seat morphs to.',synth:'The harmonics each player sounds, from the orchestra to the synth side, with the filter drawn over them. With the filter envelope on, it opens and closes as it does at each note.',texture:'What each section does with the chord you hold, over the last few seconds. Steps are moves to another chord note, zigzags are trills and flutters, and a line that swells, sinks or trembles shows its long notes. Click a row to choose its section.',lines:'How each family moves from one note to the next, and how long a silence can be before a note starts fresh. Hover a control to see what it changes.',arrange:'Each section\'s part over the last few seconds. Hover Mode, Style or Voicing words to preview them on the right.',gesture:'When each section enters after a new chord. Hover a shape to preview it.',life:'Each section along one held note: drift, breathing, vibrato fading in and staggered bow changes.',tuning:'How far each note is from equal tuning, in cents. Drag a note up or down to give it your own offset, double-click to take it back.',tone:'The harmonics of one player. Hover a control to see which part it changes.',shape:'One held note: attack, swell while you hold it, and release. The dim line is the softest dynamic.',hall:'How the room answers a note: the direct sound, early reflections and the tail. Hover a room to preview it.',mix:'Section levels. Bright squares show what each section is playing now.',tech:'The harmonics and noise of one player in the chosen section, and how the technique moves over time. Hover a technique to hear it in your head first.',figures:'Sixteen steps of every section\'s figure. Big squares are accents, the bright column is where each section is now. Click a row to choose its section; with Custom, click steps to draw.',mod:'What the chosen modulator does over time, and every route on the right. Drag a route sideways to set its depth.'};
 function setPage(p){
  const changed=p!==page;page=p;$$('.tab').forEach(t=>{t.classList.toggle('on',t.dataset.page===p);t.setAttribute('aria-selected',t.dataset.page===p)});
- $('#lane').dataset.help=`<b>${PAGES.find(x=>x[0]===p)[1]}</b> ${p==='arrange'&&direct()?LANEHELP_DIRECT:LANEHELP[p]}`;
+ $('#lane').dataset.help=`<b>${PAGES.find(x=>x[0]===p)[1]}</b> ${p==='arrange'&&direct()?LANEHELP_DIRECT:p==='synth'?synHelp():LANEHELP[p]}`;
  if(p==='home'){homeLane='arrange';homeSet()}renderTiles(changed);store.set('page',p);laneT=performance.now();
 }
 function tileHTML(d,col,i){
- const cols=d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide)||d.menu;
- const mid=d.menu==='world'?`<button class="tmenu" data-tmenu>${esc(d.fmt?d.fmt(V(d.id)):d.opts[V(d.id)])}</button><p class="tdesc"></p>`:d.menu?`<button class="tmenu" data-tmenu>${esc(d.fmt(V(d.id)))}</button><div class="tbtns"><button class="chip" data-tact="load" data-help="${esc('<b>Load a Scala file</b> A .scl or .ascl file with any number of notes. You can also drop it on the plugin.')}">Load Scala file</button><button class="chip" data-tact="reset" data-help="${esc('<b>Clear offsets</b> Takes your own offsets off all twelve notes.')}">Clear offsets</button></div>`:d.type==='choice'&&!d.asBar
+ const cols=d.menu!=='wave'&&(d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide)||d.menu);
+ const mid=d.menu==='wave'?`<button class="tmenu wv" data-tmenu><span></span>${waveSVG(V(d.id))}</button>`:d.menu==='world'?`<button class="tmenu" data-tmenu>${esc(d.fmt?d.fmt(V(d.id)):d.opts[V(d.id)])}</button><p class="tdesc"></p>`:d.menu?`<button class="tmenu" data-tmenu>${esc(d.fmt(V(d.id)))}</button><div class="tbtns"><button class="chip" data-tact="load" data-help="${esc('<b>Load a Scala file</b> A .scl or .ascl file with any number of notes. You can also drop it on the plugin.')}">Load Scala file</button><button class="chip" data-tact="reset" data-help="${esc('<b>Clear offsets</b> Takes your own offsets off all twelve notes.')}">Clear offsets</button></div>`:d.type==='choice'&&!d.asBar
   ?`<div class="opts ${cols?'cols'+(d.w3&&d.opts.length>15?' r6 tight':''):'n'+d.opts.length}">${d.opts.map((o,i)=>{const t=d.id.startsWith('t_')&&d.tsec?techName(d.tsec,i):o;return`<span data-o="${i}"${t==null?' class="na"':''}>${esc(t??o)}</span>`}).join('')}</div>`
   :`<div class="bar"><i class="f"></i><b class="dm"></b><i class="df" style="bottom:${(d.asBar?d.d/(d.opts.length-1):d.d)*100}%"></i></div>`;
  const tail=d.sec?`<div class="ms"><button data-m="${d.sec}" aria-label="Mute ${esc(S[d.sec].name)}">M</button><button class="s" data-s="${d.sec}" aria-label="Solo ${esc(S[d.sec].name)}">S</button></div>`:page==='home'?`<button class="map go" data-go="${d.id}" data-help="${esc('<b>'+PAGEN[d.page]+'</b> Go to this control on its own page. Right-click the control to pin it to home or take it off.')}"><span data-map="${d.id}"></span></button>`:`<div class="map" data-map="${d.id}"></div>`;
  return`<div class="tile${d.menu===true||d.w3?' w3':cols?' wide':''}" tabindex="0" role="slider" aria-label="${esc(d.label)}" data-p="${d.id}" style="--c:${col};--i:${i}"><div class="lbl"><i class="dot"></i>${esc((page==='figures'||page==='home')&&d.tsec&&(page==='home'||!/^fl|^fs/.test(d.id))?lab(S[d.tsec])+' '+(d.id.startsWith('tp_')&&sings(d.tsec)?'vowel':d.label.toLowerCase()):page==='home'&&d.msrc?SRCN[d.msrc]+' '+d.label.toLowerCase():page==='home'?fulln(d):d.id.startsWith('tp_')&&sings(d.tsec)?'Vowel':d.label)}</div>${mid}<div class="val"></div>${tail}</div>`;
 }
 function renderTiles(anim){
- const ds=page==='home'?homeSet():D.filter(d=>d.page===page&&!d.hidden&&(!d.show||d.show())&&(!d.tsec||d.tsec===techSec)&&(!d.msrc||d.msrc===modSrc)&&(page!=='texture'||(d.view||'motion')===texView)),t=$('#tiles');
+ const ds=page==='home'?homeSet():D.filter(d=>d.page===page&&!d.hidden&&(!d.show||d.show())&&(!d.tsec||d.tsec===techSec)&&(!d.msrc||d.msrc===modSrc)&&(page!=='texture'||(d.view||'motion')===texView)&&(page!=='synth'||d.view===synView)),t=$('#tiles');
  t.classList.toggle('anim',!!anim);
- const pick=page==='tech'||page==='texture'?pickHTML('sec'):page==='mod'?pickHTML('mod'):'',k=pick?1:0;const cnt=ds.reduce((n,d)=>n+(d.menu===true?3:d.menu||d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide)?2:1),page==='gesture'?1:0),ten=page==='texture'||!k&&cnt>9;t.classList.toggle('p11',page==='texture'&&texView==='long');t.classList.toggle('p10',page==='texture'&&texView==='motion');t.classList.toggle('pt',ten&&page!=='texture');t.classList.toggle('p9',!ten&&(page==='mix'||page==='tone'||page==='tech'&&S[techSec].fam==='str'||!k&&cnt>8));
+ const pick=page==='tech'||page==='texture'?pickHTML('sec'):page==='mod'?pickHTML('mod'):page==='synth'?pickHTML('syn')+(synView==='sections'?pickHTML('sec'):''):'',k=pick?page==='synth'&&synView==='sections'?2:1:0;const cnt=ds.reduce((n,d)=>n+(d.menu===true?3:d.menu==='wave'?1:d.menu||d.type==='choice'&&!d.asBar&&(d.opts.length>7||d.wide)?2:1),page==='gesture'?1:0),ten=page==='texture'||!k&&cnt>9;t.classList.toggle('p11',page==='texture'&&texView==='long');t.classList.toggle('p10',page==='texture'&&texView==='motion');t.classList.toggle('pt',ten&&page!=='texture');t.classList.toggle('pt',ten&&page!=='texture'||page==='synth'&&synView==='filter');t.classList.toggle('p9',!ten&&!(page==='synth'&&synView==='filter')&&(page==='mix'||page==='synth'||page==='tone'||page==='tech'&&S[techSec].fam==='str'||!k&&cnt>8));
  t.innerHTML=pick+ds.map((d,i)=>tileHTML(d,d.sec?S[d.sec].col:d.tsec?S[d.tsec].col:d.msrc?SRCC[d.msrc]:catCol(d.id)||'#888',i+k)).join('')+(page==='gesture'?aheadHTML(ds.length):'')+(page==='tuning'?'<p class="tnote" id="thelp"></p>':'');
  ds.forEach(d=>upd(d.id));renderMS();renderSrc();
  $('#routes').hidden=page!=='mod';renderRoutes();
@@ -1338,7 +1388,7 @@ function renderTiles(anim){
 const PAGEN=Object.fromEntries([...PAGES.map(p=>[p[0],p[1]]),['macro','Below the graph'],['out','Output']]);
 const HOMEW={color:5,attack:5,vib:4.6,release:4.2,drama:4.1,mix:4,air:3.7,bite:3.1,breath:3.1,decay:3.1,spread:2.9,glide:2.7,drift:2.5,distance:2.4,shape:2.6,body:2.4,swell:2.4,style:2.3,intensity:2.2,idiom:1.5,lift:2,human:1.8,shorts:2,sforz:2.3,scoop:1.4,ringing:1.2,foresight:1.2,cutoff:1.4,chorus:1.6,character:1.8};
 // labels that only make sense on their own page
-const FULLN={idiom:'Ornaments',lnamt:'Long notes',lnspeed:'Long note pace',lntogether:'Together',lntouch:'Touch leads',lnsync:'In tempo',cmspeed:'Motion speed',ctrrate:'Counter rate',ctrmove:'Counter motion',swelltime:'Swell time',tunemix:'Tuning amount',tscale:'Tuning scale',troot:'Tuning root',wmorph:'Orchestra morph',world2:'Morph to orchestra',orch:'Section set',suspend:'Suspend',lift:'Melody lift'};
+const FULLN={synpoint:'Handover',ftype:'Filter type',reso:'Resonance',fkey:'Filter key',fenv:'Filter envelope',fatt:'Filter attack',fdecay:'Filter decay',fsus:'Filter sustain',frel:'Filter release',unfway:'Unfold',synlay:'Synth layers',wpos:'Wave path',waveb:'Second wave',age:'Circuit age',idiom:'Ornaments',lnamt:'Long notes',lnspeed:'Long note pace',lntogether:'Together',lntouch:'Touch leads',lnsync:'In tempo',cmspeed:'Motion speed',ctrrate:'Counter rate',ctrmove:'Counter motion',swelltime:'Swell time',tunemix:'Tuning amount',tscale:'Tuning scale',troot:'Tuning root',wmorph:'Orchestra morph',world2:'Morph to orchestra',orch:'Section set',suspend:'Suspend',lift:'Melody lift'};
 const fulln=d=>FULLN[d.id]||d.label;
 function homeKey(){return curName+'|'+pins.join()}
 const plays=id=>!st.mute[id]&&V('lv_'+id)>.04&&(id==='so'?soloOn():secUp(S[id])&&playersFor(S[id])>0);
@@ -1348,7 +1398,8 @@ function homeUse(d){
  if(d.show&&!d.view&&!d.show())return 0;const id=d.id,sing=SECTIONS.some(x=>sings(x.id));
  if(id==='vowel')return sing?5:0;if(id==='buzz')return anyBuzz()?3.4:0;if(id==='ringing')return HOMEW[id]+(V(id)>d.d+.05?2:0);
  if(id==='idiom')return V('world')?4:0;if(id==='wmorph')return V(id)>.01||st.routes.some(r=>r.dest===id)?5.2:0;
- if(['cutoff','reso','fenv','fdecay','wave','drive'].includes(id))return(V('character')>.55||V('cutoff')<.97||V(id)!==d.d)?3.6:0;
+ if(['synlay','synpoint','waveb','wpos','wspread','wave'].includes(id))return synthAny()&&V(id)!==d.d&&!isOff(d)?3.7:0;if(['stretch','scatter','unfold','unfway','age','faults','sag','ftype','fatt','fsus','frel','fkey'].includes(id))return V(id)!==d.d&&!isOff(d)?3.6:0;
+ if(['cutoff','reso','fenv','fdecay','drive'].includes(id))return(V('character')>.55||V('cutoff')<.97||V(id)!==d.d)?3.6:0;
  if(id==='roomfor')return soloOn()?3.6:0;if(id==='lift')return HOMEW.lift;if(['ctrrate','ctrmove'].includes(id))return V('ctr')?3.4:0;
  if(['layers','split','zones','orch'].includes(id))return direct()?3.2:0;if(['mode','style','voicing','double'].includes(id)&&direct())return 0;
  const fg=SECTIONS.some(x=>V('fig_'+x.id)),ln=SECTIONS.some(x=>lnOf(x.id)),cm=SECTIONS.some(x=>V('cm_'+x.id));
@@ -1357,7 +1408,7 @@ function homeUse(d){
  const lf=/^(lfo\d)_rate$/.exec(id);if(lf)return st.routes.some(r=>r.src===lf[1])?3.5:0;if(d.msrc)return 0;
  if(d.tsec){   // the first section that plays this way speaks for all of them
   const[k,x]=id.split('_');if(!plays(x)||!soloOn()&&x==='so')return 0;const lead=p=>SECTIONS.find(q=>plays(q.id)&&V(p+'_'+q.id))?.id===x;
-  if(k==='flen')return lead('fig')?4.2:0;if(k==='ta'||k==='tr')return V('t_'+x)&&lead('t')?(k==='ta'?4.4:3):0;if(k==='tp')return V('t_'+x)&&lead('t')?2:0;if(k==='cd')return lead('cm')?4:0;return 0}
+  if(k==='flen')return lead('fig')?4.2:0;if(k==='ta'||k==='tr')return V('t_'+x)&&lead('t')?(k==='ta'?4.4:3):0;if(k==='tp')return V('t_'+x)&&lead('t')?2:0;if(k==='cd')return lead('cm')?4:0;if(k==='sy')return V(id)!==.5?2.8:0;return 0}
  if(d.sec)return 0;
  return HOMEW[id]||0}
 function homeSet(){
@@ -1368,13 +1419,13 @@ function homeSet(){
   const at=d=>PAGES.findIndex(p=>p[0]===d.page);homeIds=[...fixed,...got.slice(fixed.length).sort((a,b)=>at(a)-at(b)||D.indexOf(a)-D.indexOf(b))].map(d=>d.id)}
  return homeIds.map(id=>DP[id]).filter(d=>!d.show||d.show())}
 function pin(id){const i=pins.indexOf(id);if(i>=0)pins.splice(i,1);else{if(pins.length>=8){toast('Home holds eight. Take one off first.');return}pins.push(id)}store.set('pins',pins);homeFor=null;if(page==='home')renderTiles(false);toast(i>=0?'Off home':destLabel(id)+' stays on home')}
-function homeLaneFor(hl){const d=hl&&DP[hl],p=d&&d.page!=='macro'&&d.page!=='out'&&LANES[d.page]&&d.page!=='mix'?d.page:hl&&!d?homeLane:'arrange';if(d?.tsec)techSec=d.tsec;if(d?.msrc)modSrc=d.msrc;if(p!==homeLane){homeLane=p;laneT=performance.now()}return p}
+function homeLaneFor(hl){const d=hl&&DP[hl],p=d&&d.page!=='macro'&&d.page!=='out'&&LANES[d.page]&&d.page!=='mix'?d.page:hl&&!d?homeLane:'arrange';if(d?.tsec)techSec=d.tsec;if(d?.msrc)modSrc=d.msrc;if(d?.page==='synth')synView=d.view;if(p!==homeLane){homeLane=p;laneT=performance.now()}return p}
 /* go to a control, wherever it is, and show which one it is */
-function goTo(id){const d=DP[id];if(!d)return;if(d.page==='texture'){texView=d.view||'motion';if(!d.tsec)texAll=true}if(d.tsec){texAll=false;techSec=d.tsec}if(d.msrc)modSrc=d.msrc;if(d.page!=='macro'&&d.page!=='out')setPage(d.page);
+function goTo(id){const d=DP[id];if(!d)return;if(d.page==='synth')synView=d.view;if(d.page==='texture'){texView=d.view||'motion';if(!d.tsec)texAll=true}if(d.tsec){texAll=false;techSec=d.tsec}if(d.msrc)modSrc=d.msrc;if(d.page!=='macro'&&d.page!=='out')setPage(d.page);
  const el=$$('#plug [data-p]').find(x=>x.dataset.p===id&&x.offsetParent);if(el){el.classList.remove('found');void el.offsetWidth;el.classList.add('found');el.focus({preventScroll:true,focusVisible:false});setTimeout(()=>el.classList.remove('found'),1700)}showVal(id)}
 $('#tiles').addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)goTo(g.dataset.go)});
 /* find: every control, technique, figure, instrument and setting by name, by what it does, or by what other people call it */
-const ALSO={sforz:'accent hard strike attack punch fp sfz marcato',mix:'reverb wet dry amount hall level',decay:'reverb tail length time',predelay:'reverb delay',room:'reverb type hall church cathedral',distance:'far near close mic microphone',width:'stereo pan image',bleed:'mic spill',attack:'fade in start soft slow beginning',release:'fade out tail end ring',swell:'crescendo grow bloom',glide:'portamento legato slide time speed slur',drama:'portamento slide gliss expressive legato dip slur shift',legato:'slur smooth polyphonic mono connect',lgap:'legato slur',lift:'melody top note louder',color:'bright dark brightness eq tone treble warm',body:'resonance wood box formant',air:'breath bow noise hiss wind',bite:'attack transient bright edge accent',ens:'detune unison spread chorus pitch ensemble thick',vib:'vibrato wobble',vibdelay:'vibrato late',drift:'alive wander random unsteady living',breath:'breathing dynamics pulse alive swell',bowing:'bow change breath rebow',human:'random timing loose late',weight:'heavy slow low',intensity:'alive life amount',character:'synth orchestral analog',cutoff:'filter lowpass',reso:'filter resonance',fenv:'filter envelope',fdecay:'filter envelope',wave:'waveform saw square oscillator',chorus:'ensemble string machine',drive:'saturation distortion warm',size:'players number of musicians section voices',dyn:'dynamics loud soft expression volume mod wheel',motion:'movement amount',space:'reverb room distance',volume:'volume output gain level master loud',soloist:'solo lead melody',roomfor:'duck sidechain solo',zones:'keyboard ranges split full',split:'keyboard split',layers:'dynamic layers velocity',arranger:'auto voice off direct tutti',mode:'melody tutti split',double:'octave doubling unison',harm:'chord harmony tintinnabuli thirds',key:'tonic root',scale:'mode major minor',tscale:'microtuning temperament maqam raga scala tuning',troot:'tuning root',shorts:'staccato spiccato short notes',range:'dynamic range quiet loud',vel:'velocity touch sensitivity keyboard',scoop:'pitch bend into note lip',spread:'strum roll chord timing arpeggio',shape:'chord entry gesture',foresight:'reading ahead anticipate',walkin:'passing notes approach',hetero:'heterophony loose unison',idiom:'ornament style folk decoration',overtone:'throat singing',drones:'drone pedal bagpipe',vowel:'choir singers ah oo ee mouth',ringing:'sympathetic strings resonance',buzz:'jawari sitar rattle',lilt:'swing dance irish groove',fswing:'shuffle groove',world:'orchestra ethnic instruments choir',wmorph:'blend orchestras',ctr:'counter melody second voice',suspend:'sus4 suspension',pedal:'pedal point bass drone',octave:'transpose octave',morph:'a b crossfade'},
+const ALSO={wave:'waveform oscillator osc spectrum saw square pulse triangle organ glass bell violin cello flute oboe clarinet bassoon horn trumpet drawn draw own harmonics wavetable',waveb:'second wave oscillator wavetable morph',wpos:'morph wavetable position',wspread:'every player different alive',synlay:'hybrid real start synth lows crossfade transient sustain together split',synpoint:'layers when where split point',stretch:'inharmonic bell metal gong stretched partials detune',scatter:'partials harmonics detune inharmonic loose',unfold:'harmonics one by one arrive bloom rolling additive',unfway:'upwards downwards scattered rolling',ftype:'highpass bandpass notch comb vowel formant lowpass hpf lpf phaser',fkey:'keytrack follow keyboard',fatt:'filter envelope adsr',fdecay:'filter envelope adsr',fsus:'filter envelope adsr',frel:'filter envelope adsr',fenv:'filter envelope amount adsr',age:'unstable analog analogue vintage old worn drift tuning circuit',faults:'unstable broken glitch dropout crackle',sag:'unstable power supply voltage compress dim',sforz:'accent hard strike attack punch fp sfz marcato',mix:'reverb wet dry amount hall level',decay:'reverb tail length time',predelay:'reverb delay',room:'reverb type hall church cathedral',distance:'far near close mic microphone',width:'stereo pan image',bleed:'mic spill',attack:'fade in start soft slow beginning',release:'fade out tail end ring',swell:'crescendo grow bloom',glide:'portamento legato slide time speed slur',drama:'portamento slide gliss expressive legato dip slur shift',legato:'slur smooth polyphonic mono connect',lgap:'legato slur',lift:'melody top note louder',color:'bright dark brightness eq tone treble warm',body:'resonance wood box formant',air:'breath bow noise hiss wind',bite:'attack transient bright edge accent',ens:'detune unison spread chorus pitch ensemble thick',vib:'vibrato wobble',vibdelay:'vibrato late',drift:'alive wander random unsteady living',breath:'breathing dynamics pulse alive swell',bowing:'bow change breath rebow',human:'random timing loose late',weight:'heavy slow low',intensity:'alive life amount',character:'synth orchestral analog',cutoff:'filter lowpass',reso:'filter resonance',chorus:'ensemble string machine',drive:'saturation distortion warm',size:'players number of musicians section voices',dyn:'dynamics loud soft expression volume mod wheel',motion:'movement amount',space:'reverb room distance',volume:'volume output gain level master loud',soloist:'solo lead melody',roomfor:'duck sidechain solo',zones:'keyboard ranges split full',split:'keyboard split',layers:'dynamic layers velocity',arranger:'auto voice off direct tutti',mode:'melody tutti split',double:'octave doubling unison',harm:'chord harmony tintinnabuli thirds',key:'tonic root',scale:'mode major minor',tscale:'microtuning temperament maqam raga scala tuning',troot:'tuning root',shorts:'staccato spiccato short notes',range:'dynamic range quiet loud',vel:'velocity touch sensitivity keyboard',scoop:'pitch bend into note lip',spread:'strum roll chord timing arpeggio',shape:'chord entry gesture',foresight:'reading ahead anticipate',walkin:'passing notes approach',hetero:'heterophony loose unison',idiom:'ornament style folk decoration',overtone:'throat singing',drones:'drone pedal bagpipe',vowel:'choir singers ah oo ee mouth',ringing:'sympathetic strings resonance',buzz:'jawari sitar rattle',lilt:'swing dance irish groove',fswing:'shuffle groove',world:'orchestra ethnic instruments choir',wmorph:'blend orchestras',ctr:'counter melody second voice',suspend:'sus4 suspension',pedal:'pedal point bass drone',octave:'transpose octave',morph:'a b crossfade'},
  ALSOP={t:'articulation technique bowing',ta:'technique amount',tp:'bow position ponticello tasto bridge',tr:'tremolo speed trill rate',tm:'mute sordino cup harmon straight',fig:'rhythm ostinato pattern arpeggio sequence',fdiv:'rhythm speed division',flen:'rhythm staccato gate',fshift:'rhythm offset',cm:'trill flutter chord motion arpeggio',cd:'trill density often',cw:'wander colour bow',ln:'long notes texture evolve',lv:'volume level fader balance'},
  PNAME={t:'Technique',ta:'Technique amount',tp:'Bow position',tr:'Technique rate',tm:'Mute',fig:'Figure',fdiv:'Figure rate',flen:'Figure length',fshift:'Figure shift',cm:'Chord motion',cd:'Motion density',cw:'Wander',ln:'Long notes'};
 let findIx=null,findL=[],findI=0;
@@ -1416,10 +1467,12 @@ const routeCount=src=>{const n=st.routes.filter(r=>r.src===src).length;return n?
 /* reading ahead: a setting of this instance, not a host parameter, because it changes the latency */
 const AHEAD=['Off','From memory','Half a second','A second'],AHEADH=['Nobody knows what comes next. No delay.','No delay. The orchestra listens, and once a progression comes round again it knows what is next.','Everything sounds half a second later and the players read what is coming. Ableton moves the rest of the set to match on playback. Switch it off while you record.','Everything sounds a second later and the players read what is coming, long swells included. Ableton moves the rest of the set to match on playback. Switch it off while you record.'];
 let instAhead=1;
+const waveSVG=w=>{let h='';for(let k=1;k<=16;k++){const a=waveAt(w,k),v=a>0?clamp(1+20*Math.log10(a)/42):0;h+=`<rect x="${(k-1)*5}" y="${(26-26*v).toFixed(1)}" width="3" height="${Math.max(1,26*v).toFixed(1)}"/>`}return`<svg viewBox="0 0 78 26" width="54" height="26" preserveAspectRatio="none" fill="currentColor" aria-hidden="true">${h}</svg>`};
 function aheadHTML(i){return`<div class="tile pick" data-ahead style="--c:${CATS.time[1]};--i:${i}" data-help="${esc('<b>Read ahead</b> '+AHEADH[instAhead])}"><div class="lbl"><i class="dot"></i>Ahead</div><div class="opts n4">${['Off','Memory','½ s','1 s'].map((o,k)=>`<span data-ah="${k}" class="${k===instAhead?'on':''}" data-help="${esc('<b>'+AHEAD[k]+'</b> '+AHEADH[k])}">${o}</span>`).join('')}</div><div class="val">${['No delay','No delay','500 ms late','1 s late'][instAhead]}</div><div class="map" style="color:${CATS.time[1]}">timing</div></div>`}
 $('#tiles').addEventListener('click',e=>{const a=e.target.closest('[data-ah]');if(!a)return;instAhead=+a.dataset.ah;Host.extra('settings',engineSettings());renderTiles(false);toast(['Reading ahead is off','The orchestra learns what you repeat','Reading half a second ahead. Off while you record.','Reading a second ahead. Off while you record.'][instAhead])});
 function pickHTML(kind){
  if(kind==='sec'&&techSec==='so'&&!soloOn())techSec='v1';
+ if(kind==='syn')return`<div class="tile pick" data-pick="syn" style="--c:${CATS.tone[1]};--i:0" data-help="${esc('<b>Synth</b> Five sides of the synth. Choose which one to shape.')}"><div class="lbl"><i class="dot"></i>Synth</div><div class="opts n5">${SYNV.map(([id,n,h])=>`<span data-pk="${id}" class="${id===synView?'on':''}" data-help="${esc('<b>'+n+'</b> '+h)}">${n}</span>`).join('')}</div><div class="val"></div><div class="map" style="color:${rgba(CATS.tone[1],.9)}">${synthAny()?'synth on':'all real'}</div></div>`;
  const L=kind==='sec'?[...seats().map(s=>[s.id,lab(s),s.col]),...(page==='texture'?[['all','All','#a7aaad']]:[])]:MODS,cur=kind==='sec'?(page==='texture'&&texAll?'all':techSec):modSrc,col=L.find(x=>x[0]===cur)[2];
  const lbl=kind==='sec'?'Section':'Modulator',help=kind==='sec'?'Choose which section to shape. Each section keeps its own settings. You can also click a section on the stage.':'Choose a modulator to edit. Its routes are listed beside the graph.';
  const tail=kind==='sec'?(cur==='all'?'Every section':secTail(cur)):routeCount(cur);
@@ -1427,6 +1480,7 @@ function pickHTML(kind){
  return`<div class="tile pick${kind==='sec'?' wide':''}" data-pick="${kind}" style="--c:${col};--i:0" data-help="${esc('<b>'+lbl+'</b> '+help)}"><div class="lbl"><i class="dot"></i>${lbl}</div><div class="opts ${kind==='sec'?'cols'+(L.length>10?' r6':''):'n7'}">${L.map(([id,n,c])=>`<span data-pk="${id}" class="${id===cur?'on':''}" style="--c:${c}">${esc(n)}</span>`).join('')}</div><div class="val"></div>${tv||`<div class="map" style="color:${rgba(col,.9)}">${esc(tail)}</div>`}</div>`;
 }
 $('#tiles').addEventListener('click',e=>{const v=e.target.closest('[data-tv]');if(v){texView=v.dataset.tv;renderTiles(false);laneT=performance.now();return}const k=e.target.closest('[data-pk]');if(!k)return;
+ if(k.closest('[data-pick]').dataset.pick==='syn'){synView=k.dataset.pk;renderTiles(false);laneT=performance.now();lane.dataset.help='<b>Synth</b> '+synHelp();return}
  if(k.closest('[data-pick]').dataset.pick==='sec'){if(k.dataset.pk==='all'){texAll=true;focusSec=null;toast('Changes on this page now go to every section')}else{texAll=false;techSec=k.dataset.pk;focusSec=techSec}}else modSrc=k.dataset.pk;renderTiles(false);laneT=performance.now()});
 /* modulation routes */
 function renderRoutes(){
@@ -1482,7 +1536,9 @@ function drawMacros(now){
  for(const[id,col]of MACROS){const cv=$(`[data-mg="${id}"]`);if(!cv)continue;const tv=id==='dyn'&&engLive()?eng.dyn:V(id);mgv[id]+=(tv-mgv[id])*.18;
   if(id==='dyn'&&engLive()&&Math.abs(eng.dyn-V('dyn'))>.01){const el=$('[data-p="dyn"].mac .val');const t=MARKS[Math.min(7,Math.floor(eng.dyn*8))];if(el&&el.textContent!==t)el.textContent=t}const c=cv.getContext('2d');c.clearRect(0,0,124,22);MGDRAW[id](c,mgv[id],col,t)}
 }
+const synDims=()=>{for(const el of $$('#tiles .tile[data-p]'))el.classList.toggle('off',isOff(DP[el.dataset.p]));const m=$('[data-pick="syn"] .map');if(m)m.textContent=synthAny()?'synth on':'all real'};
 function upd(id){
+ if(page==='synth'&&/^(character|synlay|wave|waveb|unfold|fenv|fsus|fe_|sy_)/.test(id))requestAnimationFrame(synDims);
  const d=DP[id],v=st.v[id],txt=disp(d,v);
  for(const el of $$(`[data-p="${id}"]`)){
   const f=el.querySelector('.bar .f');
@@ -1496,7 +1552,8 @@ function upd(id){
   }
   const used=texAll&&page==='texture'&&/^(cm|ln2?)_/.test(id)?new Set(ORCH9.filter(secUp).map(s=>st.v[id.slice(0,id.indexOf('_')+1)+s.id])):null,mixed=used&&used.size>1;   // sections that do different things: every one of them is marked
   el.querySelectorAll('[data-o]').forEach((o,i)=>{o.classList.toggle('on',mixed?false:used&&used.size?used.has(i):i===v);o.classList.toggle('part',!!mixed&&used.has(i))});
-  if(d.menu==='world'){el.querySelector('.tmenu').textContent=txt;el.querySelector('.tdesc').textContent=OPTHELP.world[v]}
+  if(d.menu==='wave'){const b=el.querySelector('.tmenu');b.querySelector('span').textContent=txt;b.querySelector('svg').outerHTML=waveSVG(v)}
+  else if(d.menu==='world'){el.querySelector('.tmenu').textContent=txt;el.querySelector('.tdesc').textContent=OPTHELP.world[v]}
   else if(d.menu){el.querySelector('.tmenu').textContent=txt;const h=$('#thelp');if(h)h.textContent=TUNES[v][2]}
   const val=el.id==='vol'?el:el.querySelector('.val');
   if(val)val.textContent=d.type==='choice'&&!d.asBar?'':el.classList.contains('mac')&&d.short?d.short(v):el.id==='morph'?'Morph '+txt.toLowerCase():txt;
@@ -1687,6 +1744,16 @@ const FACT=[
  {name:'Buzzing Harps',cat:'World',tags:['medieval','bray harp','psaltery','figures'],desc:'Bray harps and psalteries in slow broken chords, every string rattling softly against its pin.',v:{world:10,size:.5,dyn:.42,in_v1:82,in_v2:80,in_ww:75,fig_v1:5,fdiv_v1:1,fig_v2:6,fdiv_v2:3,flen_v1:1,flen_v2:1,lv_v1:.74,lv_v2:.74,lv_va:0,buzz:.5,tscale:37,troot:2,release:.6,space:.6,decay:.56,mix:.44}},
  {name:'Consort of Reeds',cat:'World',tags:['medieval','crumhorn','shawm','chords'],desc:'Crumhorns in every size, always at the same loudness, straight and buzzing.',v:{world:10,arranger:1,zones:0,size:.4,in_v1:77,in_v2:77,in_va:77,in_vc:77,in_cb:77,in_ww:77,in_br:77,in_tp:76,in_lb:77,lv_tp:.4,vib:0,tscale:4,troot:0,attack:.15,release:.18,space:.42,decay:.4,mix:.34}},
  {name:'String Machine',cat:'Synth',tags:['synth','chorus','pad'],desc:'A vintage string machine: saw players with a deep ensemble chorus, slightly filtered.',v:{character:.95,wave:0,cutoff:.78,reso:.1,chorus:.7,drive:.15,attack:.55,size:.7,space:.55,vib:.2,breath:.4}},
+ {name:'Bow into Current',cat:'Synth',tags:['real start','hybrid','strings','slow'],desc:'Every note is set off by a real bow. Over a second it turns into a synth that holds it, and nobody can say when.',v:{character:1,synlay:1,synpoint:.64,wave:6,waveb:8,wpos:.25,wspread:.4,cutoff:.86,reso:.12,chorus:.22,age:.25,style:1,size:.72,dyn:.55,attack:.3,release:.5,space:.58,decay:.56,mix:.4,lv_br:.6,lv_tp:0,lv_lb:.6}},
+ {name:'Half Machine',cat:'Synth',tags:['real lows','hybrid','voice','shimmer'],desc:'The lower half of every note is an orchestra. The upper half is a machine that would like to sing.',v:{character:1,synlay:3,synpoint:.42,wave:9,waveb:14,wpos:.2,wspread:.7,scatter:.18,style:1,size:.62,dyn:.5,breath:.7,attack:.4,release:.55,space:.66,decay:.62,mix:.42,lv_v1:.72,lv_v2:.72,lv_va:.74,lv_ww:.7,lv_br:.66,lv_tp:0,lv_lb:.5}},
+ {name:'Electric Violins',cat:'Synth',tags:['sections','hybrid','lead'],desc:'Violins from a machine, everybody else from wood and gut. Play a melody on top of a chord.',v:{sy_v1:1,sy_v2:1,wave:0,waveb:7,wpos:.3,wspread:.5,fc_v1:.44,fc_v2:.36,cutoff:.82,reso:.25,fenv:.18,fatt:.5,fdecay:.7,fsus:.5,chorus:.3,age:.35,size:.7,dyn:.55,vib:.35,space:.55,mix:.38,lv_v1:.78,lv_v2:.76,lv_br:.6,lv_tp:0}},
+ {name:'Bells in Deep Water',cat:'Synth',tags:['bell','stretched','unfold','slow'],desc:'Harmonics pulled out of place until they ring like bronze, over basses that stay real.',v:{character:.95,wave:10,waveb:5,wpos:.25,wspread:.5,stretch:.72,scatter:.2,unfold:.12,unfway:2,sy_cb:0,sy_vc:.1,cutoff:.84,style:3,size:.6,dyn:.52,vib:.08,breath:.7,attack:.34,release:.72,space:.78,decay:.74,mix:.54,lv_br:0,lv_tp:0,lv_lb:0}},
+ {name:'Aurora',cat:'Synth',tags:['rolling harmonics','drone','slow','glow'],desc:'A light goes up through the harmonics of each player, over and over, never two at the same moment. Hold one chord.',v:{character:.9,wave:11,waveb:13,wpos:.35,wspread:.8,scatter:.3,unfold:.76,unfway:3,style:3,size:.75,dyn:.55,vib:.05,breath:.6,attack:.55,release:.75,space:.8,decay:.78,mix:.56,lv_tp:0,lv_lb:.5}},
+ {name:'Slow Dawn',cat:'Synth',tags:['unfold','real strings','minimal','long'],desc:'A real string orchestra, but every note begins as its lowest harmonic alone. The rest arrives one by one, over eight seconds.',v:{character:.5,unfold:.81,unfway:0,scatter:.08,orch:1,style:3,size:.85,dyn:.68,vib:.12,breath:.5,attack:.4,release:.6,space:.7,decay:.7,mix:.5,tm_v1:1,tm_v2:1}},
+ {name:'Thirty Old Machines',cat:'Synth',tags:['unstable','worn','saw','power sag'],desc:'Thirty saw synths nobody has looked after. They drift, they fail for a moment, and loud chords make the lights go dim.',v:{character:1,wave:0,waveb:2,wpos:.3,wspread:.8,age:.85,faults:.5,sag:.55,cutoff:.66,reso:.22,fenv:.2,fatt:.4,fdecay:.6,fsus:.4,chorus:.35,drive:.3,size:.8,dyn:.58,attack:.35,release:.45,space:.5,mix:.32}},
+ {name:'Singing Filter',cat:'Synth',tags:['vowel','choir','movement'],desc:'A filter with a mouth. Every player opens and closes theirs at a different moment, so the chord murmurs.',routes:[{src:'lfo1',dest:'cutoff',depth:.32}],v:{character:1,wave:0,waveb:8,wpos:.2,wspread:.4,ftype:5,cutoff:.5,reso:.42,lfo1_rate:.3,lfo1_spread:.9,lfo1_shape:5,age:.3,chorus:.2,size:.66,dyn:.52,lv_tp:.62,lv_lb:.64,attack:.4,release:.5,space:.62,decay:.58,mix:.42}},
+ {name:'Magnetic Comb',cat:'Synth',tags:['comb','metallic','slow'],desc:'Teeth of a comb filter sliding slowly over a string orchestra that is half real. Hollow, turning, a little dangerous.',routes:[{src:'lfo2',dest:'cutoff',depth:.16}],v:{character:.8,synlay:5,wave:12,waveb:0,wpos:.4,wspread:.5,ftype:6,cutoff:.44,reso:.6,fkey:1,lfo2_rate:.18,lfo2_spread:.7,size:.75,dyn:.6,attack:.45,release:.6,space:.66,decay:.62,mix:.44,lv_tp:0}},
+ {name:'Metal Rain',cat:'Synth',tags:['stretched','figures','metallophone','pluck'],desc:'Short strokes on bars of metal that no one has ever cast, falling at different speeds. Low strings hold real notes under it.',v:{character:1,sy_cb:0,sy_vc:0,wave:3,waveb:10,wpos:.35,wspread:.9,stretch:.93,cutoff:.5,fenv:.6,fdecay:.4,fkey:.8,fig_v1:7,fig_v2:2,fig_va:3,fdiv_v2:2,flen_v1:.7,flen_v2:.8,flen_va:.7,t_vc:0,size:.6,dyn:.55,release:.6,space:.7,decay:.66,mix:.48,lv_br:0,lv_tp:0,lv_lb:0,lv_ww:0}},
  {name:'Analog Brass',cat:'Synth',tags:['synth','brass','filter envelope'],desc:'Synth brass: every note opens the filter and lets it settle, harder playing opens it further.',v:{character:.88,wave:0,cutoff:.5,reso:.25,fenv:.55,fdecay:.42,drive:.3,chorus:.25,size:.85,dyn:.6}},
  {name:'Glass Pad',cat:'Synth',tags:['synth','glass','shimmer'],desc:'Glassy synth voices with the orchestra still breathing underneath.',v:{character:.82,wave:5,cutoff:.9,chorus:.45,space:.75,decay:.7,mix:.5,air:.18,size:.6,dyn:.4}},
  {name:'Pulse Ostinato',cat:'Synth',tags:['synth','figures','pluck'],desc:'Pulse-wave strings play eighth-note figures; each stroke snaps the filter open.',v:{character:1,wave:2,cutoff:.32,reso:.45,fenv:.8,fdecay:.3,fig_v1:1,fig_v2:2,fig_va:1,flen_v1:.3,flen_v2:.3,flen_va:.3,size:.6,space:.4}},
@@ -1809,8 +1876,8 @@ $('#psave').onclick=()=>{
 $('#rand').onclick=()=>{
  const pages=PAGES.map(p=>p[0]).filter(p=>!['home','mix','figures','players','tuning'].includes(p)&&!locks[p]);
  if(!pages.length){toast('Every page is locked');return}
- const KEEP=new Set(['walkin','octave','harm','key','scale','ctr','legato','lgap','arranger','zones','orch','split']);
- act(()=>{for(const d of D){if(!pages.includes(d.page)||KEEP.has(d.id))continue;setV(d.id,d.type==='choice'?Math.floor(Math.random()*d.opts.length):.1+Math.random()*.8)}});
+ const SELDOM=new Set(['stretch','scatter','unfold','faults','sag','age']),KEEP=new Set(['walkin','octave','harm','key','scale','ctr','legato','lgap','arranger','zones','orch','split']);
+ act(()=>{for(const d of D){if(!pages.includes(d.page)||KEEP.has(d.id)||/^(sy|wp|fc|fe)_/.test(d.id))continue;if(SELDOM.has(d.id)){setV(d.id,Math.random()<.75?d.d:d.id==='stretch'?.5+.4*(Math.random()-.4):.5*Math.random());continue}setV(d.id,d.type==='choice'?Math.floor(Math.random()*d.opts.length):.1+Math.random()*.8)}});
  toast('Random settings on '+pages.length+' pages');
 };
 
@@ -1836,7 +1903,7 @@ plug.addEventListener('pointermove',e=>{
 });
 let learnSplit=false;
 function setSplitFrom(n){if(!learnSplit)return;learnSplit=false;act(()=>setV('split',clamp((n-36)/48)));markEdited();toast('Split at '+nname(Math.max(36,Math.min(84,n))))}
-const endPg=()=>{if(!pg)return;if(!pg.moved&&pg.id==='split'){learnSplit=!learnSplit;if(learnSplit)toast('Play a key to set the split point')}if(!pg.moved&&pg.d.type==='choice'&&!pg.d.asBar){setV(pg.id,pg.opt!=null?pg.opt:st.v[pg.id]+1);hovOpt=null}pg.el.classList.remove('drag');Host.end(pg.id);commitUndo();showVal(pg.id);pg=null};
+const endPg=()=>{if(!pg)return;if(!pg.moved&&pg.id==='split'){learnSplit=!learnSplit;if(learnSplit)toast('Play a key to set the split point')}if(!pg.moved&&pg.d.type==='choice'&&!pg.d.asBar){setV(pg.id,pg.opt!=null?pg.opt:st.v[pg.id]+1);hovOpt=null;if(pg.id==='ftype'){if(V('ftype')>0&&V('cutoff')>.9)setV('cutoff',V('ftype')===2?.3:V('ftype')===5?.6:.5);upd('cutoff')}if(pg.id==='synlay'){upd('synpoint');if(!synthAny())toast('Turn character towards synth to hear it')}}pg.el.classList.remove('drag');Host.end(pg.id);commitUndo();showVal(pg.id);pg=null};
 plug.addEventListener('pointerup',endPg);plug.addEventListener('pointercancel',endPg);
 plug.addEventListener('pointerleave',()=>{hovEl=null;hovParam=null;hovOpt=null;focusSec=null});
 plug.addEventListener('dblclick',e=>{const el=e.target.closest('[data-p]');if(!el||e.target.closest('.ms')||e.target.closest('[data-o]'))return;const id=el.dataset.p;act(()=>setV(id,DP[id].d));showVal(id)});
@@ -2010,6 +2077,72 @@ function drawZones(c,now,hl){
  for(const n of[36,48,60,72,84,96])note(c,nname(n),px(n),LH-2,'center','#55595c');
  note(c,learnSplit?'Play a key to set the split point':zones===1?'Click here to move the split':'What you play is what sounds',LW-2,LH-2,'right',learnSplit?INK:DIMC);
 }
+/* ---------- the synth page: harmonics to draw on, the filter, the circuits, the sections ---------- */
+const HX0=12,HCW=(LW-24)/32,HTOP=20,HBOT=LH-18,hmY=dB=>HBOT-(HBOT-HTOP)*clamp(1+dB/48);
+const orchAt=(k,o=0)=>Math.pow(k,-1.25)*(1+.9*Math.exp(-((k-4)**2)/3)*(1+.4*o));
+const synAmt=()=>Math.max(clamp((V('character')-.5)*2),...seats().map(s=>secSynth(s.id)));
+let synDraw=false,synHover=-1;
+const synHelp=()=>({source:'The first 32 harmonics of a low A. Draw on them to make a wave of your own. What you have now is the starting point.',harmonics:'Where every harmonic really is, and when it arrives.',filter:'The harmonics of a low A with the filter drawn over them. The envelope opens and closes as it does at each note.',circuits:'Every player and their machine: up is sharp, down is flat, bright is open.',sections:'How much of a synth each section is. Click a row to shape it.'})[synView];
+function synHarm(c,now,hl){
+ const amt=synAmt(),lay=V('synlay'),pos=V('wpos'),src=synView==='source',T=reduced?1e9:now/1000,F=110,N=32;
+ // one note, over and over, when something happens in the course of it
+ const point=V('synpoint'),TH=pointMs(point)/1000,U=unfoldS(V('unfold')),way=V('unfway'),moving=amt>.01&&(lay===1||lay===2),len=Math.max(moving?TH*1.35+.8:0,!src&&U?U*1.25+.8:0),t=len?reduced?len:T%len:1e9;
+ const ss=x=>{x=clamp(x);return x*x*(3-2*x)},x=ss((t-.12*TH)/TH),now1=lay===1?x:lay===2?1-x:1;
+ let pi=0,pw=0;const I=[],W=[];for(let k=1;k<=N;k++){I.push(orchAt(k,clamp((.5-V('character'))*2)));W.push(mixAt(k,pos));pi+=I[k-1]**2;pw+=W[k-1]**2}const nrm=pw?Math.sqrt(pi/pw):0;
+ const e=stretchPow(V('stretch')),sc=V('scatter'),out=[];let top=1e-9;
+ for(let k=1;k<=N;k++){const lo=Math.log2(k*F/pointHz(point)),w=lay===3?ss(.5+1.1*lo):lay===4?ss(.5-1.1*lo):now1;let r=I[k-1],y=W[k-1]*nrm*amt;if(lay===5){}else{r*=1-w*amt;y*=w}out.push([r,y]);top=Math.max(top,r+y)}
+ const col=CATS.tone[1],lt=5;
+ if(src&&hl==='synpoint'&&(lay===3||lay===4)||src&&hl==='synlay'&&(lay===3||lay===4)){const xs=HX0+(Math.log2?pointHz(point)/F-.5:0)*HCW;if(xs<LW){c.fillStyle=rgba(col,.8);for(let y=HTOP-6;y<HBOT;y+=6)sq(c,xs,y,1.8)}}
+ for(let k=1;k<=N;k++){
+  let g=1;const u=Math.log2(k)/lt;
+  if(!src&&U){if(way===3){const r=lt+1.2,d=Math.abs(Math.log2(k)-(T/U%1)*r);g=.05+Math.exp(-.5*(Math.min(d,r-d)/.62)**2)}else{const d=way===0?u:way===1?1-u:(Math.sin(k*91.7)*4375.5%1+1)%1;g=ss((t-d*U)/(.1*U+.06)+.02)}}
+  const rat=src?k:k**(1+e),wob=!src&&sc?sc**1.6*9*noiseJS(T*(.15+.3*sc)+k*7,k,1)*(.25+.75*Math.min(1,k/6)):0,xx=HX0+(rat-.5)*HCW+wob;if(xx>LW-6)continue;
+  const[r,y]=out[k-1],a=(r+y)/top*g,Y=hmY(20*Math.log10(a+1e-9)),part=y/(r+y+1e-12),hot=src&&synHover===k;
+  if(!src&&(e||sc)){c.fillStyle='#3a3e41';sq(c,HX0+(k-.5)*HCW,HBOT+3,2)}
+  for(let yy=HBOT;yy>Y;yy-=4){const q=(yy-HBOT)/(Y-HBOT||1);c.fillStyle=q>part?rgba('#5c96c9',hot?1:.75):rgba(col,hot?1:.4+.6*q);sq(c,xx,yy,src?5:3.4)}
+  if(src&&hot){c.fillStyle=rgba(col,.12);c.fillRect(HX0+(k-1)*HCW,HTOP-8,HCW,HBOT-HTOP+12)}
+  if(src&&(k===1||k%8===0))note(c,String(k),HX0+(k-.5)*HCW,LH-2,'center','#6d7174')}
+ const wn=V('wave')===V('waveb')||pos<.005&&V('wspread')<.005?WAVES[V('wave')].toLowerCase():WAVES[V('wave')].toLowerCase()+' to '+WAVES[V('waveb')].toLowerCase()+', '+Math.round(pos*100)+'%';
+ if(src){note(c,amt>.01?wn+', '+DP.synlay.opts[lay].toLowerCase():'All instruments. Turn character towards synth, or draw a wave here',HX0,12,'left',['wave','waveb','wpos','synlay','character'].includes(hl)?INK:DIMC);
+  if(amt>.01&&V('wave')!==V('waveb')){const x0=LW-150,x1=LW-14,sp=V('wspread');c.strokeStyle='#55595c';c.lineWidth=1;c.beginPath();c.moveTo(x0,8);c.lineTo(x1,8);c.stroke();for(let i=0;i<14;i++){const h=(Math.sin(i*127.1+3)*43758.5%1+1)%1,p=clamp(pos+sp*(.8*(2*h-1)+.25*Math.sin(T/(1.1+h)+i)));c.fillStyle=rgba(col,.85);sq(c,x0+p*(x1-x0),8,sp>.005?3.4:5);if(sp<.005)break}}}
+ else note(c,[e?(e>0?'stretched ':'squeezed ')+Math.round(Math.abs(V('stretch')-.5)*200)+'%':'',sc?'drifting apart':'',U?DP.unfway.opts[way].toLowerCase()+' in '+U.toFixed(1)+' s':''].filter(Boolean).join(', ')||'Every harmonic in its place',HX0,12,'left',DIMC);
+}
+const vowF=[[260,620,2100,3000],[320,780,2300,3100],[470,900,2500,3200],[760,1220,2600,3300],[520,1850,2600,3400],[290,2250,2950,3600]],vowG=[[1,.12,.03,.02],[1,.35,.06,.03],[1,.55,.1,.05],[1,.75,.28,.14],[1,.55,.4,.18],[1,.45,.45,.25]];
+function filtJS(type,f,fc,q,reso,vow){const r=f/fc,r2=r*r,h2=1/Math.sqrt((1-r2)**2+r2/(q*q)),h1=1/Math.sqrt((1-r2)**2+2*r2);
+ switch(type){case 1:return h2;case 2:return r2*h1*r2*h2;case 3:{const w=1/(.9+9*reso*reso),d=1-r2;return(1+1.2*reso)*r*w/Math.hypot(d,r*w)}case 4:{const w=1.6-1.2*reso,d=1-r2;return Math.abs(d)/Math.hypot(d,r*w)}
+ case 5:{const x=clamp(vow*5,0,4.999),i=Math.floor(x),u=x-i,bw=.42+(.11-.42)*reso;let h=.03*Math.min(1,900/f);for(let j=0;j<4;j++){const F=vowF[i][j]*(vowF[i+1][j]/vowF[i][j])**u,g=vowG[i][j]+(vowG[i+1][j]-vowG[i][j])*u,z=(f/F-F/f)/(j?bw:bw*1.4);h+=g/Math.sqrt(1+z*z*(1+.15*z*z))}return(1.15+.5*reso)*h}
+ case 6:{const g=.45+.5*reso;return(1-.72*g)/Math.sqrt(Math.max(1e-3,1-2*g*Math.cos(2*Math.PI*r)+g*g))}default:return h1*h2}}
+function synFilter(c,now,hl){
+ const type=V('ftype'),amt=synAmt(),f0=110,F0=40,F1=16000,K=Math.floor(F1/f0),atk=3*2**(V('fatt')*10),dec=15*2**(V('fdecay')*8),sus=V('fsus'),rel=15*2**(V('frel')*8),env=V('fenv');
+ const hold=clamp(atk+dec*2.5,700,4200),cyc=hold+(sus>.005?clamp(rel*2,300,1500):0),t=reduced?hold:now%cyc,held=q=>q<atk?q/atk:sus+(1-sus)*Math.exp(-(q-atk)/dec),e=t<hold||sus<.005?held(t):held(hold)*Math.exp(-(t-hold)/rel);
+ const oct=(type===2?-7:7)*env*e,fc=clamp(40*2**(V('cutoff')*9+oct),12,22000),reso=V('reso'),q=.707+9*reso**2,open=V('cutoff')>.995&&env<.001&&type!==5,vow=clamp(V('cutoff')+.11*oct),H=f=>open?1:filtJS(type,f,fc,q,reso,vow);
+ let pi=0,pw=0;for(let k=1;k<=K;k++){pi+=orchAt(k)**2;pw+=mixAt(k,V('wpos'))**2}const nrm=pw?Math.sqrt(pi/pw):0,raw=[];let pk=0;for(let k=1;k<=K;k++){const a=(1-amt)*orchAt(k)+amt*mixAt(k,V('wpos'))*nrm;raw.push(a);pk=Math.max(pk,a)}
+ const x0=12,x1=LW-12,fx=f=>x0+(x1-x0)*Math.log(f/F0)/Math.log(F1/F0),top=20,bot=LH-20,dbY=dB=>bot-(bot-top)*clamp((dB+54)/66);
+ const cols=new Map();raw.forEach((a,i)=>{const f=(i+1)*f0,x=Math.round(fx(f)/4)*4,v=a/pk*H(f);if(v>(cols.get(x)||0))cols.set(x,v)});const col=amt>.01?CATS.tone[1]:'#5c96c9';
+ for(const[x,v]of cols){if(v<1e-4)continue;const y=dbY(20*Math.log10(v));for(let yy=bot;yy>y;yy-=4){c.fillStyle=rgba(col,.3+.7*(1-(yy-y)/(bot-y+1)));sq(c,x,yy,2.6)}}
+ if(!open){const fh=!!hl;c.strokeStyle=rgba(CATS.time[1],fh?1:.8);c.lineWidth=1.5;c.beginPath();for(let x=x0;x<=x1;x+=1.5){const f=F0*(F1/F0)**((x-x0)/(x1-x0)),y=Math.max(top-8,dbY(20*Math.log10(H(f)+1e-6)));x===x0?c.moveTo(x,y):c.lineTo(x,y)}c.stroke();
+  if(fc<F1&&fc>F0&&type!==5){c.fillStyle=rgba(CATS.time[1],fh?1:.6);for(let y=top;y<bot;y+=6)sq(c,fx(fc),y,1.6)}
+  if(env>.001){const ex=LW-150,ey=46,ew=128,eh=26;c.strokeStyle=rgba(CATS.time[1],.55);c.lineWidth=1;c.beginPath();for(let i=0;i<=ew;i+=2){const q2=i/ew*cyc,v=q2<hold||sus<.005?held(q2):held(hold)*Math.exp(-(q2-hold)/rel);i?c.lineTo(ex+i,ey-eh*v):c.moveTo(ex+i,ey-eh*v)}c.stroke();c.fillStyle=INK;sq(c,ex+t/cyc*ew,ey-eh*e,4)}}
+ for(const[f,l]of[[100,'100 Hz'],[1000,'1 kHz'],[10000,'10 kHz']])note(c,l,fx(f),LH-2,'center','#6d7174');
+ note(c,open?'Filter open':FTYPES[type]+', '+dv('cutoff'),x0,12,'left',hl?INK:DIMC);
+}
+function synCircuits(c,now,hl){
+ const A=V('age'),Fz=V('faults'),sag=V('sag'),T=reduced?0:now/1000,mid=LH/2,n=30,h=(i,j)=>((Math.sin(i*127.1+j*311.7)*43758.5453)%1+1)%1*2-1,load=Math.max(...seats().map(s=>energy[s.id]||0),0),L=reduced?.5:Math.max(load,.5+.5*Math.sin(T*.7)*.8)*sag;
+ c.fillStyle='#3a3e41';for(let x=14;x<LW-10;x+=8)sq(c,x,mid,1.6);
+ for(let i=0;i<n;i++){const x=16+i*(LW-32)/(n-1);let ct=A*(11*h(i,1)+6*noiseJS(T*.13+i*9,i,1)),br=.75+A*.35*h(i,3),lv=1;
+  const u=T/2.3+(h(i,8)+1)/2,f=Math.floor(u),r=(h(i+f*17,9)+1)/2;if(r<.42*Fz){const d=(u-f-.1-.35*(h(f,i)+1)/2)*2300,k=(h(f+3,i)+1)/2;if(d>0){const out=clamp(d/25)*Math.exp(-d/260)*(.5+.5*Fz);if(k<.4)ct+=(k<.28?-65:35)*out;else if(k<.68)br-=1.1*out;else if(k<.86&&d<130)lv=.15;else ct+=6*Math.sin(d*.04)*(d<950)}}
+  ct-=30*L*.8;br-=.35*L;const y=mid-ct*1.05;c.fillStyle='#4a4e51';for(let yy=Math.min(y,mid);yy<Math.max(y,mid);yy+=5)sq(c,x,yy,1.4);c.fillStyle=rgba(CATS.tone[1],clamp(br*lv,.12,1));sq(c,x,clamp(y,6,LH-10),5+3*lv)}
+ note(c,'50 cents sharp',LW-2,10,'right','#6d7174');note(c,'50 cents flat',LW-2,LH-2,'right','#6d7174');
+ note(c,A+Fz+sag<.001?'Every machine as good as new':'Thirty machines, none like the other',12,12,'left',DIMC);
+}
+function synSections(c,now,hl){
+ rowLabels(c,techSec);const x0=74,w0=250,x1=390,w1=130,x2=580,w2=130,k=hl?hl.slice(0,2):'';
+ seats().forEach((s,i)=>{const y=rowY(i),a=secSynth(s.id),on=s.id===techSec;c.globalAlpha=on||!techSec?1:.62;
+  for(let j=0;j<36;j++){c.fillStyle=j/36<a?CATS.tone[1]:rgba(s.col,.8);sq(c,x0+j*w0/36,y,4)}
+  const mark=(x,w,v,col)=>{c.fillStyle='#4a4e51';for(let j=0;j<=16;j++)sq(c,x+j*w/16,y,1.6);c.fillStyle=col;sq(c,x+clamp(v)*w,y,5.5)};
+  mark(x1,w1,V('wpos')+(V('wp_'+s.id)-.5)*2,k==='wp'?INK:CATS.tone[1]);mark(x2,w2,V('fc_'+s.id),k==='fc'?INK:CATS.time[1]);c.globalAlpha=1});
+ note(c,'Real, then synth',x0,LH-2,'left','#6d7174');note(c,'Path',x1,LH-2,'left','#6d7174');note(c,'Cutoff, lower or higher',x2,LH-2,'left','#6d7174');
+}
 const LANES={
  arrange(c,now,hl){
   if(direct()){drawZones(c,now,hl);return}
@@ -2077,30 +2210,7 @@ const LANES={
   note(c,'Vibrato in, '+dv('vibdelay'),Math.min(xv+4,LW-220),LH-2,'left',hl==='vib'||hl==='vibdelay'?INK:'#6d7174');
   note(c,hl==='bowing'?'Bow changes, staggered':'One held note',LW-2,LH-2,'right',hl==='bowing'?INK:DIMC);
  },
- synth(c,now,hl){
-  const ch=V('character'),sAmt=clamp((ch-.5)*2),oAmt=clamp((.5-ch)*2),wave=V('wave'),f0=110,F0=40,F1=16000,K=Math.floor(F1/f0);
-  const W=k=>{switch(wave){case 1:return k%2?1/k:0;case 2:return Math.abs(Math.sin(Math.PI*k*.25))*1.41/k;case 3:return k%2?1/(k*k):0;case 4:return[0,1,.75,.55,.5,0,.3,0,.25,0,.12,0,.1,0,0,0,.06][k]||0;case 5:return({1:1,2:.18,3:.42,5:.28,7:.18})[k]||(k>=9&&k<=14?.09/(k-8):0);default:return 1/k}};
-  const orch=k=>Math.pow(k,-1.25)*(1+.9*Math.exp(-((k-4)**2)/3)*(1+.4*oAmt));
-  // the filter envelope cycling, as it does at each note
-  const dec=15*Math.pow(2,V('fdecay')*8),cyc=Math.max(700,Math.min(2600,dec*4)),t=reduced?cyc:now%cyc,e=t<3?t/3:Math.exp(-(t-3)/dec);
-  const fc=Math.min(22000,40*Math.pow(2,V('cutoff')*9)*Math.pow(2,V('fenv')*7*e)),q=.707+9*V('reso')**2,open=V('cutoff')>.995&&V('fenv')<.001;
-  const H=f=>{if(open)return 1;const r=f/fc,r2=r*r;return 1/Math.sqrt((1-r2)**2+2*r2)/Math.sqrt((1-r2)**2+r2/(q*q))};
-  let pIn=0,pW=0;for(let k=1;k<=K;k++){pIn+=orch(k)**2;pW+=W(k)**2}const nrm=Math.sqrt(pIn/pW);
-  const raw=[];let pk=0;for(let k=1;k<=K;k++){const a=(1-sAmt)*orch(k)+sAmt*W(k)*nrm;raw.push(a);pk=Math.max(pk,a)}
-  const x0=12,x1=LW-12,fx=f=>x0+(x1-x0)*Math.log(f/F0)/Math.log(F1/F0),top=20,bot=LH-20,dbY=dB=>bot-(bot-top)*clamp((dB+54)/66);
-  if(hl==='wave'||hl==='character')band(c,fx(f0)-5,x1+4);
-  // harmonics, merged where they crowd together at the top
-  const cols=new Map();raw.forEach((a,i)=>{const f=(i+1)*f0,x=Math.round(fx(f)/4)*4,v=a/pk*H(f);if(v>(cols.get(x)||0))cols.set(x,v)});
-  const col=sAmt>.01?CATS.tone[1]:'#5c96c9';
-  for(const[x,v]of cols){if(v<1e-4)continue;const y=dbY(20*Math.log10(v));for(let yy=bot;yy>y;yy-=4){c.fillStyle=rgba(col,.3+.7*(1-(yy-y)/(bot-y+1)));sq(c,x,yy,2.6)}}
-  // the filter, with the cutoff marked
-  if(!open){const fh=hl==='cutoff'||hl==='reso'||hl==='fenv'||hl==='fdecay';c.strokeStyle=rgba(CATS.time[1],fh?1:.75);c.lineWidth=1.5;c.beginPath();
-   for(let x=x0;x<=x1;x+=2){const f=F0*Math.pow(F1/F0,(x-x0)/(x1-x0)),y=Math.max(top-8,dbY(20*Math.log10(H(f))));x===x0?c.moveTo(x,y):c.lineTo(x,y)}c.stroke();
-   if(fc<F1){c.fillStyle=rgba(CATS.time[1],fh?1:.6);for(let y=top;y<bot;y+=6)sq(c,fx(fc),y,1.6)}}
-  for(const[f,l]of[[100,'100 Hz'],[1000,'1 kHz'],[10000,'10 kHz']])note(c,l,fx(f),LH-2,'center','#6d7174');
-  note(c,(sAmt>.01?DP.wave.opts[wave].toLowerCase()+' wave, ':'')+dv('character').toLowerCase()+', harmonics of A2',x0,12,'left',hl==='character'||hl==='wave'?INK:DIMC);
-  note(c,open?'Filter open':'Filter '+dv('cutoff')+(V('fenv')>.001?', envelope '+dv('fdecay'):''),x1,12,'right',hl==='cutoff'||hl==='fenv'||hl==='fdecay'||hl==='reso'?INK:DIMC);
- },
+ synth(c,now,hl){synView==='filter'?synFilter(c,now,hl):synView==='circuits'?synCircuits(c,now,hl):synView==='sections'?synSections(c,now,hl):synHarm(c,now,hl)},
  tone(c,now,hl){
   const N=30,cl=V('color'),body=V('body'),ens=V('ens'),amps=[];
   for(let n=1;n<=N;n++)amps.push(Math.pow(n,-(1.3-cl*1.0))*(1+body*1.1*Math.exp(-((n-4)**2)/3)+body*.6*Math.exp(-((n-11)**2)/8)));
@@ -2386,6 +2496,14 @@ function worldMenu(id,e){
  ctx.onpointermove=ev=>{const q=ev.target.closest('[data-v]');if(q)info(`<b>${esc(WORLDS[+q.dataset.v])}</b> ${esc(OPTHELP.world[+q.dataset.v])}`)};
  ctx.onclick=ev=>{const q=ev.target.closest('[data-v]');if(!q)return;ctx.hidden=true;ctx.onpointermove=null;act(()=>setV(id,+q.dataset.v));markEdited();renderTiles(false);toast((id==='world2'?'Morph to ':'')+WORLDS[+q.dataset.v].toLowerCase())};
 }
+function waveMenu(id,e){
+ const ctx=$('#ctx'),cur=V(id);
+ ctx.innerHTML=`<div class="insm wvm" style="--c3:${CATS.tone[1]}">${WAVEG.map(([h,L])=>`<div><h4>${h}</h4>${L.map(i=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(WAVES[i])}${waveSVG(i)}</button>`).join('')}</div>`).join('')}</div>`;
+ const r=plug.getBoundingClientRect();ctx.style.left='0';ctx.hidden=false;
+ ctx.style.left=clamp((e.clientX-r.left)/scale-120,4,W-ctx.offsetWidth-4)+'px';ctx.style.top=clamp((e.clientY-r.top)/scale-ctx.offsetHeight/2,4,H-ctx.offsetHeight-4)+'px';
+ ctx.onpointermove=ev=>{const q=ev.target.closest('[data-v]');if(q)info(`<b>${esc(WAVES[+q.dataset.v])}</b> ${esc(WAVEH[+q.dataset.v])}`)};
+ ctx.onclick=ev=>{const q=ev.target.closest('[data-v]');if(!q)return;ctx.hidden=true;ctx.onpointermove=null;act(()=>setV(id,+q.dataset.v));markEdited();renderTiles(false);toast(synthAny()?WAVES[+q.dataset.v]:'Turn character towards synth to hear it')};
+}
 function tuneMenu(e){
  const ctx=$('#ctx'),cur=V('tscale');
  ctx.innerHTML=`<div class="insm" style="--c3:${CATS.pitch[1]}">${TGROUPS.map(([h,L])=>`<div><h4>${h}</h4>${L.map(i=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(TUNES[i][0])}</button>`).join('')}${h==='More steps'?`<h4>Your own</h4><button role="menuitem" data-v="${SCALA}" class="${cur===SCALA?'on':''}">${esc(scala?scala.name.slice(0,22):'Load a file')}</button>`:''}</div>`).join('')}</div>`;
@@ -2396,7 +2514,7 @@ function tuneMenu(e){
 }
 const scalaIn=document.createElement('input');scalaIn.type='file';scalaIn.accept='.scl,.ascl,.txt';scalaIn.onchange=()=>{loadScala(scalaIn.files[0]);scalaIn.value=''};
 const scalaPick=()=>scalaIn.click();
-$('#tiles').addEventListener('click',e=>{if(e.target.closest('[data-tmenu]')){const id=e.target.closest('[data-p]').dataset.p;id==='tscale'?tuneMenu(e):worldMenu(id,e);return}const a=e.target.closest('[data-tact]')?.dataset.tact;
+$('#tiles').addEventListener('click',e=>{if(e.target.closest('[data-tmenu]')){const id=e.target.closest('[data-p]').dataset.p;id==='tscale'?tuneMenu(e):DP[id].menu==='wave'?waveMenu(id,e):worldMenu(id,e);return}const a=e.target.closest('[data-tact]')?.dataset.tact;
  if(a==='load')scalaPick();if(a==='reset'){act(()=>{for(let i=0;i<12;i++)setV('tu_'+i,.5)});markEdited();toast('Offsets cleared')}});
 /* ---------- Workshop: instruments put together or taught (engine: Own.cpp, Learn.cpp) ---------- */
 let workSel=0,workSeat=null,lib=Array.isArray(INIT.instruments)?INIT.instruments:[],teach=null,wasSay='';
@@ -2543,6 +2661,19 @@ lane.addEventListener('click',e=>{
 const stepAt=e=>{const[x,y]=cpos(lane,e,LW,LH),xw=LW-270-22,i=Math.floor((x-8)/(xw/16));return{i:i>=0&&i<16&&x<8+xw?i:-1,v:clamp((LH-20-y)/(LH-28))}};
 lane.addEventListener('pointerdown',e=>{if(page!=='mod'||modSrc!=='steps'||e.button!==0)return;const p=stepAt(e);if(p.i<0)return;e.preventDefault();lane.setPointerCapture(e.pointerId);pushUndo();stepDrag=true;setV('step'+(p.i+1),p.v);Host.begin('step'+(p.i+1))});
 lane.addEventListener('pointermove',e=>{if(page!=='mod'||modSrc!=='steps')return;const p=stepAt(e);stepHover=p.i;if(p.i>=0){info(`<b>Step ${p.i+1}</b> ${Math.round((V('step'+(p.i+1))*2-1)*100)}%. Click or drag across the steps to draw them.`);if(stepDrag)setV('step'+(p.i+1),p.v)}});
+// the synth page: draw your own harmonics, starting from what is there
+const synAt=e=>{const[x,y]=cpos(lane,e,LW,LH);return{k:Math.floor((x-HX0)/HCW)+1,v:clamp((HBOT-y)/(HBOT-HTOP))}};
+const synSet=p=>{if(p.k>=1&&p.k<=32)setV('hm'+p.k,p.v<.03?0:p.v)};
+lane.addEventListener('pointerdown',e=>{if(page!=='synth'||e.button!==0)return;
+ if(synView==='sections'){const[x,y]=cpos(lane,e,LW,LH);if(y<LH-14){techSec=SECTIONS[laneRow(y)].id;renderTiles(false)}return}
+ if(synView!=='source')return;const p=synAt(e);if(p.k<1||p.k>32)return;e.preventDefault();lane.setPointerCapture(e.pointerId);pushUndo();
+ const b=V('waveb')===24&&V('wpos')>.5;
+ if(!b&&V('wave')!==24){const x=V('wpos'),A=[];let m=1e-9;for(let k=1;k<=32;k++){A.push(mixAt(k,x));m=Math.max(m,A[k-1])}for(let k=1;k<=32;k++){const v=A[k-1]>0?1+20*Math.log10(A[k-1]/m)/48:0;setV('hm'+k,v<.02?0:clamp(v))}
+  setV('wave',24);if(V('wpos')>.005)setV('wpos',0);if(!synthAny()){setV('character',1);toast('Your own wave. Character is on synth now')}else toast('Your own wave')}
+ synDraw=true;synSet(p);renderTiles(false)});
+lane.addEventListener('pointermove',e=>{if(page!=='synth'||synView!=='source'){synHover=-1;return}const p=synAt(e);synHover=p.k>=1&&p.k<=32?p.k:-1;lane.style.cursor=synHover>0?'crosshair':'';if(synDraw)synSet(p);if(synHover>0)info(`<b>Harmonic ${p.k}</b> ${V('wave')===24||V('waveb')===24?dv('hm'+p.k)+'. ':''}Draw to change the wave.`)});
+const endSyn=()=>{if(!synDraw)return;synDraw=false;for(const id of['wave','waveb'])upd(id);commitUndo();markEdited()};
+lane.addEventListener('pointerup',endSyn);lane.addEventListener('pointercancel',endSyn);lane.addEventListener('pointerleave',()=>{synHover=-1});
 const endStep=()=>{if(!stepDrag)return;stepDrag=null;for(let i=1;i<=16;i++)Host.end('step'+i);commitUndo()};
 lane.addEventListener('pointerup',endStep);lane.addEventListener('pointercancel',endStep);
 

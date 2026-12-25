@@ -294,11 +294,22 @@ player to player, which is what your own offsets are for.
   **Buzz** is the curved bridge of sitar and tanpura, the pins of the bray harp and the loose bridge of the
   hurdy-gurdy; its upper half adds a buzzing bridge to other plucked strings.
 - **synth**: **character** goes from orchestra (left: more body, air, articulation and spread) to
-  synth (right: each player becomes a synth voice, without bow or breath noise, body or articulated
-  starts). **Wave**: saw, square, pulse, triangle, organ or glass. A resonant 24 dB lowpass
-  **filter** on every player with key and velocity tracking, a **filter envelope** that opens it at
-  every note and figure stroke, **chorus** (string-machine ensemble) and **drive**. Everything that
-  makes it an orchestra (seating, room, legato, techniques, life) still applies to the synth voices.
+  synth (right: each player becomes a synth voice). Everything that makes it an orchestra (seating, room, legato, techniques,
+  life) still applies to the synth voices. The page has five views:
+  - **source**: **layers** decide which part of a note is real and which is synth. *Blend* mixes them throughout. *Real start* is a bow or a breath
+    that turns into a synth while the note is held, *synth start* the other way round. *Real lows* keeps the lower harmonics real and makes the upper ones
+    synth, *synth lows* the reverse. *Together* has both at once. **Handover** is when (25 ms to 10 s) or where (80 Hz to 8 kHz).
+    **Wave** and **to wave** are two of twenty-five waves, **path** is the way from one to the other, and **wave spread** puts every player at
+    a point of their own on it. The waves *caught from players* are the harmonics of this plugin's own violins, cellos, flutes, oboes, clarinets, bassoons, horns and
+    trumpets, held still. **Draw on the graph** to make a wave of your own out of 32 harmonics.
+  - **harmonics**: **stretch** moves the harmonics out of their places: up through bells to the bars of a metallophone, down until they
+    crowd together. **Drift apart** lets each one wander on its own. **Unfold** brings them in one by one, over up to sixteen seconds,
+    upwards, downwards, scattered, or rolling round for as long as the note is held. Stretch, drift apart and unfold work on real players as well.
+  - **filter**: lowpass (24 or 12 dB), highpass, bandpass, notch, **vowel** and **comb** on every player, with a full envelope (attack, decay,
+    sustain, release) and **key**, how far it follows the notes. It opens at every note and figure stroke.
+  - **circuits**: **age** makes each player a slightly different old synth, out of tune, with its own filter and envelope. **Faults** are the
+    moments when one of them fails. **Power sag** dims all of them when you play many loud notes. Also **chorus** and **drive**.
+  - **sections**: every section can lean its own way: how much synth, where on the path, how far open. Synth violins over real cellos, for example.
 - **tech**: technique, per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
   half- and whole-step trills, measured rebowing, **whisper** (the bow barely touching, high over the fingerboard),
   **air only** (toneless), **ice** (fingers brushing over natural harmonics), **ricochet** (a dropped bow: every bounce comes sooner and softer than the last, until it lies still),

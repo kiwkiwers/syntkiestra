@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.22)
-project (syntkiestra VERSION 2.3.0 LANGUAGES C CXX)
+project (syntkiestra VERSION 2.4.0 LANGUAGES C CXX)
 
 set (CMAKE_CXX_STANDARD 17)
 # static C runtime on Windows: the plugin loads without the Visual C++ redistributable

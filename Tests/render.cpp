@@ -232,6 +232,18 @@ int main (int argc, char** argv)
         ev.push_back ({ 3.3, 0xF1, 0, 0 });   // harness: switch to the pluck setting below
         len = 8.0;
     }
+    else if (scen == "current")
+    {
+        // everything the synth page can do, one after the other while a chord is held: layers, the path between
+        // waves, harmonics that stretch, scatter and arrive, every filter, worn circuits, sections of their own
+        setP ("character", 1.0f); setP ("wspread", 0.6f); setP ("fsus", 0.4f); setP ("fatt", 0.4f); setP ("reso", 0.5f); setP ("fenv", 0.4f); setP ("cutoff", 0.6f);
+        for (int i = 0; i < 12; ++i)
+        {
+            ev.push_back ({ 0.1 + i * 1.0, 0xF5, (uint8_t) i, 0 });   // 0xF5: next set of synth settings (harness only)
+            if (i % 4 == 0) chord (0.2 + i * 1.0, 2.0 + i * 1.0, { 45, 52, 60, 64, 69 }); else if (i % 2 == 0) chord (0.2 + i * 1.0, 2.0 + i * 1.0, { 38, 50, 57, 64, 69 });
+        }
+        len = 13.5;
+    }
     else if (scen == "lifemax")
     {
         // every source of life at full, at the highest intensity
@@ -472,10 +484,11 @@ int main (int argc, char** argv)
         len = 13.0;
     }
     if (scen == "file")
-    {   // NOTES=<file>, one event per line: n <on> <off> <midi> <vel> | b <time> <semitones> | c <time> <cc> <value>
+    {   // NOTES=<file>, one event per line: n <on> <off> <midi> <vel> | b <time> <semitones> | c <time> <cc> <value> | p <time> <value> <setting>
         std::FILE* nf = std::fopen (std::getenv ("NOTES") ? std::getenv ("NOTES") : "", "r"); char k; double a1, a2; float a3 = 0, a4 = 90; char line[256]; len = 4.0;
         while (nf && std::fgets (line, sizeof line, nf))
         {
+            char id[64]; if (line[0] == 'p' && std::sscanf (line, "p %lf %lf %63s", &a1, &a2, id) == 3) { if (paramIndex (id) >= 0) at (a1, id, (float) a2); continue; }
             if (std::sscanf (line, "%c %lf %lf %f %f", &k, &a1, &a2, &a3, &a4) < 3) continue;
             if (k == 'n') { chord (a1, a2, { (int) a3 }, (int) a4); len = std::max (len, a2 + 3.0); }
             else if (k == 'b') { const int v = (int) std::clamp (8192.0 + a2 / 2.0 * 8191.0, 0.0, 16383.0); ev.push_back ({ a1, 0xE0, (uint8_t) (v & 127), (uint8_t) (v >> 7) }); }
@@ -525,6 +538,15 @@ int main (int argc, char** argv)
     e.pushSettings (st);
     if (const char* so = std::getenv ("SOLO")) { StageLayout lay; lay.solo[std::atoi (so)] = true; e.pushStage (lay); }
     Routes rt; rt.n = scen == "file" ? 0 : 1; rt.r[0] = { SRC_LFO1, paramIndex ("color"), 0.2f };   // (a file is played as it is: it may be measured)
+    if (const char* q = std::getenv ("ROUTES"))
+    {   // ROUTES="lfo1>cutoff:0.3;random>wpos:-0.5": what moves what, and how far
+        for (rt.n = 0; *q && rt.n < kMaxRoutes; )
+        {
+            char src[32], id[64]; float depth = 0.0f;
+            if (std::sscanf (q, "%31[^>]>%63[^:]:%f", src, id, &depth) == 3 && paramIndex (id) >= 0) rt.r[rt.n++] = { srcFromId (src), paramIndex (id), depth };
+            q += std::strcspn (q, ";"); if (*q == ';') ++q;
+        }
+    }
     e.pushRoutes (rt);
 
     std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
@@ -556,6 +578,18 @@ int main (int argc, char** argv)
             if (ev[ei].s == 0xF2) { e.setParam (paramIndex ("wmorph"), ev[ei].a / 127.0f); ++ei; continue; }
             if (ev[ei].s == 0xF4) { e.setParam (paramIndex ("tscale"), ev[ei].a); ++ei; continue; }
             if (ev[ei].s == 0xF3) { e.setParam (paramIndex ("world"), ev[ei].a); ++ei; continue; }
+            if (ev[ei].s == 0xF5)
+            {
+                static const std::vector<std::pair<const char*, float>> steps[12] {
+                    { { "synlay", 1 }, { "synpoint", 0.4f }, { "waveb", 8 }, { "wpos", 0.3f } }, { { "synlay", 3 }, { "ftype", 2 }, { "cutoff", 0.3f } },
+                    { { "synlay", 2 }, { "stretch", 0.8f }, { "ftype", 3 }, { "cutoff", 0.5f } }, { { "scatter", 0.7f }, { "ftype", 4 }, { "wave", 12 } },
+                    { { "synlay", 4 }, { "unfold", 0.3f }, { "ftype", 5 } }, { { "unfway", 2 }, { "stretch", 0.2f }, { "ftype", 6 }, { "reso", 0.9f } },
+                    { { "synlay", 5 }, { "unfway", 3 }, { "ftype", 1 }, { "age", 1.0f } }, { { "faults", 1.0f }, { "sag", 1.0f }, { "wave", 24 }, { "hm7", 1.0f } },
+                    { { "synlay", 0 }, { "stretch", 0.5f }, { "scatter", 0.0f }, { "unfold", 0.0f }, { "ftype", 0 } }, { { "sy_v1", 0.0f }, { "sy_vc", 0.0f }, { "wp_v2", 1.0f }, { "fc_va", 0.8f } },
+                    { { "character", 0.5f }, { "sy_v1", 1.0f }, { "fe_v1", 1.0f }, { "stretch", 1.0f } }, { { "stretch", 0.0f }, { "unfway", 1 }, { "unfold", 0.5f }, { "wave", 3 } } };
+                for (auto kv : steps[ev[ei].a % 12]) e.setParam (paramIndex (kv.first), kv.second);
+                ++ei; continue;
+            }
             if (ev[ei].s == 0xF1)
             {   // synth pluck: pulse wave, low cutoff opened by a fast filter envelope, eighth-note pulse figures
                 for (auto kv : std::initializer_list<std::pair<const char*, float>> { { "wave", 2.0f }, { "cutoff", 0.3f }, { "fenv", 0.8f }, { "fdecay", 0.3f }, { "reso", 0.5f },

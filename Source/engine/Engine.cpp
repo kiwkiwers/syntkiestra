@@ -19,6 +19,7 @@
 #include "Harmony.h"
 #include "Timbre.h"
 #include "World.h"
+#include "Synth.h"
 #include "Texture.h"
 #include "Pluck.h"
 #include "Tuning.h"
@@ -335,6 +336,7 @@ struct Engine::Impl
         bool strNew = false; int strTarget = -1000; double strStrike = -1.0, rollAt = -1.0, extraAt = -1.0; uint32_t rollN = 0; float strDb = 0.0f, strL = 0.0f, strR = 0.0f;
         // cached spectrum (recomputed every few blocks, or every block when it moves fast)
         float spec[kMaxPartials]; int specK = 0, specAge = 1000; float specF0 = 0.0f;
+        float ratio[kMaxPartials] {}; bool bent = false;      // where the harmonics are, when they aren't in their places
         float specLevelDb = 0.0f, specNoise = 1.0f, specVibScale = 1.0f, specRms = 0.0f;
         // bow or breath noise: level now and next, noises that don't pulse, how much it pulses, how long it rings, period
         // long notes: what this player does while the note is held (Texture.h); up to two things at once
@@ -351,6 +353,9 @@ struct Engine::Impl
     alignas (32) float ampDelta[kGroups][kMaxPartials][kLanes];
     alignas (32) float yG[kGroups][kCtl][kLanes];
     int groupK[kGroups] {};
+    // one oscillator for every harmonic, for groups in which they are out of place
+    alignas (32) float freeC[kGroups][kMaxPartials][kLanes] {}, freeS[kGroups][kMaxPartials][kLanes] {}, freeRC[kGroups][kMaxPartials][kLanes] {}, freeRS[kGroups][kMaxPartials][kLanes] {};
+    bool freeG[kGroups] {}; render::FreeFn freeFn = nullptr; float drawnRoot[kMaxPartials] {}, drawnFrom[synth::kDrawn] {}, mainsS = 0.0f; int synKinds = -1; double synSwitchMs = -1.0e9;
     int laneK[kSlots] {};     // partials of the last target (ampPrev is zero above this)
     int laneUse[kSlots] {};   // partials written to ampDelta last block (zero above this)
     float envT[2][3] {}; float randHzBlock = 1.0f;
@@ -466,7 +471,7 @@ struct Engine::Impl
         reseed();
         std::memset (ampPrev, 0, sizeof (ampPrev)); std::memset (ampDelta, 0, sizeof (ampDelta));
         for (int i = 0; i < kSlots; ++i) { oc[i] = 1.0f; os[i] = 0.0f; rc[i] = 1.0f; rs[i] = 0.0f; }
-        renderFn = render::select (true, &renderName);
+        renderFn = render::select (true, &renderName); freeFn = render::selectFree (true); synth::waves(); drawnFrom[0] = -1.0f;
     }
 
     // Every source of randomness back to its first value: rendering the same part twice gives the same audio.
@@ -515,7 +520,8 @@ struct Engine::Impl
         for (auto& sl : slots) sl = Slot();
         for (auto& st : strings) st.reset();
         std::memset (ampPrev, 0, sizeof (ampPrev)); std::memset (ampDelta, 0, sizeof (ampDelta));
-        for (int g = 0; g < kGroups; ++g) groupK[g] = 0;
+        for (int g = 0; g < kGroups; ++g) { groupK[g] = 0; freeG[g] = false; }
+        mainsS = 0.0f; synKinds = -1; synSwitchMs = -1.0e9;
         for (int i = 0; i < kSlots; ++i) laneK[i] = laneUse[i] = 0;
         bodies.reset();
         stage.reset(); reverb.clear();
@@ -1883,7 +1889,7 @@ struct Engine::Impl
             int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
             const float lowness = 1.0f - kSections[s].rank / 4.0f, chordF = clamp01 ((nHeld - 1) / 5.0f);
             const float weight = pe[WEIGHT];
-            const float lm = lifeMul() * (1.0f + 0.5f * orchAmt()) * (1.0f - 0.8f * synthAmt());
+            const float lm = lifeMul() * (1.0f + 0.5f * orchAmt()) * (1.0f - 0.8f * synthManner (s));
             P.delayMs = (fresh ? V.delayMs : 0.0f) + hashUnit (P.seed + 12) * human * 45.0f * lm * (1.0f - 0.7f * playFast) + weight * lm * (lowness * 35.0f + chordF * 25.0f);
             // loose unison: every desk has its own idea of when the note begins
             P.delayMs += pe[HETERO] * 85.0f * hashUnit (hash32 (V.srcOrder * 7919u + (uint32_t) (s * 31 + chair / 3) * 104729u)) * (1.0f - 0.8f * playFast);
@@ -1899,7 +1905,7 @@ struct Engine::Impl
         if (laneK[idx] == 0)
         {
             const float ph = kTwoPi * hashUnit (P.seed + 13);
-            oc[idx] = std::cos (ph); os[idx] = std::sin (ph);
+            oc[idx] = std::cos (ph); os[idx] = std::sin (ph); freeStart (idx);
         }
         P.ins = holds (s, chair, P.pitch); P.ins2 = -1; P.insX = 0.0f;
         P.lastTarget = V.sounding();
@@ -1919,6 +1925,41 @@ struct Engine::Impl
         laneUse[idx] = use; laneK[idx] = K;
     }
     void silenceLane (int idx) { writeLane (idx, nullptr, 0, 0.0f); }
+
+    // Players whose harmonics are out of place need an oscillator for each of them. A group of eight changes over while it sounds, and
+    // back once it is silent: by then its harmonics have lost their places for good
+    void freeStart (int idx)
+    {
+        const int g = group (idx), l = lane (idx); if (! freeG[g]) return;
+        float s0 = 0.0f, s1 = os[idx], c0 = 1.0f, c1 = oc[idx]; const float two = 2.0f * oc[idx];
+        for (int k = 0; k < kMaxPartials; ++k)
+        {
+            freeC[g][k][l] = c1; freeS[g][k][l] = s1; freeRC[g][k][l] = 1.0f; freeRS[g][k][l] = 0.0f;
+            const float c2 = two * c1 - c0, s2 = two * s1 - s0; c0 = c1; c1 = c2; s0 = s1; s1 = s2;
+        }
+    }
+    void freeGroup (int g)
+    {
+        if (freeG[g]) return;
+        freeG[g] = true;
+        for (int l = 0; l < kLanes; ++l)
+        {
+            const int i = g * kLanes + l; freeStart (i);
+            float c0 = 1.0f, c1 = rc[i], s0 = 0.0f, s1 = rs[i]; const float two = 2.0f * rc[i];
+            for (int k = 0; k < kMaxPartials; ++k) { freeRC[g][k][l] = c1; freeRS[g][k][l] = s1; const float c2 = two * c1 - c0, s2 = two * s1 - s0; c0 = c1; c1 = c2; s0 = s1; s1 = s2; }
+        }
+    }
+    void freeTurns (int idx, const Slot& P, int K, float f0, float apart)
+    {
+        alignas (32) float a[kMaxPartials]; const int g = group (idx), l = lane (idx), n = std::max (K, laneUse[idx]);
+        for (int k = 0; k < n; ++k) a[k] = P.bent ? P.ratio[std::min (k, std::max (0, P.specK - 1))] : (float) (k + 1);
+        if (P.bent && n > P.specK) { float r[kMaxPartials]; synth::ratios (synth::stretchPower (pe[STRETCH]), n, r); for (int k = P.specK; k < n; ++k) a[k] = r[k]; }
+        if (apart > 0.001f) synth::scatter (apart, nowMs, hash32 ((uint32_t) (P.sec * 31 + P.chair) + 0x5CA7u), n, a);
+        const float w = kTwoPi * f0 / sr; for (int k = 0; k < n; ++k) a[k] = std::min (3.0f, a[k] * w);
+        render::rotations (a, n, &freeRC[g][0][l], &freeRS[g][0][l]);
+    }
+    // A plucked seat only gets a wave beside its strings when it is asked for: by the section's own amount, or by sharing the note
+    bool pluckedSynth (int s) const { return ch (SYNLAY) != synth::BLEND || pe[kSyIndex[s]] > 0.501f; }
 
     // the plucked string of a section, between two instruments while morphing
     pluck::Def pluckDef (int s) const
@@ -2925,68 +2966,93 @@ struct Engine::Impl
     // Below the middle the orchestra is more of itself (more body, air, articulation, spread); above
     // it the players turn into synth voices: waveforms instead of instrument spectra, no bow or breath
     // noise, no body, clean starts, and a resonant filter with its own envelope.
-    float synthAmt() const { return clamp01 ((pe[CHARACTER] - 0.5f) * 2.0f); }
+    // How much of a section is synth: Character for everyone, and what the section adds to it or takes away
+    float synthAmt (int s) const { return clamp01 ((pe[CHARACTER] - 0.5f) * 2.0f + (pe[kSyIndex[s]] - 0.5f) * 2.0f); }
+    // How much of its behaviour is a synth's: no breath, no scrape, no crooked starts. A note that is only partly synth keeps most of the player
+    float synthManner (int s) const { return ch (SYNLAY) == synth::BLEND ? synthAmt (s) : 0.35f * synthAmt (s); }
     float orchAmt() const { return clamp01 ((0.5f - pe[CHARACTER]) * 2.0f); }
     float lifeMul() const { return synth::intensity (pe[INTENSITY]); }
 
-    static float waveAmp (int wave, int k)   // partial k = 1, 2, 3...
+    // What the synth does with one note: how much of it there is just now, and where
+    struct Voicing
     {
-        switch (wave)
-        {
-            case synth::SQUARE: return (k & 1) ? 1.0f / (float) k : 0.0f;
-            case synth::PULSE: return std::fabs (std::sin (kPi * (float) k * 0.25f)) * 1.41f / (float) k;
-            case synth::TRIANGLE: return (k & 1) ? 1.0f / (float) (k * k) : 0.0f;
-            case synth::ORGAN:
-            {
-                static const float bars[17] = { 0, 1.0f, 0.75f, 0.55f, 0.5f, 0, 0.3f, 0, 0.25f, 0, 0.12f, 0, 0.1f, 0, 0, 0, 0.06f };
-                return k < 17 ? bars[k] : 0.0f;
-            }
-            case synth::GLASS:
-            {
-                if (k == 1) return 1.0f;
-                if (k == 2) return 0.18f;
-                if (k == 3) return 0.42f;
-                if (k == 5) return 0.28f;
-                if (k == 7) return 0.18f;
-                if (k >= 9 && k <= 14) return 0.09f / (float) (k - 8);
-                return 0.0f;
-            }
-            default: return 1.0f / (float) k;   // saw
+        int layer = synth::BLEND; float amt = 0.0f, now = 0.0f, manner = 0.0f, splitHz = 0.0f;   // now: while one takes over from the other
+        float path = 0.0f, cut = 1.0f, cutOct = 0.0f, reso = 0.0f, env = 0.0f, follow = 0.5f, atk = 3.0f, dec = 100.0f, sus = 0.0f, rel = 100.0f;
+        float unfoldS = 0.0f, stretch = 0.0f, scatter = 0.0f; synth::Circuit circuit;
+    };
+    const float* waveRoot (int which) const { return which >= synth::kWaves ? drawnRoot : synth::waves().root[std::max (0, which)]; }
+
+    Voicing voicing (const Slot& P, int s, const float* src, float tBow)
+    {
+        Voicing Y; const float point = rt.value (SYNPOINT, p[SYNPOINT], src);
+        Y.layer = ch (SYNLAY); Y.amt = synthAmt (s);
+        if (rt.targets (kSyIndex[s])) Y.amt = clamp01 ((pe[CHARACTER] - 0.5f) * 2.0f + (rt.value (kSyIndex[s], p[kSyIndex[s]], src) - 0.5f) * 2.0f);
+        Y.now = Y.amt; Y.manner = Y.layer == synth::BLEND ? Y.amt : 0.35f * Y.amt;
+        if (Y.layer == synth::REAL_START || Y.layer == synth::SYNTH_START)
+        {   // tBow since the note began; a note joined to the last one is already half way there
+            const float T = synth::pointMs (point), x = smoothstep ((tBow + (P.soft ? 0.5f * T : 0.0f) - 0.12f * T) / T);
+            Y.now = Y.amt * (Y.layer == synth::REAL_START ? x : 1.0f - x); Y.manner = Y.now;
         }
+        else if (Y.layer == synth::REAL_LOWS || Y.layer == synth::SYNTH_LOWS) Y.splitHz = synth::pointHz (point);
+        const uint32_t seat = hash32 ((uint32_t) (s * 31 + P.chair) + 0x5EA7u);
+        if (pe[AGE] > 0.001f || pe[FAULTS] > 0.001f || pe[SAG] > 0.001f) Y.circuit = synth::circuit (seat, P.pitch, pe[AGE], pe[FAULTS], pe[SAG], mainsS, nowMs);
+        const float spread = rt.value (WSPREAD, p[WSPREAD], src);
+        Y.path = rt.value (WPOS, p[WPOS], src) + (rt.value (kWpIndex[s], p[kWpIndex[s]], src) - 0.5f) * 2.0f + Y.circuit.path;
+        if (spread > 0.001f)   // nobody at quite the same point, and nobody standing still there
+            Y.path += spread * (0.8f * (2.0f * hashUnit (seat + 3u) - 1.0f) + 0.25f * fastSinCycles ((float) std::fmod (nowMs / (7000.0 + 6000.0 * hashUnit (seat + 4u)) + hashUnit (seat + 5u), 1.0)));
+        Y.path = clamp01 (Y.path);
+        Y.cut = rt.value (CUTOFF, p[CUTOFF], src); Y.reso = clamp01 (rt.value (RESO, p[RESO], src) + Y.circuit.reso * (pe[RESO] > 0.0f ? 1.0f : 0.5f));
+        Y.env = clamp01 (rt.value (FENV, p[FENV], src) + (rt.value (kFeIndex[s], p[kFeIndex[s]], src) - 0.5f) * 2.0f);
+        Y.cutOct = (rt.value (kFcIndex[s], p[kFcIndex[s]], src) - 0.5f) * 8.0f; Y.follow = pe[FKEY];
+        Y.atk = synth::attackMs (rt.value (FATT, p[FATT], src)) * Y.circuit.time; Y.dec = synth::decayMs (rt.value (FDECAY, p[FDECAY], src)) * Y.circuit.time;
+        Y.sus = rt.value (FSUS, p[FSUS], src); Y.rel = synth::releaseMs (rt.value (FREL, p[FREL], src)) * Y.circuit.time;
+        Y.unfoldS = synth::unfoldS (rt.value (UNFOLD, p[UNFOLD], src)); Y.stretch = synth::stretchPower (rt.value (STRETCH, p[STRETCH], src)); Y.scatter = rt.value (SCATTER, p[SCATTER], src);
+        return Y;
     }
 
-    // Blends the instrument spectrum towards the waveform and runs it through the filter.
-    void shapeSynth (SpecOut& sp, float f0, const Slot& P, float tStroke, float sAmt)
+    // Lays the wave over, under or after the instrument, lets the harmonics arrive in turn, and filters what there is.
+    void shapeSynth (SpecOut& sp, float f0, const Slot& P, float tStroke, float tOn, const Voicing& Y, const float* ratio, bool onlyWave)
     {
-        const int K = sp.K;
-        if (sAmt > 0.001f)
+        const int K = sp.K; alignas (32) float w[kMaxPartials];
+        if (Y.amt > 0.001f)
         {
-            const int wave = std::clamp (ch (WAVE), 0, synth::kWaves - 1);
-            float pIn = 0.0f, pW = 0.0f, w[kMaxPartials];
-            for (int k = 0; k < K; ++k) { w[k] = waveAmp (wave, k + 1); pIn += sp.a[k] * sp.a[k]; pW += w[k] * w[k]; }
+            const float* a = waveRoot (ch (WAVE)); const float* b = waveRoot (ch (WAVEB));
+            const float pW = synth::between (a, b, Y.path, K, w);
+            float pIn = 0.0f; for (int k = 0; k < K; ++k) pIn += sp.a[k] * sp.a[k];
             const float norm = pW > 0.0f ? std::sqrt (pIn / pW) : 0.0f;
-            for (int k = 0; k < K; ++k) sp.a[k] = lerpf (sp.a[k], w[k] * norm, sAmt);
-            sp.noise *= 1.0f - sAmt;
+            if (onlyWave) for (int k = 0; k < K; ++k) sp.a[k] = w[k] * norm;   // beside a plucked string, which sounds by itself
+            else switch (Y.layer)
+            {
+                case synth::REAL_LOWS: case synth::SYNTH_LOWS:
+                {
+                    const float dir = Y.layer == synth::REAL_LOWS ? 1.0f : -1.0f, l0 = fastLog2 (f0 / Y.splitHz); const auto& L = logTable();
+                    for (int k = 0; k < K; ++k) sp.a[k] = lerpf (sp.a[k], w[k] * norm, Y.amt * smoothstep (0.5f + dir * (l0 + L.log2k[k + 1]) * 1.1f));
+                    break;
+                }
+                case synth::TOGETHER: { const float g = 1.0f / std::sqrt (1.0f + 0.7f * Y.amt * Y.amt); for (int k = 0; k < K; ++k) sp.a[k] = (sp.a[k] + w[k] * norm * Y.amt) * g; break; }
+                default: for (int k = 0; k < K; ++k) sp.a[k] = lerpf (sp.a[k], w[k] * norm, Y.now); break;
+            }
+            sp.noise *= 1.0f - (Y.layer == synth::BLEND ? Y.now : 0.0f);
         }
-        const float cut = pe[CUTOFF], env = pe[FENV];
-        if (cut > 0.995f && env < 0.001f) return;
-        // cutoff follows the key and the velocity; the envelope opens it at the start of each note or stroke
-        float fc = synth::cutoffHz (cut) * std::sqrt (std::max (0.25f, f0 / 261.6f)) * std::pow (2.0f, 1.5f * (P.velocity - 0.6f));
-        if (env > 0.001f)
+        if (Y.unfoldS > 0.0f)
         {
-            const float dec = synth::decayMs (pe[FDECAY]);
-            const float e = (tStroke < 3.0f ? tStroke / 3.0f : 1.0f) * fastExp (-std::max (0.0f, tStroke - 3.0f) / dec);
-            fc *= std::pow (2.0f, env * 7.0f * e);
+            const uint32_t who = hash32 ((uint32_t) (P.sec * 31 + P.chair) + 0xF01Du);
+            synth::unfold (ch (UNFWAY), 0.001f * tOn + (P.soft ? 0.3f * Y.unfoldS : 0.0f), Y.unfoldS * (0.88f + 0.24f * hashUnit (who + 1u)), who, K, sp.a);
         }
-        fc = std::min (fc, 0.49f * sr);
-        const float q = 0.707f + 9.0f * pe[RESO] * pe[RESO];
-        for (int k = 0; k < K; ++k)
-        {   // two cascaded 2-pole lowpasses (24 dB per octave), the second one resonant
-            const float r = (float) (k + 1) * f0 / fc, r2 = r * r;
-            const float h1 = 1.0f / std::sqrt ((1.0f - r2) * (1.0f - r2) + 2.0f * r2);
-            const float h2 = 1.0f / std::sqrt ((1.0f - r2) * (1.0f - r2) + r2 / (q * q));
-            sp.a[k] *= h1 * h2;
+        const int type = ch (FTYPE);
+        const bool open = Y.cut > 0.995f && Y.env < 0.001f && Y.cutOct > -0.01f && type != synth::VOWEL;
+        if (! open)
+        {   // the corner follows the key and the velocity; the envelope opens it at the start of each note or stroke
+            const float r = f0 / 261.6f, low = Y.follow <= 0.5f ? 0.25f : 0.25f * std::pow (0.2f, 2.0f * Y.follow - 1.0f);
+            float oct = 1.5f * (P.velocity - 0.6f) + Y.cutOct + Y.circuit.cut, e = 0.0f;
+            if (Y.env > 0.001f) e = Y.env * synth::envelope (tStroke, P.released ? (float) (nowMs - P.releaseMs) : -1.0f, Y.atk, Y.dec, Y.sus, Y.rel);
+            oct += (type == synth::HP24 ? -7.0f : 7.0f) * e;
+            const float fc = clampf (synth::cutoffHz (Y.cut) * std::pow (std::max (low, r), Y.follow) * std::pow (2.0f, oct), 12.0f, 0.49f * sr);
+            synth::filter (type, fc, Y.reso, clamp01 (Y.cut + 0.11f * oct) * 5.0f, ratio, f0, K, sp.a);
         }
+        if (Y.stretch <= 0.0f) return;   // what has wandered above the highest pitch there is
+        for (int k = K - 1; k >= 0; --k) { const float f = ratio[k] * f0 / sr; if (f < 0.42f) break; sp.a[k] *= 1.0f - smoothstep ((f - 0.42f) / 0.045f); }
+        while (sp.K > 1 && ratio[sp.K - 1] * f0 > 0.465f * sr) --sp.K;
     }
 
     // ------------------------------------------------------------ layers by dynamics (arranger off)
@@ -3414,6 +3480,14 @@ struct Engine::Impl
             sec[s].seatGain = kPlayerGain * kSecGain[s] * std::pow ((float) std::max (1, sec[s].seated), -0.35f);
         }
         const float swellT = conv::swellTimeS (pe[SWELLTIME]) * 1000.0f;
+        if (std::memcmp (drawnFrom, &p[HM0], sizeof drawnFrom) != 0) { std::memcpy (drawnFrom, &p[HM0], sizeof drawnFrom); synth::drawn (drawnFrom, drawnRoot); }
+        const int kinds = ch (SYNLAY) + 8 * ch (FTYPE) + 64 * ch (UNFWAY) + 256 * ch (WAVE) + 8192 * ch (WAVEB);
+        if (kinds != synKinds) { if (synKinds >= 0) synSwitchMs = nowMs; synKinds = kinds; }
+        const bool synSwitch = nowMs - synSwitchMs < 90.0;   // another wave or filter fades in, it doesn't jump
+        {   // how much current everybody draws together
+            float load = 0.0f; for (const auto& P : slots) if (P.active && P.started) load += P.loud;
+            load = std::min (1.5f, load / 16.0f); mainsS += (load - mainsS) * (1.0f - std::exp (-dt / (load > mainsS ? 45.0f : 420.0f)));
+        }
         const float vibDelay = conv::vibDelayMs (pe[VIBDELAY]);
         const float rangeDb = conv::rangeDb (pe[RANGE]);
         const float scoop = pe[SCOOP];
@@ -3460,6 +3534,7 @@ struct Engine::Impl
                     const float lowness = 1.0f - kSections[s].rank / 4.0f;
                     int nHeld = 0; for (auto& h : held) nHeld += h.live() ? 1 : 0;
                     float atk = conv::attackMs (rt.value (ATTACK, p[ATTACK], src));
+                    if (pe[AGE] > 0.001f) atk *= synth::circuit (hash32 ((uint32_t) (s * 31 + P.chair) + 0x5EA7u), P.pitch, pe[AGE], 0.0f, 0.0f, 0.0f, nowMs).attack;
                     if (ch (SHAPE) == 5 && V.id == P.voiceId && V.gesture) atk += conv::spreadMs (pe[SPREAD]);
                     atk += pe[WEIGHT] * (lowness * 180.0f + clamp01 ((nHeld - 1) / 5.0f) * 120.0f);
                     const float velAcc = pe[VEL] * (P.velocity - 0.6f) * 2.0f;
@@ -3670,7 +3745,8 @@ struct Engine::Impl
             // life: breath, drift, bow changes
             const double bph = S.breathPhase + kSections[s].rank * 0.13 + 0.08 * hashUnit (P.seed + 30);
             const float breathV = fastSinCycles ((float) (bph - std::floor (bph)));
-            const float LM = lifeMul(), sAmt = synthAmt(), oAmt = orchAmt();
+            const Voicing Y = voicing (P, s, src, tBow);
+            const float LM = lifeMul(), sAmt = Y.manner, oAmt = orchAmt();   // sAmt: how much of the player's manner is a synth's
             // above x1 the extra breath only dips (deeper, longer valleys between the swells), so a more
             // intense orchestra breathes harder without simply getting louder
             const float breathShape = breathV + (LM - 1.0f) * 0.5f * (breathV - 1.0f);
@@ -3933,7 +4009,7 @@ struct Engine::Impl
             float loudWaver = 0.0f; const float waver = model != nullptr && ! P.pluck && still > 0.0f ? still * (measured != nullptr ? 1.0f : 0.5f) * players::waver (model->life, nowMs, P.seed, loudWaver) : 0.0f;
             // a plucked string can only be pressed, so its vibrato goes up from the note
             const float vibP = S.wPl > 0.5f ? (vib + 1.0f) * vibDepth * vibScale : vib * vibDepth * vibScale;
-            const float cents = P.detune * ens * 9.0f * LM * (1.0f + 0.5f * oAmt) * H.spread + driftCents + vibP + ji + mo.cents + artCents + chorusC + jitN * H.rough * (measured != nullptr ? 0.0f : 1.0f) + waver;
+            const float cents = P.detune * ens * 9.0f * LM * (1.0f + 0.5f * oAmt) * H.spread + driftCents + vibP + ji + mo.cents + artCents + chorusC + Y.circuit.cents + jitN * H.rough * (measured != nullptr ? 0.0f : 1.0f) + waver;
             const float semis = tune.warp (P.pitch + bend + P.fall + mo.semis + cm.semis + riseSemis + orn + lnSemis) + cents * 0.01f;
             const float f0 = fastMidiToHz (semis, settings.a4);
             P.reedPh += (double) f0 * dt * 0.001; if (P.reedPh > 1.0e7) P.reedPh -= 1.0e7;
@@ -3962,7 +4038,7 @@ struct Engine::Impl
             // the spectrum moves slowly, so it is refreshed every few blocks unless something fast is happening
             const bool fast = tStroke < 200.0f || techW < 1.0f || (fam == STRINGS && (tIdx == tech::S_RICOCHET || tIdx == tech::S_ICE)) || (fam == BRASS && tIdx == tech::B_COLOUR) || (fam == WINDS && tIdx == tech::W_COLOUR) || (S.sordX > 0.0f && S.sordX < 1.0f) || (S.leadX > 0.0f && S.leadX < 1.0f) || (S.muteX < 1.0f && fam == BRASS) || P.pluck || riseSemis != 0.0f || P.touchA > 0.0f
                               || mo.semis != 0.0f || cm.moving || trMoves || P.ins2 >= 0 || std::fabs (orn) > 0.01f || (S.otX > 0.0f && std::fabs (S.otFocus - (float) S.otHarm) > 0.02f) || S.insX < 1.0f || P.roleX < 1.0f || buzz > 0.0f || std::fabs (f0 - P.specF0) > 0.02f * P.specF0
-                              || (pe[FENV] > 0.001f && tStroke < 5.0f * synth::decayMs (pe[FDECAY]));
+                              || (Y.env > 0.001f && tStroke < Y.atk + 5.0f * Y.dec) || synSwitch;
             const int interval = (P.released || env < 0.2f) ? 4 : offline || settings.quality == 2 ? 2 : 3;
             if (fast || ++P.specAge >= interval || P.specK == 0)
             {
@@ -3992,7 +4068,7 @@ struct Engine::Impl
                 pl.ins = P.ins; pl.ins2 = P.ins2; pl.insX = P.insX;
                 pl.role = P.role; pl.beat = (float) std::fmod (P.reedPh, 1.7307e6); pl.buzz = buzz;
                 if (P.role == world::R_CHORD) pl.shift -= 7.0f;   // the regulators are bigger pipes than the chanter
-                const float bodyAmt = pe[BODY] * (1.0f - sAmt) * (1.0f + 0.4f * oAmt);
+                const float bodyAmt = pe[BODY] * (1.0f - (Y.layer == synth::BLEND ? sAmt : 0.0f)) * (1.0f + 0.4f * oAmt);
                 playerSpectrum (in, s, pl, bodyAmt, specTmp);
                 if (P.roleX < 1.0f)
                 {
@@ -4026,7 +4102,9 @@ struct Engine::Impl
                     players::wander (model->life, nowMs, P.seed, (fam == STRINGS ? 1.0f + 0.9f * clamp01 ((tPos - 0.55f) * 2.5f) : 1.0f) * (fam == STRINGS ? 1.0f : clampf (1.5f - 0.92f * dyn, 0.6f, 1.5f)) * (0.45f + 1.4f * drift) * std::min (1.8f, 0.4f + 0.6f * LM) * (1.0f - sAmt) * (1.0f - 0.6f * H.steady), n, wd);
                     dbToGains (wd, wd, n); for (int k = 0; k < n; ++k) specTmp.a[k] *= wd[k];
                 }
-                shapeSynth (specTmp, f0, P, tStroke, sAmt);
+                synth::ratios (Y.stretch, specTmp.K, P.ratio); P.bent = Y.stretch != 0.0f;
+                shapeSynth (specTmp, f0, P, tStroke, tOn, Y, P.ratio, S.wPl > 0.5f && pluckedSynth (s));
+                if (synSwitch && P.specK > 0) { const float x = 1.0f - fastExp (-dt / 18.0f); for (int k = 0; k < specTmp.K; ++k) { const float was = k < P.specK ? P.spec[k] : 0.0f; specTmp.a[k] = was + (specTmp.a[k] - was) * x; } }
                 std::memcpy (P.spec, specTmp.a, sizeof (float) * (size_t) specTmp.K);
                 P.specK = specTmp.K; P.specF0 = f0; P.specAge = 0;
                 float pw = 0.0f; for (int k = 0; k < P.specK; ++k) pw += P.spec[k] * P.spec[k];
@@ -4041,6 +4119,7 @@ struct Engine::Impl
             float db = -rangeDb * fastPow (1.0f - dyn, 1.25f) + P.specLevelDb + breathDb + driftDb + H.boost * (dyn - 0.5f) + ornDb;
             if (H.steady > 0.0f)   // a bag or a bellows keeps the pressure where it is
                 db += H.steady * 0.88f * (rangeDb * (fastPow (1.0f - dyn, 1.25f) - 0.32f) - breathDb - driftDb - H.boost * (dyn - 0.5f));
+            db += Y.circuit.db;
             db += loudWaver * still * (fam == STRINGS ? 0.42f : 0.14f);
             if (P.role == world::R_CHORD) db -= 3.5f;
             if (s != SO) db -= 7.0f * pe[ROOMFOR] * soloPres;   // the orchestra makes room
@@ -4073,9 +4152,11 @@ struct Engine::Impl
             if (S.wPl > 0.0f || strings[idx].active)
             {
                 const float side = S.seatGain * level * zoneLayer * exprS * cm.am * trAmp;
-                pluckPlayer (idx, P, S, V, live, fig, tStroke, f0, dyn, tIdx, tAmt, tPos, rateN, db, side, blockN);
-                gain *= std::sqrt (std::max (0.0f, 1.0f - S.wPl));   // the part that isn't plucked
-                if (S.wPl > 0.999f) gain = 0.0f;
+                // a plucked string sounds by itself; the wave goes beside it
+                const float x = ! pluckedSynth (s) ? 0.0f : Y.layer == synth::BLEND || Y.layer == synth::REAL_START || Y.layer == synth::SYNTH_START ? Y.now : 0.5f * Y.amt;
+                pluckPlayer (idx, P, S, V, live, fig, tStroke, f0, dyn, tIdx, tAmt, tPos, rateN, db, side * std::sqrt (1.0f - x), blockN);
+                gain *= std::sqrt (std::max (0.0f, 1.0f - S.wPl * (1.0f - x)));   // the part that isn't plucked
+                if (S.wPl > 0.999f && x < 0.001f) gain = 0.0f;
             }
 
             // partial amplitudes, with brass rasp and the order partials arrive in at the start of a note
@@ -4132,6 +4213,8 @@ struct Engine::Impl
             writeLane (idx, specOut, K, gain);
             const float w = kTwoPi * std::min (f0, 0.45f * sr) / sr;
             rc[idx] = std::cos (w); rs[idx] = std::sin (w);
+            if (Y.stretch != 0.0f || Y.scatter > 0.001f) freeGroup (group (idx));
+            if (freeG[group (idx)]) freeTurns (idx, P, K, f0, Y.scatter);
 
             // stereo position within the section
             const float spread = kSecSpread[s] * (S.seated > 1 ? (float) P.chair / (float) (S.seated - 1) - 0.5f : 0.0f);
@@ -4176,7 +4259,7 @@ struct Engine::Impl
         {   // winds, brass and singers breathe in before a phrase they have seen coming
             auto& S = sec[s]; const int k = world::def (S.dom).kind;
             const bool lungs = S.seated > 0 && S.fam != STRINGS && k != world::K_FREEREED && k != world::K_PLUCKED && S.hab.breaths > 0.3f && S.hab.steady < 0.5f;
-            S.breathGT = lungs && inhale > 0.001f ? inhale * 0.015f * S.seatGain * std::sqrt ((float) S.seated) * conv::levelGain (pe[kLevelIndex[s]]) * std::min (1.6f, std::sqrt (air::amount (pe[AIR]))) * (1.0f - synthAmt()) * exprS : 0.0f;
+            S.breathGT = lungs && inhale > 0.001f ? inhale * 0.015f * S.seatGain * std::sqrt ((float) S.seated) * conv::levelGain (pe[kLevelIndex[s]]) * std::min (1.6f, std::sqrt (air::amount (pe[AIR]))) * (1.0f - synthManner (s)) * exprS : 0.0f;
         }
         for (int g = 0; g < kGroups; ++g)
         {
@@ -4213,7 +4296,7 @@ struct Engine::Impl
     void sectionBody (int s)
     {
         auto& S = sec[s];
-        const float amount = pe[BODY] * (1.0f - synthAmt()) * (1.0f + 0.4f * orchAmt());
+        const float amount = pe[BODY] * (1.0f - (ch (SYNLAY) == synth::BLEND ? synthAmt (s) : 0.0f)) * (1.0f + 0.4f * orchAmt());
         float key = amount * 10.0f + s * 1000.0f + sr * 0.001f;
         const auto& mx = S.mix;
         for (int i = 0; i < mx.n; ++i) key += std::round (mx.w[i] * 200.0f) * 0.37f * (float) (mx.id[i] * mx.id[i] + 1);
@@ -4285,8 +4368,17 @@ struct Engine::Impl
         for (int g = 0; g < kGroups; ++g)
         {
             const int K = groupK[g];
-            if (K <= 0) continue;
-            renderFn (&ampPrev[g][0][0], &ampDelta[g][0][0], oc + g * kLanes, os + g * kLanes, rc + g * kLanes, rs + g * kLanes, K, n, &yG[g][0][0]);
+            if (K <= 0) { freeG[g] = false; continue; }
+            if (freeG[g])
+            {
+                freeFn (&ampPrev[g][0][0], &ampDelta[g][0][0], &freeC[g][0][0], &freeS[g][0][0], &freeRC[g][0][0], &freeRS[g][0][0], K, n, &yG[g][0][0]);
+                for (int l = g * kLanes; l < (g + 1) * kLanes; ++l)
+                {   // the notes themselves go on turning, for the noise that beats with them
+                    float c = oc[l], t = os[l]; for (int i = 0; i < n; ++i) { const float nc = c * rc[l] - t * rs[l]; t = t * rc[l] + c * rs[l]; c = nc; }
+                    const float m = 1.5f - 0.5f * (c * c + t * t); oc[l] = c * m; os[l] = t * m;
+                }
+            }
+            else renderFn (&ampPrev[g][0][0], &ampDelta[g][0][0], oc + g * kLanes, os + g * kLanes, rc + g * kLanes, rs + g * kLanes, K, n, &yG[g][0][0]);
             float* Am = &ampPrev[g][0][0];
             const float* D = &ampDelta[g][0][0];
             for (int k = 0; k < K * kLanes; ++k) { Am[k] += D[k]; if (std::fabs (Am[k]) < 1.0e-9f) Am[k] = 0.0f; }
