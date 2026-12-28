@@ -470,6 +470,21 @@ int main (int argc, char** argv)
         ev.push_back ({ 6.0, 0xF3, 2, 0 }); ev.push_back ({ 6.6, 0xF3, 1, 0 }); ev.push_back ({ 6.7, 0xF3, 2, 0 }); ev.push_back ({ 7.6, 0xF3, 0, 0 });
         len = 11.0;
     }
+    if (scen == "byhand")
+    {   // an empty stage: players sit down, change and leave while notes are held, with the arranger off and on. A guqin slides along
+        static const char* ids[9] = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" }; const uint8_t nobody = (uint8_t) (world::NOBODY + 1);
+        for (auto s : ids) setP ((std::string ("in_") + s).c_str(), nobody);
+        setP ("arranger", 1); setP ("layers", 0); setP ("size", 0.12f); setP ("idiom", 0.8f);
+        auto seat = [&] (double t, int s, int id) { ev.push_back ({ t, 0xF6, (uint8_t) s, (uint8_t) (id + 1) }); };
+        chord (0.1, 1.0, { 60, 67 }); chord (1.1, 3.0, { 48, 55, 64 });
+        seat (1.5, V1, world::GUQIN); seat (2.2, WW, world::DIZI);
+        lines (3.2, { { 60, 45 }, { 62, 45 }, { 64, 50 }, { 67, 50 }, { 69, 48 }, { 67, 48 }, { 64, 45 }, { 62, 43 }, { 60, 36 } }, 0.5);
+        seat (4.0, LB, world::BASS); seat (5.4, WW, world::NOBODY); seat (6.4, V1, world::NOBODY); seat (6.4, CB, world::SYMPHONIC - 1);
+        ev.push_back ({ 8.0, 0xF6, 200, 0 }); chord (8.0, 10.0, { 36, 48, 55, 64, 71 });
+        seat (8.8, V1, world::GUQIN); seat (9.2, TP, world::ERHU); chord (10.1, 12.0, { 24, 101 });
+        for (auto s : { 0, 1, 2, 3, 4, 5, 6, 7, 8 }) seat (11.4, s, world::NOBODY);
+        len = 13.5;
+    }
     if (scen == "looseunison")
     {
         setP ("world", 1); setP ("hetero", 0.9f); setP ("size", 0.6f); setP ("arranger", 1); setP ("zones", 2);
@@ -577,6 +592,7 @@ int main (int argc, char** argv)
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }
+            if (ev[ei].s == 0xF6) { if (ev[ei].a > 9) e.setParam (paramIndex ("arranger"), ev[ei].b); else e.setParam (kInIndex[ev[ei].a], ev[ei].b); ++ei; continue; }
             if (ev[ei].s == 0xF2) { e.setParam (paramIndex ("wmorph"), ev[ei].a / 127.0f); ++ei; continue; }
             if (ev[ei].s == 0xF4) { e.setParam (paramIndex ("tscale"), ev[ei].a); ++ei; continue; }
             if (ev[ei].s == 0xF3) { e.setParam (paramIndex ("world"), ev[ei].a); ++ei; continue; }

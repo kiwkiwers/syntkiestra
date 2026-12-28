@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.6.0
+
+An empty stage to build your own orchestra on, a guqin, and many instruments measured again, this time from recordings of real players.
+
+New
+- **Blank**, the first preset: nobody on the stage, nothing switched on, a little room. Click a seat and choose who sits there. **Nobody** in the list of
+  instruments empties a seat in any other sound. As soon as one seat is empty, everyone you have seated plays at any size and over the whole range of the
+  instrument, and one harp, lute, piano or accordion is enough for a chord.
+- **Guqin**, the seven-string zither. It is plucked once and the left hand goes on: connected notes slide along the string that still rings, notes
+  begin on their way up or down, and it has four kinds of vibrato. The seven lowest notes of its tuning are open strings and ring longest. Harmonics
+  on the tech page sound like small bells.
+- Seven presets: blank, pine and stream, seven strings, snow on pine, silk and bamboo, vespers, palace gate.
+
+Measured again
+- **Ruan, suona, taepyeongso, piri and ajaeng**: tone, noise, starts and vibrato. All five were too dull. Haegeum, xiao, guan, gaohu and zhonghu came along
+  with them.
+- **Vibrato** of erhu, haegeum, piri, taepyeongso and suona is slower, opens gradually, and differs from note to note.
+- **Erhu**: slides take as long as real ones and are slower on the way down. New trills, quick shakes, dips and extra bow turns, and four kinds of vibrato.
+- **Dizi**: tone, grace notes from a third to a sixth above, quick runs over the finger holes, faster trills and flutter tongue.
+- **Choirs**: the vowels of sopranos, altos, tenors and basses follow nineteen trained singers. Every singer has their own voice, lands a little beside
+  the note and is never quite still.
+- **Portative organ**: real pipes, with the strong octave they have, and no two alike.
+
+Because of this, projects that use these instruments sound different. All others sound the same as before.
+
 ## 2.5.0
 
 Three new ensembles with eighteen instruments. All of them can also sit in any other orchestra, be the soloist, or lend their parts to the workshop.

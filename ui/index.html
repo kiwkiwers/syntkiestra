@@ -343,6 +343,7 @@ select.field option,select.field optgroup{background:var(--panel);color:var(--in
     </dl></div>
     <div><h3><i class="dot" style="--c:var(--c4)"></i>Stage</h3><dl>
       <dt>Size</dt><dd>Seats players, from soloists to a full tutti. Winds and brass join as it grows.</dd>
+      <dt>Blank</dt><dd>The first preset is an empty stage. Click a seat and choose who sits there, then save it as your own. In any other sound, Nobody in the list of instruments empties a seat. From then on everyone who is left plays at any Size.</dd>
       <dt>Players page</dt><dd>Choose the orchestra, or click a seat in the list for a single instrument. Right-clicking a section on the stage does the same.</dd>
       <dt>Singers</dt><dd>Choirs sing the vowel set on the tone page. On an MPE keyboard, Slide opens and closes it for each note.</dd>
       <dt>Drones</dt><dd>With pipes, bagpipe, gajdy or hurdy-gurdy on stage, a low key holds the drones and your top note is the tune.</dd>
@@ -425,7 +426,7 @@ const SECTIONS=[
  {id:'lb',name:'Low brass',short:'Low br',fam:'brs',lo:28,hi:70,chairs:4,rank:.6},
  {id:'so',name:'Soloist',short:'Solo',fam:'str',lo:28,hi:100,chairs:3,rank:4}];
 const ORCH9=SECTIONS.slice(0,9);   // the orchestra; the tenth is the soloist in front of it
-const soloOn=()=>V('soloist')>0,seats=()=>soloOn()?SECTIONS:ORCH9;
+const soloOn=()=>V('soloist')>0&&V('in_so')!==NOBODY+1,seats=()=>soloOn()?SECTIONS:ORCH9;
 SECTIONS.forEach(s=>s.col=SECCOL[s.id]);
 const S=Object.fromEntries(SECTIONS.map(s=>[s.id,s]));
 // [left angle, right angle, inner radius, outer radius]; 180 is far left from the audience
@@ -561,25 +562,37 @@ INS.push(['Upright piano','Piano','Parlour','pluck','str','An old upright, measu
  ['Kaval','Kaval','Carpathian','flute','wnd','The long shepherd\'s flute, blown across its edge. The lowest notes speak with their octave.'],
  ['Fujara','Fujara','Carpathian','flute','wnd','The Slovak shepherd\'s bass flute, taller than most people. Style sends notes tumbling down through its overtones.'],
  ['Gajdy','Gajdy','Carpathian','reed','wnd','The mountain bagpipe, with single reeds and three drones. Hold a low key for the drones and play the tune on top.'],
- ['Cimbalom','Cimb','Carpathian','pluck','str','Hammers on strings, four or five to a note. Style keeps long notes alive with a tremolo of both sticks.']);
+ ['Cimbalom','Cimb','Carpathian','pluck','str','Hammers on strings, four or five to a note. Style keeps long notes alive with a tremolo of both sticks.'],
+ ['Guqin','Guqin','Chinese','pluck','str','The seven-string zither of the scholars, quiet and deep. The right hand plucks once and the left hand goes on: play legato and the finger slides to the next note on the string that still rings. Harmonics on the tech page ring like small bells.'],
+ ['Nobody','Empty','','none','str','An empty seat. As soon as one seat is empty, the orchestra is yours: whoever you put in the other seats plays, however small Size is.']);
+const NOBODY=INS.length-1;
 const isOwn=k=>k>=OWN0&&k<OWN0+8;
 // for drawing: harmonics, body and vibrato of every instrument, as [dB per octave, even harmonics, first harmonic, bow or plucking point, vibrato in cents, its speed, its delay, scoop, body from 80 Hz in quarter octaves]
-const SHAPE=[[-6,0,0,0,24,5.5,1,0,'66666666666666666666666666666666'],[-5.6,0,0,0.085,72,6.1,0.75,0.75,'oqrtuxz12456666634zz2324zyvutoia'],[-6,0,0,0.09,80,5.8,0.8,0.85,'oqrtuxz12456666634zz2324zyvutoia'],[-6.2,0,0,0.095,64,5.4,0.9,0.7,'oqrtuxz12456666634zz2324zyvutoia'],[-6.2,0,0,0.11,42,5.2,1,0.4,'34556666455432321yxxxxuspmjfcYTS'],[-6,0,0,0.11,26,5.8,1,0.3,'110zyy0123546450y121245444444433'],[-6,0,0,0.145,50,5.4,1.2,0.5,'vuvwy0zz0z0zzzywwvxz012356666544'],[-6,0,0,0.17,20,5.4,1,0.2,'44544664644532221zxxxwxxxyyz0011'],[-11.5,-6.5,0,0,18,5.4,0.8,0.4,'mmmmmnnooooooooooppqruz465zuvuni'],[-13,-4,0,0,20,4.7,0.9,0.55,'666666666666666665554321zyvtqooo'],[-5.4,0,0,0,1.5,5,1.5,0,'yyy012334555654422456641ywspkhbY'],[-4,0,0,0,62,5.6,0.7,0.8,'jjjjjkmnpqsuwy1342z05651uojdZTOO'],[-5.6,-9,0,0,60,5.2,0.8,0.85,'11123445566665432456530wtplidYVV'],[-6.4,0,0,0.12,42,5.3,1,0.6,'yz0234665355364243zyyyuspmkgdaWU'],[-6.4,0,0,0.13,26,4.8,1.2,0.3,'6666556534542110ywvusqolifcZVTTT'],[-6,0,0,0.17,46,5.2,1.2,0.5,'001255464543321zxwwwwy0134455555'],[-10.5,-2.5,0,0,36,5,0.7,0.6,'1111111222233333333333566630wttt'],[-6.5,-3,0,0,28,5,1,0.5,'0234455666654310zywvsqolifbXUUUU'],[-7.5,0,0,0,12,5,1.5,0.5,'xyz0011345642z0yvsssxzwqnjgbWTTT'],[-7.8,0,0,0,140,5.1,1,0.8,'wwwxyz00123566452xvx263wspkhcXUU'],[-5.2,0,0,0,34,5.7,0.9,0.1,'rrqpppqqrstvz6331qkikqnegdZWTNHF'],[-5.3,0,0,0,32,5.5,0.95,0.1,'rrqqpqqqrsux2624xokinnmcaXTQMHBA'],[-5.6,0,0,0,34,5.5,1,0.12,'nnnoooopqsuz6zy2smjm2xgXKHDAAAAA'],[-5.7,0,0,0,28,5.2,1.1,0.1,'qqqrrrsstwz65123snnt6vbPIFBAAAAA'],[-6.1,0,0,0,9,5.6,1.2,0.08,'rrqpopppqqstw2614wnjhnlocZVSPJEC'],[-4.6,0,0,0,7,5.6,1.4,0.55,'noqrsstuvx160vttxumjn2ulaXTQNHCA'],[-5.7,0,0,0.09,12,5.6,1.3,0.35,'rrrrsv041366335322256630xtqmhdXU'],[-6,0,0,0.1,8,5.3,1.4,0.1,'vvvwz45446665443323442zwtqmifbWU'],[-6,0,0,0.14,10,4.8,1.4,0.45,'z13456666555334310yyxutqolhfcYUS'],[-6,0,0,0.1,11,5.1,1.3,0.1,'233445566662ywvuurmrqokhgbXSQMKK'],[-10,-2,0,0,8,5,1.2,0.3,'3333333445566666666654320yvtqmjj'],[-7,-1,0,0,12,5,1.2,0.45,'zzzzz1234566665421zyvtqmkgcXVVVV'],[-6.5,0,0,0,8,5,1.3,0.4,'wwwxy0123456666655421zxtqnifaVTT'],[-6,0,0,0.23,6,5,1.2,0,'4445655656544321z0zyzzzz00111222'],[-5.6,0,0,0.11,34,5.4,1.1,0.9,'pqsuwy02356654565313440xuqmjfZUU'],[-6.2,0,0,0.12,26,5.2,1.1,0.7,'z12344566665554320yz0ywtplieaVTT'],[-12,-2.5,0,0,24,5,1,0.8,'5555556666666666554433210xwtpljj'],[-4.2,0,0,0,30,5.6,0.9,0.8,'kkkklmoprttuvxy02660urokhbYUSSSS'],[-4.5,2,0,0,1,5,1.5,0,'wxyz0231z146664423032zwtsoeZUUUU'],[-6,0,0,0.09,38,5.2,1.2,0.4,'10123446444454655666655433222222'],[-6,0,0,0.1,22,5.2,1.2,0.5,'xxy02335656464444432222222111122'],[-6,0,0,0.38,0,5,1,0,'rqqqqqrsux0246644210zyxxwwwwwxyy'],[-9,0,0,0,26,5.2,0.9,0.65,'xxxxxyz023456666544321zywuspljjj'],[-6,-9,0,0,40,4.9,0.9,0.75,'1123445555466420xvsqomjgcaXTQPPP'],[-3.8,0,0,0,26,5.6,1,0.55,'llllllmoqrtvwz1356544662xrmhaZZZ'],[-5.9,0,0,0.11,30,5.5,1,0.75,'ttttwy0346664465302330xuqmjfaWUU'],[-5.9,0,0,0.12,26,5.6,1,0.7,'sssvxz235666454232000ywsplieaVTT'],[-6,0,0,0.12,24,5,1.1,0.65,'3455666545643342100yxuspnkfcZVRQ'],[-6,0,0,0.135,26,5.4,1,0.45,'454456555655453100yyyyxyyzzzz011'],[-6,0,0,0.1,8,5.4,1,0.1,'0yyz1244455655454444444544444333'],[-5.9,0,0,0.1,11,5.4,1.6,0.45,'nnnnpz564141zyxy0yxxwvsojcXSOIFF'],[-8,1.5,0,0,11,4.9,1.5,0.35,'2222222345566666651zwuspnjfbaaaa'],[-8,-2,7,0,13,5.2,1.5,0.35,'6666666666666666666655431zxuqnnn'],[-8.5,-1,5,0,14,4.9,1.4,0.6,'6666666666666666666655431zxuqnnn'],[-6,0,0,0,13,5.4,1.7,0.4,'qqqqqqqqrrssttvy001562vqmhbUTTTT'],[-5.6,-1,0,0,0,5,1,0,'vvvwz112344455565456653zwsoieYUU'],[-4.6,0,0,0,0,5,1,0,'wwyz356665432zvz222yutupnljWOHHH'],[-6,0,0,0.28,0,5,1,0,'22235555565555544444455555555544'],[-6,0,0,0.42,0,5,1,0,'33456566555655433210000zz0000122'],[-6,0,0,0.15,6,5.4,1.2,0.1,'22233644445443332233444443333333'],[-6,0,0,0.1,5,5.4,1.2,0.1,'wvuvxyy133465656545445431zzyyyzz'],[-5.4,0,0,0,6,5.2,1.6,0.4,'pppppppqqrtw160z6snmxpmjWTPMJDAA'],[-5.4,0,0,0.13,95,4.1,1.3,0.8,'nnnnnqsuvxz1420036623200smhcXUUU'],[-5.6,0,0,0.12,82,4.1,1.4,0.6,'23456666545543454300zxvrplheaWSS'],[-6,0,0,0.16,75,4.5,1.3,0.5,'334465555656566664310zyxxxxxyz00'],[-6,0,0,0.09,70,4.2,1.3,0.5,'44465565656555454332100zzyyyz001'],[-6,-2,0,0,60,4.6,1.4,0.7,'666666666666653220xrnmokkkjhdaWW'],[-8.5,-2,5,0,40,4.6,1.4,0.6,'666666666666666665554321zyvtqooo'],[-5,-7,0,0,78,4.5,1.3,0.8,'zzzz0233444555444566652zwsokeYXX'],[-4,0,0,0,85,4.8,1.1,0.75,'kkkkkklnpqsuwy1343225651wpkdZUPO'],[-4.8,0,0,0,100,4.4,1.4,0.85,'lmnopppqqrtw16114tpr62qbSPLIFAAA'],[-6,0,0,0.11,5,5,1.6,0.15,'y01234566666644532111xvrokheZUSS'],[-5.6,0,0,0.12,6,5.2,1.5,0.2,'rrrrsuwy02466655533332zwsojgbWSS'],[-5.2,0,0,0.08,4,5.5,1.5,0,'y0023445566556666556663zwsnkfZVU'],[-6,-11,9,0,4,4.6,1.6,0.1,'66666666666665431011231zysohcXWW'],[-4.4,0,0,0,9,5.4,1.3,0.3,'pppppqstuwxz135665446653ypjcXRLK'],[-5.4,-10,0,0,0,5,1,0,'11234555555555555666666665430vss'],[-5.3,0,0,0,2,5.4,1.5,0,'xxyzzz00124454366666222ywqnaTMMM'],[-8.5,-3,4,0,0,5,1,0,'66666666666666666554220xwtplllll'],[-6,0,0,0.075,0,5,1,0,'10yyz012345556566665666665554444'],[-6,0,0,0.17,10,5.4,1.2,0.1,'4444466566565443221000zzzzzz0112'],[-6,0,0,0.32,0,5,1,0,'22234556556565666665554322111122'],[-5.8,0,0,0,5,5.2,1.6,0.08,'qqqrrrsstwz65123snnt6vbPIFBAAAAA'],[-6,-1.8,-7,0,30,5.7,1,0.12,'mnpqrtuy003642330yy01110xtrnlkhh'],[-6,-0.4,-6.5,0,28,5.4,1.1,0.12,'efginv15566531000110z0wvsomiihff'],[-6,-1.6,-7.1,0,28,5.2,1.1,0.12,'3566555565113310zxxxwusomlifbZVV'],[-6,-0.6,-0.1,0,16,4.8,1.3,0.1,'4564342zy11yxwx0zzupqmjihhhebaXX'],[-6,-3.1,0.9,0,14,5,1.1,0.1,'tuvwyz12456666543210wrpmjgedbZXX'],[-6,-0.5,-4.3,0,16,5.1,1.1,0.1,'ijlmopqrx000002565ytrssrnicZYZZZ'],[-6,-5.1,-1.8,0,2,5,1.4,0.1,'pqsuvwz35653zvvx0yvssqpmkfbZYZZZ'],[-6,-2.5,-7.9,0,9,4.9,1.2,0.1,'hptuvvvxz256630usnkhcbaZUSUVUOLL'],[-6,2.9,5.6,0,3,4.8,1.3,0.14,'QSUdlsy112564zwtqmjgcZWUQNKGECAA'],[-6,0,-0.6,0,11,5.3,1.2,0.14,'tuwxz023444455556530zxtqmkhfbWTT'],[-6,0.4,-2.2,0,8,4.9,1.3,0.16,'ttuvwy0125656641xvsoligeaWTRPMKK'],[-6,-0.9,5.1,0,3,4.6,1.3,0.12,'ty01256423440xtqpmigfdbZXWVTSRPP'],...Array(8).fill(null),
- [-9,0,0,0.12,0,5,1,0,'4456666565655544433211000zzzz012'],[-13,0,0,0.12,0,5,1,0,'4456666565655544433211000zzzz012'],[-13,-3,9,0,58,5.7,0.6,0.85,'55555556566555565654565455645655'],[-4.65,0,16.9,0,0,5,1,0,'rsuvwxyz1235563zvtmkihdcdecedcZY'],[-7,0,3,0,26,5,0.9,0.4,'wyz11234445566666554421zxtplgcYY'],[-8,-1,2,0,62,5.9,0.7,1,'uwxz1223445566654310zvsokgaURQRR'],[-6.2,0,0,0,0,5,1,0,'xyz01334556666666666665431zvslfe'],[-5.05,0,-4.63,0,0,5.8,1,0,'stvwxy023421z12103566662voiebXVU'],[-5.52,0,-8.56,0,0,5,1,0,'y344650xyyxyzwyxzz020vsrokebZWTS'],[-7.05,0,-1.88,0,0,5,1,0,'stuwxyz0256644654320xwvsmeZVURON'],[-8.62,0,-3.54,0,0,5,1,0,'efghijkmpqsvy2464vsxzzxvtvtojfcb'],[-5.5,0,0,0.09,9,5.8,1.8,0.5,'lollnx062221xzzxy10650vrplfaVQLK'],[-5.7,0,0,0.09,3,5.4,2,0.15,'suxwv1012123612602zz0zuqlrecYROO'],[-5.9,0,0,0.1,3,5,2,0.15,'z232642130z0yz0wztrurtoljaUUTOLK'],[-8.6,1,0,0,24,5,1.1,0.5,'zz1yz242264466655566431zxsqojgcc'],[-4.26,0,15,0,10,4.5,1.3,0.2,'vwx036652zywwwxvusnkgecaXURQPONN'],[-4.9,-7.5,0,0,3,5.6,1.5,0.1,'uwuvuwxx023121524566231ytpjdYRLK'],[-6,0,0,0.115,0,5,1,0,'xwy014464655555655543322100zz001']];
+const SHAPE=[[-6,0,0,0,24,5.5,1,0,'66666666666666666666666666666666'],[-5.27,0,1.79,0.085,70,4.7,0.45,0.42,'abbdegghkmv31yxtty46umoqprgieecb'],[-5.27,0,1.79,0.09,76,4.4,0.45,0.45,'ddfhkkllmx310zvwy66vpsrpsjlhgcZZ'],[-5.37,0,1.83,0.095,62,4.1,0.55,0.4,'fhjjmmlry330yvx264trsrrpkkjgdZYY'],[-6.2,0,0,0.11,42,5.2,1,0.4,'34556666455432321yxxxxuspmjfcYTS'],[-6,0,0,0.11,26,5.8,1,0.3,'110zyy0123546450y121245444444433'],[-6,0,0,0.145,50,5.4,1.2,0.5,'vuvwy0zz0z0zzzywwvxz012356666544'],[-6,0,0,0.16,20,5.4,1,0.2,'spsvvwxxyzz0yvz30yy36431zxvttvxx'],[-4.52,-6.5,8.04,0,34,5.7,0.8,0.15,'oprstuvxyz0y056446650012200xssrq'],[-7.04,-4,1.22,0,29,4.3,0.9,0.55,'yz1234564214652zywuroliggebZYVRS'],[-5.4,0,0,0,1.5,5,1.5,0,'yyy012334555654422456641ywspkhbY'],[-4.27,0,-7.98,0,46,4.7,0.7,0.8,'ooqqttuwxvvxxz1344566311zvstsojl'],[-5.21,-9,21.9,0,52,4.1,0.8,0.85,'ijklnpspkpx353z36331460zvopkkged'],[-6.4,0,0,0.12,42,5.3,1,0.6,'yz0234665355364243zyyyuspmkgdaWU'],[-6.4,0,0,0.13,26,4.8,1.2,0.3,'6666556534542110ywvusqolifcZVTTT'],[-6,0,0,0.17,46,5.2,1.2,0.5,'001255464543321zxwwwwy0134455555'],[-10.5,-2.5,0,0,36,5,0.7,0.6,'1111111222233333333333566630wttt'],[-6.5,-3,0,0,28,5,1,0.5,'0234455666654310zywvsqolifbXUUUU'],[-7.5,0,0,0,12,5,1.5,0.5,'xyz0011345642z0yvsssxzwqnjgbWTTT'],[-7.8,0,0,0,140,5.1,1,0.8,'wwwxyz00123566452xvx263wspkhcXUU'],[-5.2,0,0,0,34,5.7,0.9,0.1,'rrqpppqqrstvz6331qkikqnegdZWTNHF'],[-5.3,0,0,0,32,5.5,0.95,0.1,'rrqqpqqqrsux2624xokinnmcaXTQMHBA'],[-5.6,0,0,0,34,5.5,1,0.12,'nnnoooopqsuz6zy2smjm2xgXKHDAAAAA'],[-5.7,0,0,0,28,5.2,1.1,0.1,'qqqrrrsstwz65123snnt6vbPIFBAAAAA'],[-6.1,0,0,0,9,5.6,1.2,0.08,'rrqpopppqqstw2614wnjhnlocZVSPJEC'],[-4.6,0,0,0,7,5.6,1.4,0.55,'noqrsstuvx160vttxumjn2ulaXTQNHCA'],[-5.7,0,0,0.09,12,5.6,1.3,0.35,'rrrrsv041366335322256630xtqmhdXU'],[-6,0,0,0.1,8,5.3,1.4,0.1,'vvvwz45446665443323442zwtqmifbWU'],[-6,0,0,0.14,10,4.8,1.4,0.45,'z13456666555334310yyxutqolhfcYUS'],[-6,0,0,0.1,11,5.1,1.3,0.1,'233445566662ywvuurmrqokhgbXSQMKK'],[-10,-2,0,0,8,5,1.2,0.3,'3333333445566666666654320yvtqmjj'],[-7,-1,0,0,12,5,1.2,0.45,'zzzzz1234566665421zyvtqmkgcXVVVV'],[-6.5,0,0,0,8,5,1.3,0.4,'wwwxy0123456666655421zxtqnifaVTT'],[-6,0,0,0.23,6,5,1.2,0,'4445655656544321z0zyzzzz00111222'],[-5.6,0,0,0.11,34,5.4,1.1,0.9,'pqsuwy02356654565313440xuqmjfZUU'],[-6.2,0,0,0.12,26,5.2,1.1,0.7,'z12344566665554320yz0ywtplieaVTT'],[-12,-2.5,0,0,24,5,1,0.8,'5555556666666666554433210xwtpljj'],[-4.2,0,0,0,30,5.6,0.9,0.8,'kkkklmoprttuvxy02660urokhbYUSSSS'],[-4.5,2,0,0,1,5,1.5,0,'wxyz0231z146664423032zwtsoeZUUUU'],[-6,0,0,0.09,38,5.2,1.2,0.4,'10123446444454655666655433222222'],[-6,0,0,0.1,22,5.2,1.2,0.5,'xxy02335656464444432222222111122'],[-6,0,0,0.38,0,5,1,0,'rqqqqqrsux0246644210zyxxwwwwwxyy'],[-9,0,0,0,26,5.2,0.9,0.65,'xxxxxyz023456666544321zywuspljjj'],[-6,-9,0,0,40,4.9,0.9,0.75,'1123445555466420xvsqomjgcaXTQPPP'],[-3.8,0,0,0,26,5.6,1,0.55,'llllllmoqrtvwz1356544662xrmhaZZZ'],[-5.9,0,0,0.11,30,5.5,1,0.75,'ttttwy0346664465302330xuqmjfaWUU'],[-5.9,0,0,0.12,26,5.6,1,0.7,'sssvxz235666454232000ywsplieaVTT'],[-6,0,0,0.12,24,5,1.1,0.65,'3455666545643342100yxuspnkfcZVRQ'],[-6,0,0,0.135,26,5.4,1,0.45,'454456555655453100yyyyxyyzzzz011'],[-6,0,0,0.1,8,5.4,1,0.1,'0yyz1244455655454444444544444333'],[-5.9,0,0,0.1,11,5.4,1.6,0.45,'nnnnpz564141zyxy0yxxwvsojcXSOIFF'],[-8,1.5,0,0,11,4.9,1.5,0.35,'2222222345566666651zwuspnjfbaaaa'],[-8,-2,7,0,13,5.2,1.5,0.35,'6666666666666666666655431zxuqnnn'],[-8.5,-1,5,0,14,4.9,1.4,0.6,'6666666666666666666655431zxuqnnn'],[-6,0,0,0,13,5.4,1.7,0.4,'qqqqqqqqrrssttvy001562vqmhbUTTTT'],[-5.6,-1,0,0,0,5,1,0,'vvvwz112344455565456653zwsoieYUU'],[-4.6,0,0,0,0,5,1,0,'wwyz356665432zvz222yutupnljWOHHH'],[-6,0,0,0.28,0,5,1,0,'22235555565555544444455555555544'],[-6,0,0,0.42,0,5,1,0,'33456566555655433210000zz0000122'],[-6,0,0,0.15,6,5.4,1.2,0.1,'22233644445443332233444443333333'],[-6,0,0,0.1,5,5.4,1.2,0.1,'wvuvxyy133465656545445431zzyyyzz'],[-5.4,0,0,0,6,5.2,1.6,0.4,'pppppppqqrtw160z6snmxpmjWTPMJDAA'],[-4.28,0,1.87,0.13,48,3.5,1.3,0.8,'PQSUXXYachmtvtsu063zxyyxtqusolii'],[-5.58,0,-9.61,0.12,26,4.7,1.4,0.6,'44640y0236542144631221zyzwvttplk'],[-6,0,0,0.16,75,4.5,1.3,0.5,'334465555656566664310zyxxxxxyz00'],[-6,0,0,0.09,70,4.2,1.3,0.5,'44465565656555454332100zzyyyz001'],[-6,-2,0,0,60,4.6,1.4,0.7,'666666666666653220xrnmokkkjhdaWW'],[-8.5,-2,5,0,40,4.6,1.4,0.6,'666666666666666665554321zyvtqooo'],[-5.81,-7,1.73,0,128,3.9,1.3,0.8,'qrttvwyyyxxyy244200245666232zwts'],[-5.71,0,-2.2,0,54,4.4,1.1,0.75,'fgiiklmnopqsppvz3455211354642zwv'],[-4.8,0,0,0,100,4.4,1.4,0.85,'lmnopppqqrtw16114tpr62qbSPLIFAAA'],[-6,0,0,0.11,5,5,1.6,0.15,'y01234566666644532111xvrokheZUSS'],[-5.6,0,0,0.12,6,5.2,1.5,0.2,'rrrrsuwy02466655533332zwsojgbWSS'],[-5.2,0,0,0.08,4,5.5,1.5,0,'y0023445566556666556663zwsnkfZVU'],[-6,-11,9,0,4,4.6,1.6,0.1,'66666666666665431011231zysohcXWW'],[-4.4,0,0,0,9,5.4,1.3,0.3,'pppppqstuwxz135665446653ypjcXRLK'],[-5.4,-10,0,0,0,5,1,0,'11234555555555555666666665430vss'],[-5.3,0,0,0,2,5.4,1.5,0,'xxyzzz00124454366666222ywqnaTMMM'],[-6.23,-3,-13.5,0,0,5,1,0,'353561trssrnkjhfabXVTPNJHGEBAAAA'],[-6,0,0,0.075,0,5,1,0,'10yyz012345556566665666665554444'],[-6,0,0,0.17,10,5.4,1.2,0.1,'4444466566565443221000zzzzzz0112'],[-6,0,0,0.32,0,5,1,0,'22234556556565666665554322111122'],[-5.8,0,0,0,5,5.2,1.6,0.08,'qqqrrrsstwz65123snnt6vbPIFBAAAAA'],[-6,-1.8,-7,0,30,5.7,1,0.12,'mnpqrtuy003642330yy01110xtrnlkhh'],[-6,-0.4,-6.5,0,28,5.4,1.1,0.12,'efginv15566531000110z0wvsomiihff'],[-6,-1.6,-7.1,0,28,5.2,1.1,0.12,'3566555565113310zxxxwusomlifbZVV'],[-6,-0.6,-0.1,0,16,4.8,1.3,0.1,'4564342zy11yxwx0zzupqmjihhhebaXX'],[-6,-3.1,0.9,0,14,5,1.1,0.1,'tuvwyz12456666543210wrpmjgedbZXX'],[-6,-0.5,-4.3,0,16,5.1,1.1,0.1,'ijlmopqrx000002565ytrssrnicZYZZZ'],[-6,-5.1,-1.8,0,2,5,1.4,0.1,'pqsuvwz35653zvvx0yvssqpmkfbZYZZZ'],[-6,-2.5,-7.9,0,9,4.9,1.2,0.1,'hptuvvvxz256630usnkhcbaZUSUVUOLL'],[-6,2.9,5.6,0,3,4.8,1.3,0.14,'QSUdlsy112564zwtqmjgcZWUQNKGECAA'],[-6,0,-0.6,0,11,5.3,1.2,0.14,'tuwxz023444455556530zxtqmkhfbWTT'],[-6,0.4,-2.2,0,8,4.9,1.3,0.16,'ttuvwy0125656641xvsoligeaWTRPMKK'],[-6,-0.9,5.1,0,3,4.6,1.3,0.12,'ty01256423440xtqpmigfdbZXWVTSRPP'],...Array(8).fill(null),
+ [-9,0,0,0.12,0,5,1,0,'4456666565655544433211000zzzz012'],[-13,0,0,0.12,0,5,1,0,'4456666565655544433211000zzzz012'],[-13,-3,9,0,58,5.7,0.6,0.85,'55555556566555565654565455645655'],[-4.65,0,16.9,0,0,5,1,0,'rsuvwxyz1235563zvtmkihdcdecedcZY'],[-7,0,3,0,26,5,0.9,0.4,'wyz11234445566666554421zxtplgcYY'],[-8,-1,2,0,62,5.9,0.7,1,'uwxz1223445566654310zvsokgaURQRR'],[-6.2,0,0,0,0,5,1,0,'xyz01334556666666666665431zvslfe'],[-5.05,0,-4.63,0,0,5.8,1,0,'stvwxy023421z12103566662voiebXVU'],[-5.52,0,-8.56,0,0,5,1,0,'y344650xyyxyzwyxzz020vsrokebZWTS'],[-7.05,0,-1.88,0,0,5,1,0,'stuwxyz0256644654320xwvsmeZVURON'],[-8.62,0,-3.54,0,0,5,1,0,'efghijkmpqsvy2464vsxzzxvtvtojfcb'],[-5.5,0,0,0.09,9,5.8,1.8,0.5,'lollnx062221xzzxy10650vrplfaVQLK'],[-5.7,0,0,0.09,3,5.4,2,0.15,'suxwv1012123612602zz0zuqlrecYROO'],[-5.9,0,0,0.1,3,5,2,0.15,'z232642130z0yz0wztrurtoljaUUTOLK'],[-8.6,1,0,0,24,5,1.1,0.5,'zz1yz242264466655566431zxsqojgcc'],[-4.26,0,15,0,10,4.5,1.3,0.2,'vwx036652zywwwxvusnkgecaXURQPONN'],[-4.9,-7.5,0,0,3,5.6,1.5,0.1,'uwuvuwxx023121524566231ytpjdYRLK'],[-6,0,0,0.115,0,5,1,0,'xwy014464655555655543322100zz001'],[-6,0,0,0.12,20,1.8,1,0,'0z01223556664334432210zzzzzzz012'],[-6,0,0,0,24,5.5,1,0,'66666666666666666666666666666666']];
 const SHC='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
+// how far every instrument goes, lowest and highest note (engine: world::reach)
+const REACH=[0,0,67,98,62,93,55,84,36,76,45,93,38,91,43,84,66,98,62,86,55,90,62,93,52,79,41,79,28,62,43,91,62,93,41,76,36,62,53,81,60,84,53,77,48,72,40,64,60,84,55,79,57,93,48,88,45,76,38,79,67,98,57,81,52,79,41,88,48,79,48,79,52,83,60,86,41,84,48,88,43,84,43,67,57,86,54,76,60,86,62,91,55,88,40,76,36,77,45,93,55,93,62,91,74,98,62,86,62,86,55,91,53,93,43,93,28,100,43,88,48,88,53,77,56,88,36,69,36,86,34,76,58,93,67,93,56,77,62,86,43,70,43,81,55,86,55,86,60,93,60,86,48,76,62,81,60,91,55,96,36,81,43,91,43,67,55,100,48,91,36,81,28,64,60,98,58,91,50,93,34,74,34,77,52,86,40,77,26,62,36,96,36,96,36,96,36,96,36,96,36,96,36,96,36,96,28,96,28,96,57,96,55,98,36,96,43,88,36,96,55,89,31,65,55,89,48,80,55,91,48,76,33,62,50,88,43,79,60,79,36,93,36,88,48,84];
+// one player plays chords on these (engine: world::chordal)
+const CHORDAL=new Set([5,6,7,10,15,33,38,39,40,41,48,49,55,56,57,58,59,60,64,65,78,79,80,81,103,104,106,109,110,111,112,113,120,121]);
 const WSEAT=[[0,0,0,0,0,0,0,0,0,0],[2,2,3,4,4,8,10,11,5,2],[13,13,13,14,14,16,18,19,15,13],[20,21,22,23,23,24,22,20,23,20],[25,25,25,25,23,25,25,25,23,25],[26,27,28,29,29,30,31,32,33,26],[34,34,35,35,41,36,38,37,39,36],[45,46,47,47,47,42,43,49,48,43],[50,50,55,0,0,51,54,52,57,53],[62,62,63,63,63,66,68,64,65,62],[71,72,73,71,71,74,78,75,81,71],[0,0,0,0,0,106,38,107,104,105],[110,109,109,111,107,112,107,108,113,108],[114,114,115,116,116,117,118,119,120,117]];
 const INSO=['As the orchestra',...INS.map(x=>x[0])];
 let own={slots:Array(8).fill(null),taught:[]};   // saved with the project
 const ownOf=k=>k>=OWN0?own.slots[k-OWN0]:null,taughtOf=p=>typeof p==='string'?own.taught[+p.slice(1)]:null;
 const partOf=(k,w)=>{const o=ownOf(k);return o?(typeof o[w]==='number'?o[w]:-1):k};   // whose string, body or habits instrument k has
-const insSide=(id,b)=>{const v=V((b?'im_':'in_')+id);return v?v-1:WSEAT[V(b?'world2':'world')][SIX[id]]};
+const nobodyIn=id=>V('in_'+id)===NOBODY+1;
+// one empty seat makes it an orchestra put together by hand: everyone who is there plays, as far as the instrument goes
+const byHand=()=>ORCH9.some(x=>nobodyIn(x.id));
+const reachOf=(s,hi)=>{const k=s.id!=='so'&&byHand()?insSide(s.id,0):0;return k&&k!==NOBODY?REACH[2*k+hi]:hi?s.hi:s.lo},loOf=s=>reachOf(s,0),hiOf=s=>reachOf(s,1);
+const zoneOf=s=>s.id!=='so'&&byHand()&&insSide(s.id,0)?[loOf(s),hiOf(s)]:ZONE[s.id];
+const insSide=(id,b)=>{if(nobodyIn(id))return NOBODY;const v=V((b?'im_':'in_')+id);if(b&&v===NOBODY+1)return insSide(id,0);return v?v-1:WSEAT[V(b?'world2':'world')][SIX[id]]};
 const insDom=id=>insSide(id,V('wmorph')>=.5);
 const insOf=id=>{const k=insDom(id);return k?INS[k]:null};
-const insFam=id=>{const k=insOf(id);return k?k[4]:S[id].fam};
+const insFam=id=>{const k=insOf(id);return k&&!nobodyIn(id)?k[4]:S[id].fam};
 const insKind=id=>insOf(id)?.[3]||'orch';
-const lab=s=>{const k=insDom(s.id);if(!k||s.id==='so')return s.short;let n=0;for(const x of SECTIONS){if(x.id===s.id)break;if(insDom(x.id)===k)n++}return INS[k][1]+[' ',' II',' III',' IV',' V',' VI',' VII',' VIII',' IX'][n].trimEnd()};
-const full=s=>{const k=insOf(s.id);return k?(s.id==='so'?'Solo '+k[0].toLowerCase():k[0]):s.name};
+const lab=s=>{const k=insDom(s.id);if(!k||s.id==='so')return s.short;if(k===NOBODY)return'Empty';let n=0;for(const x of SECTIONS){if(x.id===s.id)break;if(insDom(x.id)===k)n++}return INS[k][1]+[' ',' II',' III',' IV',' V',' VI',' VII',' VIII',' IX'][n].trimEnd()};
+const full=s=>{const k=insOf(s.id);return nobodyIn(s.id)?'Empty seat':k?(s.id==='so'?'Solo '+k[0].toLowerCase():k[0]):s.name};
 const anyThroat=()=>seats().some(s=>partOf(insDom(s.id),'src')===18);
 const throat=k=>k>=20&&k<=25||k===61||k===70||k===82,sings=id=>{const k=insDom(id);return isOwn(k)?throat(partOf(k,'body'))&&insKind(id)!=='pluck':throat(k)},anySung=()=>seats().some(s=>sings(s.id)),anyBuzz=()=>seats().some(s=>[39,40,41,73,81].includes(partOf(insDom(s.id),'src'))),hasDrone=id=>[54,73,77,119].includes(partOf(insDom(id),'src')),anyDrone=()=>seats().some(s=>hasDrone(s.id));
 const isOndes=id=>partOf(insDom(id),'src')===107,DRAW=['Pure wave','Triangle','Gambe','Bright saw','Thin pulse'],drawFmt=v=>{const x=clamp(v)*4,a=Math.min(3,Math.floor(x)),q=Math.round((x-a)*100);return q<12?DRAW[a]:q>88?DRAW[a+1]:DRAW[a]+' to '+DRAW[a+1].toLowerCase()};
@@ -947,21 +960,25 @@ const ZONE={v1:[67,100],v2:[60,93],va:[48,66],vc:[36,59],cb:[28,47],ww:[57,96],b
 const LAYER_IN={v1:0,v2:0,va:0,vc:0,cb:0,ww:.34,br:.48,tp:.68,lb:.6};
 const direct=()=>V('arranger')===1;
 function inOrch(s){if(s.id==='so')return false;const f=s.fam;switch(V('orch')){case 1:return f==='str';case 2:return f==='wnd';case 3:return f==='brs';case 4:return f!=='brs';case 5:return f==='str'||s.id==='br';case 6:return f!=='wnd';default:return true}}
-function zoneW(s,n){if(n<s.lo||n>s.hi)return 0;const[lo,hi]=ZONE[s.id],ss=t=>{t=clamp(t);return t*t*(3-2*t)};return n<lo?ss((n-(lo-4))/4):n>hi?1-ss((n-hi)/4):1}
+function zoneW(s,n){if(n<loOf(s)||n>hiOf(s))return 0;const[lo,hi]=zoneOf(s),ss=t=>{t=clamp(t);return t*t*(3-2*t)};return n<lo?ss((n-(lo-4))/4):n>hi?1-ss((n-hi)/4):1}
 const splitNote=()=>36+Math.round(V('split')*48);
 function directArrange(notes){
  const out={},cand={},zones=V('zones'),sp=splitNote();
  for(const n of notes){const w={};let best=0;
-  for(const s of SECTIONS){if(!inOrch(s)||!seatedNow(s)||n<s.lo||n>s.hi)continue;
+  for(const s of SECTIONS){if(!inOrch(s)||!seatedNow(s)||n<loOf(s)||n>hiOf(s))continue;
    if(zones===2)w[s.id]=1;else{if(zones===1&&!!SPLITLOW[s.id]!==(n<sp))continue;w[s.id]=zoneW(s,n)}best=Math.max(best,w[s.id])}
-  if(best<.3){let bs=null,bd=1e9;for(const s of SECTIONS){if(!inOrch(s)||!seatedNow(s)||n<s.lo||n>s.hi)continue;const[lo,hi]=ZONE[s.id],d=n<lo?lo-n:n>hi?n-hi:0;if(d<bd){bd=d;bs=s.id}}if(bs)w[bs]=1}
+  if(best<.3){let bs=null,bd=1e9;for(const s of SECTIONS){if(!inOrch(s)||!seatedNow(s)||n<loOf(s)||n>hiOf(s))continue;const[lo,hi]=zoneOf(s),d=n<lo?lo-n:n>hi?n-hi:0;if(d<bd){bd=d;bs=s.id}}if(bs)w[bs]=1;
+   else if(byHand()){let bm=null;bd=1e9;for(const s of ORCH9){const m=inOrch(s)&&seatedNow(s)?fitR(s,n):null;if(m!=null&&Math.abs(m-n)<bd){bd=Math.abs(m-n);bs=s.id;bm=m}}   // nobody goes that far: the nearest one takes it in its own octave
+    if(bs&&!(cand[bs]||[]).some(x=>x[0]===bm)&&!notes.includes(bm))(cand[bs]||(cand[bs]=[])).push([bm,1])}}
   for(const id in w)if(w[id]>.02)(cand[id]||(cand[id]=[])).push([n,w[id]])}
- for(const id in cand){const s=S[id],mid=(ZONE[id][0]+ZONE[id][1])/2,cap=Math.max(1,Math.min(DIVCAP[id],seatedNow(s)));
+ for(const id in cand){const s=S[id],z=zoneOf(s),mid=(z[0]+z[1])/2,cap=Math.max(1,Math.min(DIVCAP[id],seatedNow(s)));
   out[id]=cand[id].sort((a,b)=>a[1]!==b[1]?b[1]-a[1]:Math.abs(a[0]-mid)-Math.abs(b[0]-mid)).slice(0,cap).map(x=>x[0]).sort((a,b)=>a-b)}
  return out}
 function secUp(s){
  if(s.id==='so')return soloOn();
+ if(nobodyIn(s.id))return false;
  if(direct())return inOrch(s);
+ if(byHand())return true;
  if(insDom(s.id)>=50&&V('size')>.25)return true;
  const kd=insKind(s.id);if(kd==='pluck'&&V('size')>.3||kd==='voice'&&V('size')>.42)return true;   // plucked players and singers sit in early
  if(!famOn(s.fam))return false;const sz=V('size'),y=O('style');
@@ -1011,18 +1028,27 @@ const Host={
 let hostDirty=false;
 
 /* ---------- Arranger (mirrors what the engine will do, so the stage can show it) ---------- */
-function fitR(s,n){while(n<s.lo)n+=12;while(n>s.hi)n-=12;return n>=s.lo?n:null}
+function fitR(s,n){const lo=loOf(s),hi=hiOf(s);while(n<lo)n+=12;while(n>hi)n-=12;return n>=lo?n:null}
 const DIVCAP={v1:4,v2:4,va:3,vc:3,cb:2,ww:3,br:4,tp:3,lb:4,so:1};
 function seatedNow(s){
  if(!secUp(s))return 0;let n=playersFor(s);const lim=Math.min(+prefs.limit||64,64),tot=seatedFor(V('size'));
- return tot>lim?Math.max(1,Math.floor(n*lim/tot)):n}
+ n=tot>lim?Math.max(1,Math.floor(n*lim/tot)):n;return Math.max(n,handsFor(s))}
+const handsFor=s=>s.id!=='so'&&byHand()&&CHORDAL.has(insSide(s.id,0))?Math.min(DIVCAP[s.id],s.chairs):0;   // a chair for every note of the chord
 const capOf=id=>Math.max(1,Math.min(DIVCAP[id],seatedNow(S[id])));
 function arrange(notes){
+ const out=arrangeSeats(notes);if(!byHand())return out;
+ // with only some of the seats taken, nobody sits idle and no note of the chord is lost
+ const here=ORCH9.filter(s=>!nobodyIn(s.id)),mid=s=>loOf(s)+hiOf(s),give=(s,m)=>{const a=out[s.id]||(out[s.id]=[]);if(m!=null&&!a.includes(m)&&a.length<capOf(s.id))a.push(m)};
+ for(const s of here){if(out[s.id]?.length)continue;if(CHORDAL.has(insSide(s.id,0))){for(const n of notes)give(s,fitR(s,n));continue}let b=null,bd=1e9;for(const n of notes){const m=fitR(s,n);if(m!=null&&Math.abs(2*m-mid(s))<bd){bd=Math.abs(2*m-mid(s));b=m}}if(b!=null)give(s,b)}
+ for(const n of notes){if(ORCH9.some(s=>(out[s.id]||[]).some(m=>(m-n)%12===0)))continue;let bs=null,bm=null,bc=99,bd=1e9;
+  for(const s of here){const m=fitR(s,n),c=(out[s.id]||[]).length;if(m==null||c>=capOf(s.id))continue;const d=Math.abs(m-n)*4+Math.abs(2*m-mid(s));if(c<bc||c===bc&&d<bd){bs=s;bm=m;bc=c;bd=d}}if(bs)give(bs,bm)}
+ return out}
+function arrangeSeats(notes){
  const out={},k=notes.length,hi=notes[k-1];
  const mode=O('mode'),style=O('style'),voi=O('voicing'),dbl=V('double'),sz=V('size');
  const add=(id,n)=>{const s=S[id];if(!secUp(s))return;const m=fitR(s,n);if(m==null)return;const a=out[id]||(out[id]=[]);if(!a.includes(m)&&a.length<capOf(id))a.push(m)};
  const octUp=style!=='Chamber'&&style!=='Minimal'&&dbl>.55&&sz>.45;
- if(mode==='Tutti'){for(const s of ORCH9)for(const n of notes)if(n>=s.lo&&n<=s.hi)add(s.id,n);return out}
+ if(mode==='Tutti'){for(const s of ORCH9)for(const n of notes)if(n>=loOf(s)&&n<=hiOf(s))add(s.id,n);return out}
  if(style==='Minimal'){const order=['v1','v2','va','vc','cb'];[...notes].reverse().forEach((n,i)=>{if(i<order.length)add(order[i],n)});if(k<order.length)add('cb',notes[0]);return out}
  if(mode==='Split'){
   const L=notes.filter(n=>n<60),Hh=notes.filter(n=>n>=60),lows=L.length?L:[notes[0]],highs=Hh.length?Hh:[hi];
@@ -1105,9 +1131,9 @@ function rearrange(reshuffle){
  // like the engine: a section changes its part only when it gets a note you just played
  const fresh=new Set(notes.filter(n=>!prevNotes.has(n))),live=new Set(notes);prevNotes=live;
  if(!dir&&!reshuffle&&!engLive())for(const s of ORCH9){const w=out[s.id]||[];if(w.some(n=>fresh.has(n)))continue;out[s.id]=voices[s.id].map(v=>Math.round(v.res?v.res.to:v.t)).filter(n=>live.has(n)||notes.some(m=>(m-n)%12===0))}
- if(!dir&&notes.length&&O('pedal')==='On'){if(pedalNote==null)pedalNote=fitR(S.cb,notes[0]);if(pedalNote!=null)out.cb=[pedalNote]}
+ if(!dir&&notes.length&&O('pedal')==='On'&&!nobodyIn('cb')){if(pedalNote==null)pedalNote=fitR(S.cb,notes[0]);if(pedalNote!=null)out.cb=[pedalNote]}
  const cs=dir?null:CTRSEC[V('ctr')];
- if(cs&&notes.length&&secUp(S[cs])){const s=S[cs],ch=new Set(notes.map(pcOf)),c0=Math.round((s.lo+s.hi)/2)-3;let n=c0;for(let d=0;d<12;d++){if(ch.has(pcOf(c0-d))){n=c0-d;break}if(ch.has(pcOf(c0+d))){n=c0+d;break}}out[cs]=[n]}
+ if(cs&&notes.length&&secUp(S[cs])){const s=S[cs],ch=new Set(notes.map(pcOf)),c0=Math.round((loOf(s)+hiOf(s))/2)-3;let n=c0;for(let d=0;d<12;d++){if(ch.has(pcOf(c0-d))){n=c0-d;break}if(ch.has(pcOf(c0+d))){n=c0+d;break}}out[cs]=[n]}
  if(!notes.length)pedalNote=null;
  const silent=SECTIONS.every(s=>!voices[s.id].length), del=silent&&notes.length?delays(false):null;
  if(del){lastOnset=now;ripples.push({id:null,t:now})}
@@ -1177,7 +1203,7 @@ function layoutChairs(){
   rows.forEach((rad,ri)=>{const k=cnt[ri];for(let j=0;j<k;j++){const a=(a0-(j+.5)*(a0-a1)/k)*Math.PI/180,tx=CX+Math.cos(a)*rad*R*EX,ty=CY-Math.sin(a)*rad*R;sx+=tx;sy+=ty;nw.push({s,i:idx++,tx,ty,ph:r()*6.28,jx:r()*6.28,jy:r()*6.28,off:r()})}});
   s.cx=sx/n;s.cy=sy/n;
  }
- nw.forEach((c,k)=>{const o=old[k];c.x=o?o.x:c.tx;c.y=o?o.y:c.ty;c.sv=o?o.sv:(secUp(c.s)&&c.i<playersFor(c.s)?1:0)});
+ nw.forEach((c,k)=>{const o=old[k];c.x=o?o.x:c.tx;c.y=o?o.y:c.ty;c.sv=o?o.sv:(secUp(c.s)&&c.i<Math.max(playersFor(c.s),handsFor(c.s))?1:0)});
  chairs=nw;
 }
 function labelPos(s){if(s.id==='so'){const p=soloXY();return{x:clamp(p.x,30,SW-30),y:p.y+20}}const g=geo[s.id],m=(g[0]+g[1])/2*Math.PI/180,r=g[3]+.055;return{x:clamp(CX+Math.cos(m)*r*R*EX,34,SW-30),y:CY-Math.sin(m)*r*R}}
@@ -1221,11 +1247,11 @@ function drawStage(now,dt){
  const km=1-Math.exp(-dt/(sdrag?.h?.t==='S'?30:120));
  let lit=0;
  for(const ch of chairs){
-  const s=ch.s,id=s.id,want=secUp(s)&&ch.i<playersFor(s)?1:0;if(id==='so'&&!want&&ch.sv<.02){ch.sv=0;ch.x=ch.tx;ch.y=ch.ty;continue}
+  const s=ch.s,id=s.id,want=secUp(s)&&ch.i<Math.max(playersFor(s),handsFor(s))?1:0;if(id==='so'&&!want&&ch.sv<.02){ch.sv=0;ch.x=ch.tx;ch.y=ch.ty;continue}
   ch.x+=(ch.tx-ch.x)*km;ch.y+=(ch.ty-ch.y)*km;
   ch.sv+=(want-ch.sv)*(mo?1-Math.exp(-dt/(90+ch.i*45)):1);
   const dimF=fs&&fs!==id?.3:1;
-  c.fillStyle=OFFC;if(ch.sv<.98&&id!=='so')sq(c,ch.x,ch.y,4);
+  const vac=id!=='so'&&nobodyIn(id);c.fillStyle=vac&&hoverSec===id?rgba(s.col,.75):OFFC;if(ch.sv<.98&&id!=='so')sq(c,ch.x,ch.y,vac&&hoverSec===id?5:4);
   if(ch.sv<.02)continue;
   const ln=lineOf(ch),a=(audible(id)?1:.3)*dimF,col=ln>0?LINEC[id][ln]:s.col,sv=ease(ch.sv);
   const x=ch.x+Math.sin(now*.0007+ch.jx)*dr*1.8*mo,y=ch.y+Math.cos(now*.00061+ch.jy)*dr*1.8*mo;
@@ -1245,7 +1271,7 @@ function drawStage(now,dt){
   const w=c.measureText(lab(s)).width,x0=p.x-(w+12)/2;
   c.globalAlpha=dimL?.45:1;
   c.fillStyle=!on||mute?DOTOFF:s.col;c.beginPath();c.arc(x0+3.5,p.y,3.5,0,7);c.fill();
-  c.fillStyle=!on||mute?'#6d7174':st.solo[s.id]?s.col:sel||act?INK:'#a7aaad';c.fillText(lab(s),x0+12,p.y+.5);
+  c.fillStyle=hoverSec===s.id&&nobodyIn(s.id)?INK:!on||mute?'#6d7174':st.solo[s.id]?s.col:sel||act?INK:'#a7aaad';c.fillText(lab(s),x0+12,p.y+.5);
   if(mute)c.fillRect(x0+12,p.y,w,1);
   if(sel){c.fillStyle=INK;c.fillRect(x0+12,p.y+9,w,1)}
   c.globalAlpha=1;
@@ -1261,7 +1287,7 @@ function drawStage(now,dt){
 }
 function drawLegend(c){
  const KN={bow:'fiddles',pluck:'plucked',flute:'winds',reed:'winds',voice:'voices',pure:'waves'},FN={str:'strings',wnd:'winds',brs:'brass'},g=new Map();
- for(const s of seats()){const k=insKind(s.id),n=s.id==='so'?'soloist':k==='orch'?FN[s.fam]:KN[k];if(!g.has(n))g.set(n,[]);g.get(n).push(s.id)}
+ for(const s of seats()){if(nobodyIn(s.id))continue;const k=insKind(s.id),n=s.id==='so'?'soloist':k==='orch'?FN[s.fam]:KN[k];if(!g.has(n))g.set(n,[]);g.get(n).push(s.id)}
  const fam=[...g];
  c.font=FONT;c.textBaseline='middle';c.textAlign='right';
  fam.forEach(([n,ids],i)=>{const y=12+i*17,on=ids.some(id=>secUp(S[id]));c.fillStyle=on?'#a7aaad':'#5d6164';c.fillText(n,SW-2-ids.length*9-6,y);ids.forEach((id,j)=>{c.fillStyle=secUp(S[id])?S[id].col:OFFC;sq(c,SW-6-(ids.length-1-j)*9,y,6)})});
@@ -1269,6 +1295,7 @@ function drawLegend(c){
 function drawChord(c,now){
  const ns=[...held].sort((a,b)=>a-b),a=ease((now-chordT)/260);
  c.textAlign='left';c.textBaseline='alphabetic';
+ if(!ns.length&&ORCH9.every(s=>nobodyIn(s.id))&&!soloOn()){c.font=FONTB(15);c.fillStyle=rgba(INK,a);c.fillText('An empty stage',0,22);c.font=FONT;c.fillStyle=rgba(DIMC,a);c.fillText('Click a seat and choose who sits there',0,42);return}
  if(!ns.length){c.font=FONTB(15);c.fillStyle=rgba(DIMC,a);c.fillText('Play a chord',0,22);c.font=FONT;c.fillStyle=rgba('#5a5e61',a);c.fillText('A to K on your keyboard',0,42);return}
  const name=chordName(ns);
  c.font=FONTB(30);c.fillStyle=rgba(INK,a);c.fillText(name||ns.length+' notes',0,30-(1-a)*6);
@@ -1278,9 +1305,10 @@ function drawChord(c,now){
 }
 function drawCard(c,s){
  const lines=[];const on=secUp(s);
- if(!on)lines.push('Not seated yet','Turn Size up to bring them in');
+ if(nobodyIn(s.id))lines.push('Nobody sits here yet','Click to choose who does');
+ else if(!on)lines.push('Not seated yet','Turn Size up to bring them in');
  else if(s.id==='so'){const vs=voices.so,tq=V('t_so');lines.push(['','Takes your highest note','Takes your newest note'][V('soloist')],...(tq?[techName('so',tq)||'normale']:[]),`${panText(s)}, ${depthM(s)} m back`,vs.length?'Playing '+nname(Math.round(vs[0].t)):'Resting',st.mute.so?'Muted':st.solo.so?'Soloed':'Click for level, drag to move')}
- else{const vs=voices[s.id];const tq=V('t_'+s.id),mq=MUTEO[s.fam]?V('tm_'+s.id):0;lines.push(`${seatedNow(s)} of ${s.chairs} players seated`+(vs.length>1?`, divisi a ${vs.length}`:''),...(tq||mq?[[tq?techName(s.id,tq)||'':'',mq&&!(insOf(s.id)&&s.fam==='brs')?muteO(s)[mq].replace('Con sord','con sordino').replace('Practice','practice mute')+(s.fam==='brs'&&muteO(s)[mq]!=='Stopped'?' mute':''):''].filter(Boolean).join(', ')]:[]),`${panText(s)}, ${depthM(s)} m back`,`Range ${nname(s.lo)} to ${nname(s.hi)}`,vs.length?(CTRSEC[V('ctr')]===s.id?'Counter-line on ':'Playing ')+[...vs].sort((a,b)=>b.t-a.t).map(v=>nname(Math.round(v.t))).join(', '):'Resting',st.mute[s.id]?'Muted':st.solo[s.id]?'Soloed':'Click for level, drag to reseat')}
+ else{const vs=voices[s.id];const tq=V('t_'+s.id),mq=MUTEO[s.fam]?V('tm_'+s.id):0;lines.push(`${seatedNow(s)} of ${s.chairs} players seated`+(vs.length>1?`, divisi a ${vs.length}`:''),...(tq||mq?[[tq?techName(s.id,tq)||'':'',mq&&!(insOf(s.id)&&s.fam==='brs')?muteO(s)[mq].replace('Con sord','con sordino').replace('Practice','practice mute')+(s.fam==='brs'&&muteO(s)[mq]!=='Stopped'?' mute':''):''].filter(Boolean).join(', ')]:[]),`${panText(s)}, ${depthM(s)} m back`,`Range ${nname(loOf(s))} to ${nname(hiOf(s))}`,vs.length?(CTRSEC[V('ctr')]===s.id?'Counter-line on ':'Playing ')+[...vs].sort((a,b)=>b.t-a.t).map(v=>nname(Math.round(v.t))).join(', '):'Resting',st.mute[s.id]?'Muted':st.solo[s.id]?'Soloed':'Click for level, drag to reseat')}
  const w=196,h=30+lines.length*18,p=labelPos(s);
  let x=p.x+18,y=p.y-h/2;if(x+w>SW-2)x=p.x-18-w;x=clamp(x,2,SW-w-2);y=clamp(y,62,SH-h-2);
  c.fillStyle='rgba(57,61,64,.97)';c.fillRect(x,y,w,h);c.fillStyle=s.col;c.fillRect(x,y,3,h);
@@ -1298,6 +1326,7 @@ function hitStage(x,y){
 }
 function secInfo(s){
  if(s.id==='so')return`<b>${full(s)}</b> ${panText(s).toLowerCase()}, ${depthM(s)} m back. Drag to move, click for level, right-click to change the instrument.`;
+ if(nobodyIn(s.id))return`<b>Empty seat</b> ${panText(s).toLowerCase()}, ${depthM(s)} m back. Click to choose who sits here, drag to move it.`;
  if(!secUp(s))return`<b>${full(s)}</b> join as Size grows. Turn Size up to seat them.`;
  return`<b>${full(s)}</b> ${insOf(s.id)?'in the seat of the '+s.name.toLowerCase()+', ':''}${panText(s).toLowerCase()}, ${depthM(s)} m back. Drag to reseat, click for level, mute and solo, right-click to change the instrument.`;
 }
@@ -1330,10 +1359,11 @@ stg.addEventListener('pointermove',e=>{
  else info('<b>Stage</b> Each square is a player. Hover a section for details.');
 });
 stg.addEventListener('pointerleave',()=>{hoverSec=null;lHover=false});
-stg.addEventListener('pointerup',()=>{
- if(!sdrag)return;
- if(!sdrag.moved&&sdrag.h.t==='S')selectSection(sdrag.h.s.id);
+stg.addEventListener('pointerup',e=>{
+ if(!sdrag)return;const h=sdrag.h,still=!sdrag.moved;
+ if(still&&h.t==='S'&&!nobodyIn(h.s.id))selectSection(h.s.id);
  commitUndo();sdrag=null;
+ if(still&&h.t==='S'&&nobodyIn(h.s.id))insMenu(h.s.id,false,e);
 });
 function selectSection(id){
  if(page==='tech'||page==='figures'||page==='texture'){texAll=false;techSec=id;focusSec=null;renderTiles(false);laneT=performance.now();return}
@@ -1416,6 +1446,7 @@ function homeKey(){return curName+'|'+pins.join()}
 const plays=id=>!st.mute[id]&&V('lv_'+id)>.04&&(id==='so'?soloOn():secUp(S[id])&&playersFor(S[id])>0);
 function canPin(d){return!d.hidden&&!d.menu&&!['macro','out'].includes(d.page)&&!(d.type==='choice'&&d.opts.length>7)}
 function homeUse(d){
+ if(byHand()&&V(d.id)<.01&&['layers','lift','spread','depth','foresight'].includes(d.id))return 0;
  // things that do nothing here
  if(d.show&&!d.view&&!d.show())return 0;const id=d.id,sing=SECTIONS.some(x=>sings(x.id));
  if(id==='vowel')return sing?5:0;if(id==='buzz')return anyBuzz()?3.4:0;if(id==='ringing')return HOMEW[id]+(V(id)>d.d+.05?2:0);
@@ -1631,6 +1662,7 @@ $('#abCopy').onclick=()=>{const o=abCur==='A'?'B':'A';ab[o]=snap();toast(`Copied
 $('#morph').addEventListener('pointerdown',()=>{if(!ab[abCur==='A'?'B':'A'])toast('Morph blends towards the other slot. Make a '+(abCur==='A'?'B':'A')+' first: Copy to '+(abCur==='A'?'B':'A')+', switch, then change it.')});
 
 const FACT=[
+ {name:'Blank',cat:'Init',tags:['empty','init','start here','your own orchestra'],desc:'An empty stage for an orchestra of your own. Click a seat and choose who sits there. They play exactly the notes you play, as far as their instrument goes. No figures, no movement, just a little room. Save it under a name of its own once it is yours.',v:{in_v1:123,in_v2:123,in_va:123,in_vc:123,in_cb:123,in_ww:123,in_br:123,in_tp:123,in_lb:123,arranger:1,zones:0,layers:0,size:.5,mix:.2,decay:.4,spread:0,depth:0,swell:.1,lift:0,foresight:0}},
  {name:'Default',cat:'Init',tags:['starting point'],desc:'Every control at its default: the sound a new instance starts with.',v:{}},
  {name:'Init',cat:'Init',tags:['starting point'],desc:'Every control at its default, with gestures off.',v:{shape:0}},
  {name:'Nocturne Bloom',cat:'Pads',tags:['warm','slow','romantic'],desc:'A soft pad that opens from the basses upward, with gentle swells.',v:{shape:1,spread:.55,size:.55,style:0,breath:.62,color:.42,mix:.4}},
@@ -1722,6 +1754,10 @@ const FACT=[
  {name:'Tea House',cat:'World',tags:['chinese','loose unison','ensemble'],desc:'Silk and bamboo: a small ensemble plays one melody, every player with their own turns and timing.',v:{world:1,arranger:1,zones:2,size:.14,in_v2:6,in_va:8,in_vc:8,in_tp:10,in_lb:7,hetero:.8,idiom:.7,vib:.45,space:.32,decay:.25,mix:.3,distance:.15}},
  {name:'Pipa Rain',cat:'World',tags:['chinese','pipa','guzheng','figures','plucked'],desc:'Pipa and guzheng walk through your chord in sixteenths over a sheng pad.',v:{world:1,size:.55,in_v1:6,in_v2:7,in_va:8,in_vc:7,fig_v1:5,fdiv_v1:3,fig_v2:6,fdiv_v2:3,fig_va:5,fdiv_va:1,faccent:.6,space:.5,mix:.42}},
  {name:'Rolling Lutes',cat:'World',tags:['chinese','plucked','tremolo'],desc:'Pipa and ruan sustain chords with finger rolls. Rate on the tech page sets the speed.',v:{world:1,size:.6,in_v1:6,in_v2:6,in_va:8,in_vc:8,t_v1:3,t_v2:3,t_va:3,t_vc:3,ta_v1:.8,ta_v2:.8,ta_va:.8,ta_vc:.8,space:.5,mix:.4}},
+ {name:'Pine and Stream',cat:'World',tags:['chinese','guqin','xiao','duo','quiet'],desc:'A guqin and a xiao, the oldest pair there is. The xiao takes your top note, the guqin everything under it. Leave room between the notes and connect some of them, so that the finger slides.',v:{world:1,in_v1:123,in_v2:123,in_va:122,in_vc:123,in_cb:123,in_ww:123,in_br:123,in_tp:123,in_lb:123,soloist:1,in_so:10,roomfor:.2,arranger:1,zones:2,layers:0,size:.1,dyn:.5,idiom:.75,vib:.5,glide:.4,drama:.55,swell:.2,ringing:.7,space:.5,decay:.55,mix:.36,distance:.12,lv_va:.92,lv_so:.72}},
+ {name:'Seven Strings',cat:'World',tags:['chinese','guqin','solo','close'],desc:'A guqin alone, close enough to hear the finger on the winding. The lowest keys are its open strings. Play legato to slide, and choose harmonics on the tech page for the small bells.',v:{world:1,in_v1:123,in_v2:123,in_va:122,in_vc:123,in_cb:123,in_ww:123,in_br:123,in_tp:123,in_lb:123,arranger:1,zones:2,layers:0,size:.1,dyn:.58,idiom:.8,vib:.55,glide:.45,drama:.6,ringing:.8,room:0,decay:.4,mix:.24,distance:.05,lv_va:.95}},
+ {name:'Snow on Pine',cat:'World',tags:['guqin','strings','mute','slow','cinematic'],desc:'A guqin in front of muted strings that hardly move. For slow chords: the strings hold what the guqin lets go.',v:{soloist:0,in_v1:0,in_v2:0,in_va:0,in_vc:0,in_cb:0,in_ww:123,in_br:123,in_tp:123,in_lb:122,size:.45,style:3,dyn:.5,tm_v1:1,tm_v2:1,tm_va:1,tm_vc:1,ln_v1:1,ln_v2:1,ln_va:1,ln_vc:1,lnamt:.5,lnspeed:.35,attack:.42,release:.5,vib:.3,air:.14,idiom:.75,ringing:.6,lv_lb:.95,lv_v1:.62,lv_v2:.62,lv_va:.64,lv_vc:.66,lv_cb:.62,space:.62,decay:.62,mix:.44}},
+ {name:'Silk and Bamboo',cat:'World',tags:['chinese','ensemble','dizi','erhu','pipa','loose unison'],desc:'Seven players around a table: dizi, two erhu, xiao, pipa, ruan and sheng. Everybody knows the tune and nobody plays it alike.',v:{world:1,in_v1:3,in_v2:3,in_va:6,in_vc:8,in_cb:123,in_ww:9,in_br:11,in_tp:10,in_lb:123,arranger:1,zones:2,layers:0,size:.1,dyn:.6,idiom:.8,hetero:.6,vib:.5,glide:.35,drama:.5,lv_ww:.7,lv_br:.55,space:.34,decay:.3,mix:.3,distance:.12}},
  {name:'Paper Sheng',cat:'World',tags:['chinese','sheng','pad'],desc:'Mouth organs in every wind and brass seat over soft zhonghu: a glassy, breathing pad.',v:{world:1,size:.85,in_v1:4,in_v2:11,in_ww:11,in_tp:11,in_lb:11,idiom:.3,attack:.4,air:.22,space:.65,decay:.6,mix:.5}},
  {name:'Steppe',cat:'World',tags:['mongolian','full','horsehead fiddle'],desc:'The Mongolian orchestra: horsehead fiddles high and low, limbe, throat singers and yatga.',v:{world:2,size:.76,dyn:.55,idiom:.55,vib:.45,space:.55,decay:.55,mix:.42}},
  {name:'Overtone Valley',cat:'World',tags:['mongolian','throat singing','drone','playable'],desc:'Hold one low key for the drone, then play the overtone melody with your other hand. Horsehead basses hold the ground.',v:{world:2,size:.6,style:0,in_v1:15,in_v2:15,overtone:0,dyn:.6,space:.62,decay:.62,mix:.48,lv_br:1,lv_v1:.4,lv_v2:.4,lv_va:.35,lv_vc:.5,lv_ww:.25,lv_tp:.25,lv_lb:.45}},
@@ -1730,6 +1766,7 @@ const FACT=[
  {name:'Erhu and Horns',cat:'World',tags:['mix','erhu','horns','cinematic'],desc:'East and west on one stage: erhu melody, symphonic strings below, French horns behind.',v:{size:.8,style:1,in_v1:3,in_v2:4,in_ww:9,idiom:.6,vib:.5,dyn:.6,space:.55,mix:.44}},
  {name:'West to East',cat:'World',tags:['morph','mod wheel','violins','erhu'],desc:'A symphony orchestra that slowly turns into a Chinese one and back. Move Morph yourself, or let the LFO do it.',v:{world:0,world2:1,wmorph:.5,size:.78,lfo1_rate:.13,lfo1_spread:0,space:.55,mix:.45},routes:[{src:'lfo1',dest:'wmorph',depth:.5}]},
  {name:'Evensong',cat:'World',tags:['choir','full','ah'],desc:'A mixed choir in a big room, on an open ah. Slide on an MPE keyboard, or Vowel on the tone page, closes their mouths.',v:{world:3,size:.85,dyn:.55,vowel:.58,tscale:0,attack:.4,release:.5,vib:.4,space:.72,decay:.68,mix:.52,room:2,glide:.4}},
+ {name:'Vespers',cat:'World',tags:['choir','organ','chords','small'],desc:'A small mixed choir and an organ with one row of pipes. The organ doubles the singers and holds the chord while they breathe.',v:{world:3,in_v1:21,in_v2:22,in_va:23,in_vc:24,in_cb:123,in_ww:79,in_br:123,in_tp:123,in_lb:123,size:.55,dyn:.5,vowel:.5,attack:.34,release:.46,vib:.4,swell:.35,lv_ww:.5,space:.66,decay:.62,mix:.46,room:2}},
  {name:'Far Ooh',cat:'World',tags:['choir','soft','pad','ooh'],desc:'Sopranos and altos far away on ooh, hummed notes underneath. The mod wheel opens it.',v:{world:3,size:.72,dyn:.46,vowel:.28,attack:.55,release:.6,vib:.35,drift:.5,air:.27,space:.8,decay:.72,mix:.6,distance:.5,room:2},routes:[{src:'dyn',dest:'vowel',depth:.22}]},
  {name:'Boys at Dawn',cat:'World',tags:['choir','trebles','pure','just'],desc:'Children\'s voices without vibrato, in pure tuning on C. Set the root to your key.',v:{world:3,in_v1:25,in_v2:25,in_ww:25,in_tp:25,size:.6,dyn:.5,vowel:.5,tscale:1,vib:.15,attack:.42,space:.75,decay:.7,mix:.55,room:2}},
  {name:'Speaking Choir',cat:'World',tags:['choir','vowels','motion','lfo'],desc:'The vowels keep moving, every singer at their own pace, from oo through ah to eh.',v:{world:3,size:.8,dyn:.55,vowel:.52,lfo1_rate:.2,lfo1_spread:.8,attack:.4,space:.6,decay:.6,mix:.48},routes:[{src:'lfo1',dest:'vowel',depth:.3}]},
@@ -1758,6 +1795,7 @@ const FACT=[
  {name:'Korean Orchestra',cat:'World',tags:['korean','full','haegeum','piri','daegeum'],desc:'Haegeum and ajaeng, daegeum, piri, gayageum and geomungo. Long notes start still and begin to shake.',v:{world:9,size:.78,dyn:.56,idiom:.7,vib:.55,glide:.45,space:.5,decay:.46,mix:.4}},
  {name:'Haegeum Sanjo',cat:'World',tags:['korean','haegeum','solo','mpe'],desc:'A haegeum alone over an ajaeng. Made for deep bends and slow shakes on an MPE keyboard.',v:{world:9,mode:2,style:2,size:.18,dyn:.66,lv_v1:.9,lv_va:.5,lv_vc:.56,lv_cb:.5,in_v2:63,in_ww:63,idiom:.9,vib:.65,glide:.6,drama:.75,tscale:36,troot:0,space:.42,decay:.4,mix:.32,distance:.18}},
  {name:'Moonlit Daegeum',cat:'World',tags:['korean','flute','breath','solo'],desc:'The big bamboo flute: whisper it, then push the mod wheel until the membrane buzzes.',v:{world:9,mode:2,style:2,size:.3,in_v1:67,in_v2:67,in_ww:67,in_lb:65,idiom:.85,vib:.6,air:.28,glide:.5,drama:.65,space:.62,decay:.58,mix:.46,lv_v1:.95}},
+ {name:'Palace Gate',cat:'World',tags:['korean','taepyeongso','piri','ajaeng','procession'],desc:'Taepyeongso and piri over bowed ajaeng, broad and unhurried. The highest key belongs to the taepyeongso, and long notes begin to sway after a while.',v:{world:9,in_v1:70,in_v2:69,in_va:63,in_vc:64,in_cb:64,in_ww:67,in_br:123,in_tp:123,in_lb:123,size:.36,style:0,voicing:0,dyn:.64,idiom:.75,vib:.55,glide:.42,drama:.6,lv_v1:.62,lv_v2:.7,space:.46,decay:.44,mix:.34}},
  {name:'Silk Rain',cat:'World',tags:['korean','gayageum','geomungo','figures','plucked'],desc:'Gayageums run through your chord over the knock of the geomungo.',v:{world:9,size:.6,in_v1:65,in_v2:65,in_ww:67,fig_v1:5,fdiv_v1:3,fig_v2:6,fdiv_v2:1,fig_lb:4,fdiv_lb:1,dyn:.5,lv_v1:.74,faccent:.6,idiom:.5,space:.48,decay:.46,mix:.4,lv_va:.5,lv_vc:.55}},
  {name:'Story Singer',cat:'World',tags:['korean','pansori','voice','solo'],desc:'A hoarse, pressed voice that breaks into its notes from above, with a geomungo answering.',v:{world:9,arranger:1,zones:1,split:.3,size:.2,dyn:.68,in_v1:71,in_v2:71,in_va:71,in_ww:71,in_tp:71,in_vc:66,in_cb:66,in_br:66,in_lb:66,lv_v2:0,lv_va:0,lv_ww:0,lv_tp:0,lv_cb:0,lv_br:0,lv_vc:.8,lv_v1:1,vowel:.62,idiom:.9,vib:.6,glide:.5,drama:.7,space:.34,decay:.34,mix:.28,distance:.12}},
  {name:'Estampie',cat:'World',tags:['medieval','full','dance','hurdy-gurdy'],desc:'Vielles, rebecs, recorders, shawms, a small organ and a hurdy-gurdy that buzzes along with every note.',v:{world:10,size:.75,dyn:.6,idiom:.5,drones:1,lilt:.35,tscale:4,troot:2,vib:.08,bite:.5,space:.46,decay:.42,mix:.36}},
@@ -1999,12 +2037,12 @@ function insMenu(id,b,e){
  const p=(b?'im_':'in_')+id,cur=V(p),ctx=$('#ctx'),base=INS[WSEAT[V(b?'world2':'world')][SIX[id]]][0];
  const col=(h,L)=>`<div><h4>${h}</h4>${L.map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}</div>`;
  const g=n=>INS.map((x,i)=>[i+1,x[0]]).filter((_,i)=>INS[i][2]===n);
- ctx.innerHTML=`<div class="insm" style="--c3:${S[id].col}">${col(b?'Morphs to':S[id].short,[[0,'As the orchestra'],[1,S[id].name]]).replace('</div>',`<h4>Choir</h4>${g('Choir').map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}</div>`)}${[['Chinese'],['Mongolian','Indian'],['North','Middle East'],['Irish'],['Korean','Carpathian'],['Medieval'],['Parlour','Early electric']].map(L=>L.map(n=>col(n,g(n))).join('').replace(/<\/div><div>/g,'')).join('')}${col('Solo players',g('Solo players')).replace(/<\/div>$/,`<h4>Your own</h4>${g('Own').filter(([i])=>own.slots[i-1-OWN0]||i===cur).map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}<button role="menuitem" data-work>Workshop…</button></div>`)}</div>`;
+ ctx.innerHTML=`<div class="insm" style="--c3:${S[id].col}">${col(b?'Morphs to':S[id].short,[[0,'As the orchestra'],[1,S[id].name],...(b||id==='so'?[]:[[NOBODY+1,'Nobody']])]).replace('</div>',`<h4>Choir</h4>${g('Choir').map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}</div>`)}${[['Chinese'],['Mongolian','Indian'],['North','Middle East'],['Irish'],['Korean','Carpathian'],['Medieval'],['Parlour','Early electric']].map(L=>L.map(n=>col(n,g(n))).join('').replace(/<\/div><div>/g,'')).join('')}${col('Solo players',g('Solo players')).replace(/<\/div>$/,`<h4>Your own</h4>${g('Own').filter(([i])=>own.slots[i-1-OWN0]||i===cur).map(([i,n])=>`<button role="menuitem" data-v="${i}" class="${i===cur?'on':''}">${esc(n)}</button>`).join('')}<button role="menuitem" data-work>Workshop…</button></div>`)}</div>`;
  const r=plug.getBoundingClientRect();ctx.style.left='0';ctx.hidden=false;
  ctx.style.left=clamp((e.clientX-r.left)/scale-20,4,W-ctx.offsetWidth-4)+'px';ctx.style.top=clamp((e.clientY-r.top)/scale-ctx.offsetHeight/2,4,H-ctx.offsetHeight-4)+'px';
  const say=v=>v===0?`<b>As the orchestra</b> Follows ${b?'Morph to':'Orchestra'}: ${base.toLowerCase()}.`:v===1?`<b>${S[id].name}</b> ${INS[0][5]}`:`<b>${INS[v-1][0]}</b> ${INS[v-1][5]}`;
  ctx.onpointermove=ev=>{const q=ev.target.closest('[data-v]');if(q)info(say(+q.dataset.v))};
- ctx.onclick=ev=>{if(ev.target.closest('[data-work]')){ctx.hidden=true;ctx.onpointermove=null;workSeat=b?null:id;if(isOwn(cur-1))workSel=cur-1-OWN0;toggleOv('ovWork');return}const q=ev.target.closest('[data-v]');if(!q)return;ctx.hidden=true;ctx.onpointermove=null;act(()=>setV(p,+q.dataset.v));markEdited();toast(S[id].name+(b?' morph to ':': ')+(+q.dataset.v?+q.dataset.v===1?S[id].name:INS[+q.dataset.v-1][0]:'as the orchestra').toLowerCase())};
+ ctx.onclick=ev=>{if(ev.target.closest('[data-work]')){ctx.hidden=true;ctx.onpointermove=null;workSeat=b?null:id;if(isOwn(cur-1))workSel=cur-1-OWN0;toggleOv('ovWork');return}const q=ev.target.closest('[data-v]');if(!q)return;ctx.hidden=true;ctx.onpointermove=null;act(()=>setV(p,+q.dataset.v));markEdited();toast(+q.dataset.v===NOBODY+1?'Nobody sits there now':S[id].name+(b?' morph to ':': ')+(+q.dataset.v?+q.dataset.v===1?S[id].name:INS[+q.dataset.v-1][0]:'as the orchestra').toLowerCase())};
 }
 stg.addEventListener('contextmenu',e=>{const[x,y]=cpos(stg,e,SW,SH),h=hitStage(x,y);if(h?.t!=='S')return;e.preventDefault();e.stopPropagation();insMenu(h.s.id,false,e)});
 function dialog(html,ok){
@@ -2103,15 +2141,16 @@ function drawZones(c,now,hl){
  rowLabels(c,null);
  for(const n of held){c.fillStyle='#2f3336';c.fillRect(px(n)-1,4,3,LH-20)}
  seats().forEach((s,i)=>{
-  const y=rowY(i),on=inOrch(s);
-  for(let n=Math.max(P0,s.lo);n<=Math.min(P1,s.hi);n++){
+  const y=rowY(i),on=inOrch(s)&&!nobodyIn(s.id);
+  const z0=Math.max(P0,loOf(s)),z1=Math.min(P1,hiOf(s));
+  if(!nobodyIn(s.id))for(let n=z0;n<=z1;n++){
    let w=zones===2?1:zoneW(s,n);if(zones===1&&!!SPLITLOW[s.id]!==(n<sp))w=0;
    const a=on?.14+.86*w:.1,big=held.has(n)&&on&&voices[s.id].some(v=>Math.round(v.t)===n);
    c.fillStyle=big?s.col:rgba(on?s.col:OFFC,a*(big?1:.75));sq(c,px(n),y,big?3.4:2)}
   if(on&&lay>.001){const thr=(LAYER_IN[s.id]-lowest)*(.6+.4*lay);if(thr>0)note(c,'from '+MARKS[Math.min(7,Math.max(0,Math.round(thr*8)))],LW-2,y+4.5,'right',hl==='layers'?INK:'#6d7174');else note(c,'always',LW-2,y+4.5,'right','#55595c')}
  });
  if(zones===1){const x=px(sp-.5);c.fillStyle=hl==='split'||learnSplit?INK:'#a7aaad';c.fillRect(x,2,1.5,LH-18);note(c,(learnSplit?'play a key':'split ')+(learnSplit?'':nname(sp)),x+4,10,'left',hl==='split'||learnSplit?INK:DIMC)}
- for(const n of[36,48,60,72,84,96])note(c,nname(n),px(n),LH-2,'center','#55595c');
+ for(const n of[36,48,60,72,84])note(c,nname(n),px(n),LH-2,'center','#55595c');
  note(c,learnSplit?'Play a key to set the split point':zones===1?'Click here to move the split':'What you play is what sounds',LW-2,LH-2,'right',learnSplit?INK:DIMC);
 }
 /* ---------- the synth page: harmonics to draw on, the filter, the circuits, the sections ---------- */
@@ -2354,7 +2393,7 @@ const LANES={
    c.globalAlpha=dimL?.45:1;if(fs===id){c.fillStyle=PANEL;c.fillRect(0,y-6,LW,12)}
    c.font=FONT;c.textBaseline='middle';c.textAlign='left';
    c.fillStyle=on?s.col:DOTOFF;c.beginPath();c.arc(3.5,y,3,0,7);c.fill();c.fillStyle='#8a8e91';c.fillText(s.short,12,y+.5);
-   const na=INS[a][0],nb=INS[b][0],ha=insHover?.id===id&&!insHover.b,hb=insHover?.id===id&&insHover.b,A=on?1-.55*m:.45,B=(on?.45+.55*m:.3)*(w2||hb||eb?1:.55);
+   const na=a===NOBODY?'Empty seat':INS[a][0],nb=b===NOBODY?'':INS[b][0],ha=insHover?.id===id&&!insHover.b,hb=insHover?.id===id&&insHover.b,A=on?1-.55*m:.45,B=(on?.45+.55*m:.3)*(w2||hb||eb?1:.55);
    c.fillStyle=rgba(ha?INK:a?s.col:'#a7aaad',ha?1:A);c.fillText(na,xa,y+.5);const wa=c.measureText(na).width;if(ea||ha){c.fillRect(xa,y+6,wa,1)}
    c.fillStyle=rgba(hb?INK:b?s.col:'#a7aaad',hb?1:B);c.fillText(nb,xb,y+.5);const wb=c.measureText(nb).width;if(eb||hb){c.fillRect(xb,y+6,wb,1)}
    // the way from one to the other, with the seat's players on it
@@ -2564,7 +2603,7 @@ const kindOf=p=>{const x=taughtOf(p);return x?x.plucked?'pluck':KINDS[x.kind]||'
 function cleanOwn(x){
  const num=(v,d)=>Number.isFinite(+v)&&v!=null?clamp(+v):d,o={slots:Array(8).fill(null),taught:[]};if(!x||typeof x!=='object')return o;
  const T=Array.isArray(x.taught)?x.taught.filter(y=>y&&typeof y==='object').slice(0,32):[];o.taught=T.map(y=>({...y,name:String(y.name||'Taught').slice(0,40)}));
- const part=p=>typeof p==='string'&&/^t\d+$/.test(p)&&+p.slice(1)<T.length?p:Number.isInteger(p)&&p>0&&p<INS.length&&!isOwn(p)?p:OWN0-12;
+ const part=p=>typeof p==='string'&&/^t\d+$/.test(p)&&+p.slice(1)<T.length?p:Number.isInteger(p)&&p>0&&p<INS.length&&!isOwn(p)&&p!==NOBODY?p:OWN0-12;
  const L=Array.isArray(x.slots)?x.slots:Object.assign(Array(8).fill(null),x.slots||{});
  for(let i=0;i<8;i++){const s=L[i];if(s&&typeof s==='object')o.slots[i]={name:String(s.name||'Own '+(i+1)).slice(0,28),src:part(s.src),body:part(s.body),hab:part(s.hab),size:num(s.size,.5),bright:num(s.bright,.5),noise:num(s.noise,.5),vib:num(s.vib,.5),start:num(s.start,.5)}}
  return o}
@@ -2616,7 +2655,7 @@ $('#wside').addEventListener('pointerdown',e=>{const el=e.target.closest('.ws');
 $('#wside').addEventListener('pointermove',e=>{if(wk)wset(e)});const wend=()=>{if(wk){wk=null;commitUndo()}};$('#wside').addEventListener('pointerup',wend);$('#wside').addEventListener('pointercancel',wend);
 $('#wside').addEventListener('dblclick',e=>{const el=e.target.closest('.ws');if(el)editOwn(()=>{curOwn()[el.dataset.k]=.5}),knob(el.dataset.k)});
 $('#wside').addEventListener('keydown',e=>{const el=e.target.closest('.ws');if(!el)return;const d={ArrowLeft:-.02,ArrowDown:-.02,ArrowRight:.02,ArrowUp:.02}[e.key];if(!d)return;e.preventDefault();editOwn(()=>{curOwn()[el.dataset.k]=clamp(curOwn()[el.dataset.k]+d)});knob(el.dataset.k)});
-$('#wrand').onclick=()=>{const L=INS.map((x,i)=>i).filter(i=>i>0&&!isOwn(i)),pk=()=>L[Math.floor(Math.random()*L.length)],a=pk(),b=pk(),c=pk();if(curOwn()&&workSel<7&&own.slots.some(x=>!x)&&!$('#wrand').again)workSel=own.slots.findIndex(x=>!x);$('#wrand').again=true;teach=null;
+$('#wrand').onclick=()=>{const L=INS.map((x,i)=>i).filter(i=>i>0&&!isOwn(i)&&i!==NOBODY),pk=()=>L[Math.floor(Math.random()*L.length)],a=pk(),b=pk(),c=pk();if(curOwn()&&workSel<7&&own.slots.some(x=>!x)&&!$('#wrand').again)workSel=own.slots.findIndex(x=>!x);$('#wrand').again=true;teach=null;
  editOwn(()=>{own.slots[workSel]=newSlot((INS[a][1]+' '+INS[b][1]).toLowerCase(),a,b,c)});if(workSeat){seatOwn(workSeat);workSeat=null}renderParts.fresh=true;renderWork()};
 /* the picture: harmonics of a low a, the body they pass through, and a note as it is played */
 function shapeOf(p){const x=taughtOf(p);if(x){const c=[];for(let i=0;i+1<x.curve.length;i+=2)c.push([x.curve[i],x.curve[i+1]]);const m=Math.max(...c.map(q=>q[1]));return{tilt:-6,even:x.even||0,h1:x.h1||0,beta:x.plucked?x.string?.[4]||.16:0,vc:x.vibCents||0,vh:x.vibHz||5.4,vd:x.vibDelay||1,sc:x.scoop||0,at:f=>{if(f<=c[0][0])return c[0][1]-m;for(let i=1;i<c.length;i++)if(f<=c[i][0])return c[i-1][1]+(c[i][1]-c[i-1][1])*Math.log(f/c[i-1][0])/Math.log(c[i][0]/c[i-1][0])-m;return c[c.length-1][1]-m}}}
@@ -2724,7 +2763,7 @@ let kbBase=60,mouseNote=null;
 function keyAt(x,y){if(y<KT)return null;if(y<KT+42)for(let n=KLO;n<=KHI;n++){const k=keys[n];if(k.b&&x>=k.x&&x<k.x+k.w)return n}for(let n=KLO;n<=KHI;n++){const k=keys[n];if(!k.b&&x>=k.x&&x<k.x+k.w)return n}return null}
 function drawKb(now,dt){
  const c=kctx,fs=fsec();c.clearRect(0,0,KW,KH);
- seats().forEach((s,i)=>{const y=1+i*(soloOn()?2.6:2.9),on=secUp(s),[lo,hi]=direct()&&V('zones')!==2&&ZONE[s.id]||[s.lo,s.hi];c.fillStyle=fs&&fs!==s.id?'#3f4346':on?(audible(s.id)?s.col:rgba(s.col,.35)):'#3f4346';c.fillRect(keyX(Math.max(KLO,lo)),y,keyX(Math.min(KHI,hi))-keyX(Math.max(KLO,lo)),fs===s.id?3:2)});
+ seats().forEach((s,i)=>{const y=1+i*(soloOn()?2.6:2.9),on=secUp(s),[lo,hi]=direct()&&V('zones')!==2&&zoneOf(s)||[loOf(s),hiOf(s)];if(nobodyIn(s.id))return;c.fillStyle=fs&&fs!==s.id?'#3f4346':on?(audible(s.id)?s.col:rgba(s.col,.35)):'#3f4346';c.fillRect(keyX(Math.max(KLO,lo)),y,keyX(Math.min(KHI,hi))-keyX(Math.max(KLO,lo)),fs===s.id?3:2)});
  if(direct()&&V('zones')===1){const x=keyX(splitNote());c.fillStyle=INK;c.fillRect(x-1,0,2,KH)}
  const sounding={};
  for(const s of SECTIONS)if(audible(s.id))for(const v of voices[s.id])if(now>=v.on){const n=Math.round(v.t);(sounding[n]||(sounding[n]=[])).push(s.col)}
@@ -2737,7 +2776,7 @@ function drawKb(now,dt){
   if(a>.01){c.fillStyle=k.b?`rgba(196,199,201,${a})`:`rgba(238,238,236,${a})`;c.fillRect(k.x+.5,KT+(1-a)*3,k.w-1,hgt-(1-a)*3)}
   if(!k.b&&n%12===0){c.fillStyle=a>.5?'#2c2f32':'#7f8386';c.fillText(nname(n),k.x+k.w/2,KH-6)}
  }
- if(fs){const s=S[fs],x0=keyX(Math.max(KLO,s.lo)),x1=keyX(Math.min(KHI,s.hi));c.fillStyle=rgba(s.col,.16);c.fillRect(x0,KT,x1-x0,KH-KT);c.fillStyle=s.col;c.fillRect(x0,KT,x1-x0,2);c.textAlign='left';c.fillStyle=INK;c.fillText(full(s)+' range',x0+4,KT+56)}
+ if(fs){const s=S[fs],x0=keyX(Math.max(KLO,loOf(s))),x1=nobodyIn(fs)?x0:keyX(Math.min(KHI,hiOf(s)));if(!nobodyIn(fs)){c.fillStyle=rgba(s.col,.16);c.fillRect(x0,KT,x1-x0,KH-KT);c.fillStyle=s.col;c.fillRect(x0,KT,x1-x0,2);c.textAlign='left';c.fillStyle=INK;c.fillText(full(s)+' range',x0+4,KT+56)}}
  for(const n in sounding){const k=keys[n];if(!k)continue;const base=k.b?KT+34:KH-24;sounding[n].slice(0,5).forEach((col,j)=>{c.fillStyle=col;sq(c,k.x+k.w/2,base-j*7,5)})}
 }
 const uiHeld=new Set();let eng=null,engT=-1e9;
@@ -2760,7 +2799,7 @@ const engLive=()=>PLUGIN&&eng&&performance.now()-engT<600;
 kb.addEventListener('pointerdown',e=>{const[x,y]=cpos(kb,e,KW,KH),n=keyAt(x,y);if(n==null)return;kb.setPointerCapture(e.pointerId);if(hold){held.has(n)?noteOff(n):noteOn(n)}else{mouseNote=n;noteOn(n)}});
 kb.addEventListener('pointermove',e=>{const[x,y]=cpos(kb,e,KW,KH);
  if(mouseNote!=null&&!hold){const n=keyAt(x,Math.max(y,KT+1));if(n!=null&&n!==mouseNote){held.delete(mouseNote);mouseNote=n;noteOn(n)}return}
- hovEl=null;if(y<KT-6){const s=SECTIONS[clamp(Math.floor(y/(soloOn()?2.6:2.9)),0,seats().length-1)];focusSec=s.id;info(`<b>${s.name}</b> range ${nname(s.lo)} to ${nname(s.hi)}.${secUp(s)?'':' Seated once Size is bigger.'}`)}
+ hovEl=null;if(y<KT-6){const s=SECTIONS[clamp(Math.floor(y/(soloOn()?2.6:2.9)),0,seats().length-1)];focusSec=s.id;info(nobodyIn(s.id)?secInfo(s):`<b>${full(s)}</b> range ${nname(loOf(s))} to ${nname(hiOf(s))}.${secUp(s)?'':' Seated once Size is bigger.'}`)}
  else{focusSec=null;const n=keyAt(x,y);if(n!=null)info(`<b>${nname(n)}</b> ${hold?'Click to hold or release.':'Click or drag across the keys.'} Coloured squares show which sections are playing each note.`)}});
 kb.addEventListener('pointerleave',()=>{focusSec=null});
 const kbUp=()=>{if(mouseNote!=null&&!hold)noteOff(mouseNote);mouseNote=null};
@@ -2888,7 +2927,7 @@ function loop(now){
  if(direct()!==lastDirect){lastDirect=direct();updArrChip();if(page==='arrange'){renderTiles(false);setPage&&$('#lane')&&($('#lane').dataset.help=`<b>Arrange</b> ${lastDirect?LANEHELP_DIRECT:LANEHELP.arrange}`)}}
  const dt=Math.min(64,now-lastT);lastT=now;stepVoices(now,dt);rec(now);
  const lit=drawStage(now,dt);drawLane(now);drawKb(now,dt);drawMacros(now);drawLiveMods(now);drawWork(now);meter(now);syncHost(now);
- const seated=seatedFor(V('size')),pk=(engLive()?Math.min(eng.players||0,seated):lit)+' of '+seated+' playing';if(pk!==lastLit){lastLit=pk;$('#players').textContent=pk}
+ const seated=byHand()?SECTIONS.reduce((n,s)=>n+seatedNow(s),0):seatedFor(V('size')),pk=(engLive()?Math.min(eng.players||0,seated):lit)+' of '+seated+' playing';if(pk!==lastLit){lastLit=pk;$('#players').textContent=pk}
  requestAnimationFrame(loop);
 }
 function fit(){

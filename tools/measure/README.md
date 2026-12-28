@@ -74,6 +74,30 @@ and sforzato were typed into `Source/engine/Players.h`, the noise into `Air.h`, 
 
 `learned.cpp` teaches from raw 32-bit float files at 48 kHz and writes down what it heard; `folk.py` turns those into the header.
 
+## Instruments out of music, singers, pipes and the guqin
+
+Most of these are recordings of music, not of single notes. All of them are on Zenodo:
+
+- Korean winds and strings: *Gugak Acoustic Descriptor Corpus*, zenodo.org/records/23156135 (CC BY 4.0)
+- suona, sheng, dongxiao, pipa and zhongruan: *China traditional music instrument dataset* by Li, Zhou, Xing and Wang, zenodo.org/records/8012071 (CC BY 4.0)
+- erhu: *Erhu Playing Technique Dataset* by Wang and Li, zenodo.org/records/4320991 (CC BY 4.0)
+- dizi: *CBFdataset: A Dataset of Chinese Bamboo Flute Performances*, zenodo.org/records/5744336 (CC BY 4.0)
+- singers: *VocalSet: A Singing Voice Dataset*, zenodo.org/records/1442513 (CC BY 4.0)
+- organ pipes: *Cuntz Positiv, Virtual Acoustic Object*, zenodo.org/records/22151203 (CC BY-SA 4.0). The open flue pipes of the principal
+- guqin: *GuqinSonGest*, zenodo.org/records/14962054 (CC BY 4.0)
+
+```
+python3 phrases.py out lowest highest most file ...      # cuts the held notes out of music, for learned.cpp
+python3 vibs.py file ...                                 # report: vibrato, how fast, how wide, how different from note to note
+FOLK=<what learned.cpp wrote> OLD=<the header so far> OUT=FolkData.h python3 folk.py    # keeps what it isn't given anew
+python3 plucks.py out lowest highest most least file ... # cuts single plucks out of music, for learnpluck.cpp
+python3 singers.py                                       # the resonances of the voices, singer by singer
+python3 guqin.py                                         # reports: strings, vibratos, slides and the sound of the finger
+```
+
+`learnpluck.cpp` teaches a plucked string and prints its entry for `Source/engine/Pluck.h`. The voices were typed into `Source/engine/World.h`, the slides and
+ornaments of the erhu, the dizi and the guqin into `Source/engine/Engine.cpp`. The recordings of the Korean corpus stop at about 9 kHz, so what lies above is a slope.
+
 ## Pianos, glasses and tapes
 
 - upright pianos, wine glasses and bass recorder: the Versilian Community Sample Library, github.com/sgossner/VCSL (CC0). Point `VCSL` at it.

@@ -80,8 +80,8 @@ inline const Def& def (int id)
         { 3.0f, 0.55f, 0.50f, 1.3e-4f, 0.11f, 0.30f, 0.055f, 0.60f, 3.2f, 0.30f, 0.9f, 0.0f, 0.12f, 12.5f, 0 },
         // guzheng: long steel strings over a big box, measured 5 s at 150 Hz, 1 s at 2 kHz
         { 5.2f, 0.62f, 0.75f, 9.0e-5f, 0.145f, 0.32f, 0.06f, 0.46f, 4.4f, 0.38f, 0.7f, -1.0f, 0.85f, 11.0f, 0 },
-        // ruan: round body, softer plectrum, warm
-        { 3.4f, 0.5f, 0.34f, 8.0e-5f, 0.17f, 0.60f, 0.16f, 0.28f, 2.6f, 0.32f, 0.8f, 0.0f, 0.2f, 11.5f, 0 },
+        // ruan: round body, steel strings and a plectrum. Learned from 30 notes out of recorded music
+        { 5.2f, 0.35f, 0.80f, 2.4e-5f, 0.16f, 0.12f, 0.04f, 0.28f, 1.9f, 0.40f, 0.8f, -4.2f, 0.25f, 12.5f, 0 },
         // yatga: gut and nylon as well as steel, played with the fingertips as well as nails
         { 4.2f, 0.6f, 0.44f, 7.0e-5f, 0.17f, 0.55f, 0.13f, 0.26f, 2.8f, 0.34f, 0.8f, -1.0f, 0.75f, 9.5f, 0 },
         // kantele: long, thin strings straight on the soundboard, plucked with the fingertips. Measured on a
@@ -120,7 +120,9 @@ inline const Def& def (int id)
         // the same piano with a strip of felt in front of the strings, listened to from inside
         { 5.4f, 0.2f, 0.70f, 3.0e-4f, 0.12f, 1.25f, 0.45f, 0.0f, 2.4f, 0.34f, 1.0f, 6.0f, 0.05f, 8.0f, 0, 0, 0, 1.0f, 0, 5.0f, 3.0f, 520.0f, 60.0f, 0.13f },
         // cimbalom: three to five strings to a note, struck an eighth from the end by a light stick wound with cotton
-        { 7.0f, 0.55f, 2.2f, 5.0e-5f, 0.115f, 1.50f, 0.42f, 0.045f, 1.9f, 0.70f, 2.2f, -3.5f, 0.30f, 11.5f, 0, 0, 0, 0, 1.0f, 0, 0.9f, 900.0f, 14.0f, 0 } };
+        { 7.0f, 0.55f, 2.2f, 5.0e-5f, 0.115f, 1.50f, 0.42f, 0.045f, 1.9f, 0.70f, 2.2f, -3.5f, 0.30f, 11.5f, 0, 0, 0, 0, 1.0f, 0, 0.9f, 900.0f, 14.0f, 0 },
+        // guqin: seven long wound strings over a lacquered board, plucked near the bridge with nail and flesh. Learned from 40 single notes (GuqinSonGest)
+        { 6.6f, 0.75f, 0.34f, 5.0e-5f, 0.12f, 0.20f, 0.055f, 0.8f, 4.0f, 0.27f, 0.6f, 1.0f, 0.85f, 8.0f, 0, 0, 0, 0, 0, 0, 1.7f, 190.0f, 9.0f, 0 } };
     switch (id)
     {
         case world::PIPA: return d[0];    case world::GUZHENG: return d[1]; case world::RUAN: return d[2];
@@ -130,6 +132,7 @@ inline const Def& def (int id)
         case world::BANJO: return d[13];    case world::GAYAGEUM: return d[14]; case world::GEOMUNGO: return d[15];
         case world::PSALTERY: return d[16]; case world::LUTE: return d[17];     case world::BRAYHARP: return d[18];
         case world::UPRIGHT: return d[19];  case world::FELTPIANO: return d[20]; case world::CIMBALOM: return d[21];
+        case world::GUQIN: return d[22];
         default: return d[3];
     }
 }
@@ -139,7 +142,7 @@ inline const Mode* body (int id)
     if (world::ownOf (id) != nullptr) return ownBank()->body[id - world::OWN1];
     static const Mode pipa[kBodyModes] = { { 170, -5, 1.5f }, { 440, 5, 5 }, { 590, 4, 7 }, { 660, 5, 7 }, { 880, 6, 6 }, { 1250, -6, 3 }, { 1700, 2, 5 }, { 2400, -2, 3 }, { 3400, 3, 2.5f }, { 8000, 3, 0.7f } };
     static const Mode zheng[kBodyModes] = { { 95, -7, 1.3f }, { 185, 3, 4 }, { 300, 2, 6 }, { 440, 3, 6 }, { 620, 1, 5 }, { 800, 2, 6 }, { 1500, -6, 1.0f }, { 2500, 2, 1.6f }, { 5200, 3, 1.0f }, { 9500, 8, 0.7f } };
-    static const Mode ruan[kBodyModes] = { { 110, 3, 4 }, { 205, 6, 5 }, { 330, 4, 6 }, { 520, 3, 6 }, { 760, -1, 5 }, { 1150, 0, 4 }, { 1800, -5, 2 }, { 2700, -4, 2 }, { 4200, -5, 1.2f }, { 8000, -4, 0.7f } };
+    static const Mode ruan[kBodyModes] = { { 95, -12, 2 }, { 165, -2, 3 }, { 270, -2, 4 }, { 538, 3, 2.5f }, { 753, -6, 3.1f }, { 1086, 6, 3.5f }, { 1643, -4, 3.1f }, { 2427, 9, 4 }, { 3500, 6, 1.6f }, { 9110, -8, 1.5f } };
     static const Mode yat[kBodyModes] = { { 90, -5, 1.4f }, { 170, 4, 4 }, { 270, 4, 6 }, { 410, 4, 6 }, { 640, 2, 5 }, { 860, 1, 6 }, { 1500, -8, 1.0f }, { 2600, -6, 1.5f }, { 5000, -1, 1.0f }, { 9000, 3, 0.7f } };
     static const Mode kan[kBodyModes] = { { 95, 0, 2 }, { 165, 4, 4 }, { 260, 3, 5 }, { 390, 3, 6 }, { 540, 1, 6 }, { 820, 0, 5 }, { 1250, -4, 3 }, { 2100, -5, 1.5f }, { 4200, -4, 1.0f }, { 9000, -2, 0.7f } };
     static const Mode sit[kBodyModes] = { { 95, -4, 1.4f }, { 180, 2, 4 }, { 270, 3, 5 }, { 410, 2, 6 }, { 620, 3, 6 }, { 950, 3, 4 }, { 1500, 3, 2.5f }, { 2300, 3, 2 }, { 3700, 2, 1.4f }, { 9000, -2, 0.7f } };
@@ -158,6 +161,7 @@ inline const Mode* body (int id)
     static const Mode bry[kBodyModes] = { { 100, -3, 1.6f }, { 190, 2, 4 }, { 290, 3, 5 }, { 430, 3, 6 }, { 640, 3, 5 }, { 980, 3, 4 }, { 1600, 3, 2.5f }, { 2700, 2, 1.8f }, { 4300, 0, 1.2f }, { 9000, -4, 0.7f } };
     static const Mode upr[kBodyModes] = { { 82, -1, 2.0f }, { 140, 3, 4 }, { 215, 3, 5 }, { 330, 2, 6 }, { 480, 2, 5 }, { 760, 1, 4 }, { 1200, 0, 2.5f }, { 2100, -1, 1.6f }, { 3800, -3, 1.0f }, { 9000, -6, 0.7f } };   // (the rest is in PianoData.h)
     static const Mode cim[kBodyModes] = { { 90, -8, 1.2f }, { 189, 3, 4 }, { 270, 5, 4 }, { 380, 3, 5 }, { 488, 4, 5 }, { 700, 3, 4 }, { 1037, 4, 3 }, { 1800, 3, 2 }, { 3000, 1, 1.4f }, { 9000, -4, 0.7f } };   // modes of a hammered dulcimer (BYU, 2011)
+    static const Mode qin[kBodyModes] = { { 90, -6, 1.4f }, { 185, -2, 2 }, { 270, 1, 3 }, { 390, 3, 2.5f }, { 540, 2, 4 }, { 820, -1, 3 }, { 1300, 0, 3 }, { 2200, 0, 1.6f }, { 4500, 3, 1.0f }, { 9000, 4, 0.7f } };
     switch (id)
     {
         case world::PIPA: return pipa;   case world::GUZHENG: return zheng; case world::RUAN: return ruan;
@@ -166,7 +170,7 @@ inline const Mode* body (int id)
         case world::WIREHARP: return wih; case world::HARP: return hrp;     case world::BOUZOUKI: return bou;
         case world::BANJO: return ban;    case world::GAYAGEUM: return gay; case world::GEOMUNGO: return geo;
         case world::PSALTERY: return psa; case world::LUTE: return lut;     case world::BRAYHARP: return bry;
-        case world::UPRIGHT: case world::FELTPIANO: return upr; case world::CIMBALOM: return cim;
+        case world::UPRIGHT: case world::FELTPIANO: return upr; case world::CIMBALOM: return cim; case world::GUQIN: return qin;
         default: return yat;
     }
 }
@@ -260,6 +264,7 @@ struct String
     int excN = 0, excPos = 1 << 30, excW = 0; float excEdge = 8.0f, excAmp = 0.0f, excMean = 0.0f;
     float relight = 1.0f; int relightN = 0;             // what is left of the old vibration when the nail lands on it
     float nailAmp = 0.0f, nailDecay = 0.0f; SVF nailF; Rng rng;
+    float rub = 0.0f, rubTo = 0.0f; OnePoleLP rubLow, rubGrain;   // a finger sliding along a wound string
     float knock = 0.0f, knockDecay = 0.0f, back = 0.0f; OnePoleLP knockLp, wood1, wood2; bool wood = false;
     float loss = 1.0f, second = 0.3f, detune = 1.0f, jaw = 0.0f;
     float gL = 0.0f, gR = 0.0f;                         // output gain at the end of the last block
@@ -267,8 +272,10 @@ struct String
     float hpX = 0.0f, hpY = 0.0f;
 
     void prepare (float rate, uint32_t seed) { sr = rate; v.prepare ((int) (rate / 24.0f) + 8); h.prepare ((int) (rate / 24.0f) + 8); rng.seed (seed); reset(); }
-    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; exK = 0; nailAmp = knock = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); wood1.reset(); wood2.reset(); quiet = 0; }
+    void reset() { if (active || peak > 0.0f) { v.clear(); h.clear(); } active = false; excPos = 1 << 30; exK = 0; nailAmp = knock = rub = rubTo = 0.0f; gL = gR = peak = hpX = hpY = 0.0f; relightN = 0; f0 = 0.0f; nailF.reset(); knockLp.reset(); wood1.reset(); wood2.reset(); quiet = 0; }
 
+    float rubEase = 0.002f;
+    void slides (float amp) { if (amp > 0.0f && rub + rubTo <= 1.0e-6f) { rubLow.setCutoff (850.0f, sr); rubGrain.setCutoff (60.0f, sr); rubEase = 1.0f - std::exp (-1.0f / (0.012f * sr)); } rubTo = amp; }
     void setPitch (float hz, int n)
     {   // glide the delay lines to the new length over the block
         hz = clampf (hz, 26.0f, 0.08f * sr);
@@ -373,8 +380,10 @@ struct String
             float extra = 0.0f;
             if (nailAmp > 1.0e-6f) { nailF.tick (rng.bipolar() * nailAmp); extra = nailF.bandNorm(); nailAmp *= nailDecay; }
             if (knock > 1.0e-6f) { float z = 2.0f * knockLp.process (rng.bipolar() * knock); if (wood) z = 1.3f * wood2.process (wood1.process (z)); extra += z; knock *= knockDecay; }   // (wood gives nothing high)
+            float slide = 0.0f;
+            if (rub + rubTo > 1.0e-6f) { rub += (rubTo - rub) * rubEase; const float w = rng.bipolar(), g = 1.0f + 2.2f * rubGrain.process (rng.bipolar()); slide = rub * g * (rubLow.process (w) + 0.045f * w); }
             const float a = jaw > 0.0f ? v.tickBuzz (x + 0.25f * extra, keep) : v.tick (x + 0.25f * extra, keep), b = jaw > 0.0f ? h.tickBuzz (x * 0.8f, keep) : h.tick (x * 0.8f, keep);
-            float y = a * (1.0f - 0.35f * second) + b * second + extra;
+            float y = a * (1.0f - 0.35f * second) + b * second + extra + slide;
             const float hp = y - hpX + 0.9985f * hpY; hpX = y; hpY = hp; y = hp;
             pk = std::max (pk, std::fabs (y));
             gL += dl; gR += dr;

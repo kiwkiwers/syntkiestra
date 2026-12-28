@@ -116,7 +116,7 @@ own::Recipes toRecipes (const juce::var& v)
         {
             own::Part p; const auto q = x[k];
             if (q.isString()) { const int n = q.toString().substring (1).getIntValue(); if (n >= 0 && n < (int) taught.size()) { p.taught = taught[(size_t) n]; key = key * 31 + marks[(size_t) n]; } }
-            else { p.id = (int) num (q, world::SOLO_VIOLIN, 1, world::kInstruments - 1); if (world::isOwn (p.id)) p.id = world::SOLO_VIOLIN; }
+            else { p.id = (int) num (q, world::SOLO_VIOLIN, 1, world::kInstruments - 1); if (world::isOwn (p.id) || p.id == world::NOBODY) p.id = world::SOLO_VIOLIN; }
             return p;
         };
         o.on = true; o.source = part ("src"); o.body = part ("body"); o.habits = part ("hab");

@@ -44,6 +44,9 @@
 //  - cimbalom: struck strings on the modes of a hammered dulcimer (Brigham Young University, 2011);
 //  - musical saw, village fiddle, kontra, basy, kaval, gajdy: from descriptions and related instruments. The fujara is a bass recorder's voice
 //    (measured), an octave lower and with much more air.
+//  - erhu, gaohu, zhonghu, suona, guan, xiao, dizi, haegeum, ajaeng, piri, taepyeongso and the portative organ: measured in 2.6 from notes cut out
+//    of recorded music and from organ pipes (FolkData.h, tools/measure). The four voices of the choir: fitted to nineteen singers (VocalSet);
+//  - guqin: a plucked string (Pluck.h) whose left hand is in the engine, both measured (GuqinSonGest).
 // No recordings are included or played back.
 #pragma once
 #include "Timbre.h"
@@ -68,7 +71,8 @@ enum Id { SYMPHONIC, GAOHU, ERHU, ZHONGHU, GEHU, PIPA, GUZHENG, RUAN, DIZI, XIAO
           // (whatever is added comes after them, so that every instrument keeps its number)
           UPRIGHT = OWN_END, FELTPIANO, SAW, GLASSHARM,
           ONDES, THEREMIN, STRINGMACHINE, TAPEVIOLINS, TAPECELLI, TAPEFLUTE, TAPECHOIR,
-          VILLAGEFIDDLE, KONTRA, BASY, KAVAL, FUJARA, GAJDY, CIMBALOM,
+          VILLAGEFIDDLE, KONTRA, BASY, KAVAL, FUJARA, GAJDY, CIMBALOM, GUQIN,
+          NOBODY,   // an empty seat. Never heard and never drawn from: the engine only asks whether it is this one
           kInstruments };
 constexpr int kOwn = 8;   // seats for instruments put together or taught (Own.h)
 constexpr bool isOwn (int id) { return id >= OWN1 && id < OWN_END; }
@@ -132,6 +136,8 @@ struct Def
     float beat = 0.0f;     // two reeds to a note, this many cents apart
     float after = 0.0f;    // how long it sounds on by itself when it is let go, ms (a blade, a glass)
     float tape = 0.0f;     // played back from tape: wow, flutter and a start that slips
+    float hzVar = 0.0f;    // how differently quick the vibrato of one note and the next can be, either way
+    float grow = 0.0f;     // how much a vibrato begins narrow and slow and opens over a second or two
 };
 
 inline const std::array<Def, kInstruments>& makeDefs()
@@ -273,18 +279,18 @@ inline const std::array<Def, kInstruments>& makeDefs()
     static const std::array<Def, kInstruments> d = { {
         // name, kind, family, ornaments, top | level | tilt soft even beta ripple | noise: colour, dB against it, size | vib: cents hz var am delay | attack glide scoop rough breaths | curves
         { "Symphonic", K_ORCH, STRINGS, O_PLAIN, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 24, 5.5f, 0, 0, 1, 1, 1, 0, 0, 1, {}, {} },
-        { "Gaohu", K_BOWED, STRINGS, O_HUQIN, 127, -0.5f, -5.6f, 3.0f, 0, 0.085f, 7.5f, air::HUQIN, 0, 1.1f, 72, 6.1f, 0.5f, 0.6f, 0.75f, 0.8f, 1.35f, 0.75f, 2.4f, 1, hu, huLoud },
-        { "Erhu", K_BOWED, STRINGS, O_HUQIN, 127, 0.0f, -6.0f, 3.2f, 0, 0.09f, 7.5f, air::HUQIN, 0, 1, 80, 5.8f, 0.5f, 0.6f, 0.8f, 0.9f, 1.5f, 0.85f, 2.4f, 1, hu, huLoud },
-        { "Zhonghu", K_BOWED, STRINGS, O_HUQIN, 127, 0.5f, -6.2f, 3.2f, 0, 0.095f, 7.0f, air::HUQIN, 0, 0.8f, 64, 5.4f, 0.45f, 0.5f, 0.9f, 1.05f, 1.45f, 0.7f, 2.4f, 1, hu, huLoud },
+        { "Gaohu", K_BOWED, STRINGS, O_HUQIN, 127, -1.5f, -5.6f, 3.0f, 0, 0.085f, 7.5f, air::HUQIN, 0, 1.1f, 70.0f, 4.7f, 0.35f, 0.6f, 0.45f, 0.8f, 1.4f, 0.42f, 2.4f, 1, hu, huLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
+        { "Erhu", K_BOWED, STRINGS, O_HUQIN, 127, -1.5f, -6.0f, 3.2f, 0, 0.09f, 7.5f, air::HUQIN, 0, 1, 76.0f, 4.4f, 0.35f, 0.6f, 0.45f, 0.9f, 1.5f, 0.45f, 2.4f, 1, hu, huLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
+        { "Zhonghu", K_BOWED, STRINGS, O_HUQIN, 127, -1.0f, -6.2f, 3.2f, 0, 0.095f, 7.0f, air::HUQIN, 0, 0.8f, 62.0f, 4.1f, 0.35f, 0.5f, 0.55f, 1.05f, 1.45f, 0.40f, 2.4f, 1, hu, huLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
         { "Gehu", K_BOWED, STRINGS, O_HUQIN, 127, 3.0f, -6.2f, 3.0f, 0, 0.11f, 5.5f, air::HUQIN, -1, 0.6f, 42, 5.2f, 0.3f, 0.4f, 1.0f, 1.1f, 1.15f, 0.4f, 1.8f, 1, geh, bowLoud },
         { "Pipa", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 26, 5.8f, 0.4f, 0, 1.0f, 1, 1, 0.3f, 0, 0, {}, {} },
         { "Guzheng", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 50, 5.4f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
         { "Ruan", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 20, 5.4f, 0.4f, 0, 1.0f, 1, 1, 0.2f, 0, 0, {}, {} },
-        { "Dizi", K_FLUTE, WINDS, O_FLUTE, 127, 2.0f, -11.5f, 3.6f, -6.5f, 0, 3.0f, air::FLUTE, 1, 1.3f, 18, 5.4f, 0.4f, 3.0f, 0.8f, 0.5f, 0.8f, 0.4f, 2.0f, 1, diz, dizLoud },
-        { "Xiao", K_FLUTE, WINDS, O_FLUTE, 127, 2.0f, -13.0f, 4.0f, -4.0f, 0, 2.5f, air::FLUTE, 5, 0.85f, 20, 4.7f, 0.4f, 4.5f, 0.9f, 1.2f, 1.6f, 0.55f, 2.6f, 1, xia, xiaLoud },
+        { "Dizi", K_FLUTE, WINDS, O_FLUTE, 127, 1.5f, -11.5f, 3.6f, -6.5f, 0, 3.0f, air::FLUTE, 1, 1.3f, 34.0f, 5.7f, 0.5f, 3.0f, 0.8f, 0.5f, 0.8f, 0.15f, 2.0f, 1, diz, dizLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.2f, 0.4f },
+        { "Xiao", K_FLUTE, WINDS, O_FLUTE, 127, 1.7f, -13.0f, 4.0f, -4.0f, 0, 2.5f, air::FLUTE, 5, 0.85f, 29.0f, 4.3f, 0.45f, 4.5f, 0.9f, 1.2f, 1.6f, 0.55f, 2.6f, 1, xia, xiaLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.2f, 0.1f },
         { "Sheng", K_FREEREED, WINDS, O_PLAIN, 127, 2.5f, -5.4f, 2.4f, 0, 0, 4.5f, air::FREEREED, 1, 1.2f, 1.5f, 5.0f, 0.2f, 0.8f, 1.5f, 0.9f, 0.35f, 0, 0.7f, 0.9f, she, sheLoud },
-        { "Suona", K_REED, WINDS, O_REED, 127, 2.5f, -4.0f, 3.4f, 0, 0, 3.0f, air::REED, 1, 1.2f, 62, 5.6f, 0.5f, 1.5f, 0.7f, 0.35f, 1.3f, 0.8f, 2.2f, 0.4f, suo, suoLoud },
-        { "Guan", K_REED, WINDS, O_REED, 127, 5.0f, -5.6f, 3.0f, -9.0f, 0, 3.0f, air::REED, 2, 0.8f, 60, 5.2f, 0.5f, 1.5f, 0.8f, 0.7f, 1.7f, 0.85f, 2.6f, 0.8f, gua, guaLoud },
+        { "Suona", K_REED, WINDS, O_REED, 127, 2.0f, -4.0f, 3.4f, 0, 0, 3.0f, air::REED, 1, 1.2f, 46.0f, 4.7f, 0.6f, 1.5f, 0.7f, 0.35f, 1.3f, 0.8f, 2.2f, 0.4f, suo, suoLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.3f, 0.5f },
+        { "Guan", K_REED, WINDS, O_REED, 127, 4.0f, -5.6f, 3.0f, -9.0f, 0, 3.0f, air::REED, 2, 0.8f, 52.0f, 4.1f, 0.55f, 1.5f, 0.8f, 0.7f, 1.7f, 0.85f, 2.6f, 0.8f, gua, guaLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.25f, 0.5f },
         { "Morin khuur", K_BOWED, STRINGS, O_STEPPE, 127, 0.5f, -6.4f, 2.8f, 0, 0.12f, 7.0f, air::HUQIN, 3, 0.7f, 42, 5.3f, 0.5f, 0.8f, 1.0f, 0.95f, 1.35f, 0.6f, 4.6f, 1.2f, mor, bowLoud },
         { "Ikh khuur", K_BOWED, STRINGS, O_STEPPE, 127, 3.0f, -6.4f, 2.6f, 0, 0.13f, 5.5f, air::HUQIN, 3, 0.45f, 26, 4.8f, 0.3f, 0.6f, 1.2f, 1.15f, 1.1f, 0.3f, 3.6f, 1.2f, ikh, bowLoud },
         { "Yatga", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 46, 5.2f, 0.6f, 0, 1.2f, 1, 1, 0.5f, 0, 0, {}, {} },
@@ -293,10 +299,10 @@ inline const std::array<Def, kInstruments>& makeDefs()
         { "Throat singers", K_VOICE, WINDS, O_VOICE, 64, 6.5f, -7.5f, 1.6f, 0, 0, 2.5f, air::VOICE, 1, 0.8f, 12, 5.0f, 0.4f, 0.8f, 1.5f, 1.3f, 1.8f, 0.5f, 5.5f, 0.8f, thr, thrLoud },
         { "Long song", K_VOICE, WINDS, O_VOICE, 84, 5.0f, -7.8f, 2.6f, 0, 0, 2.0f, air::VOICE, 1, 1, 140, 5.1f, 0.4f, 3.2f, 1.0f, 1.1f, 2.0f, 0.8f, 5.0f, 0.8f, lon, thrLoud },
         // choirs: tract picks the vocal tract
-        { "Sopranos", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -5.2f, 3.6f, 0, 0, 1.2f, air::VOICE, 3, 1.15f, 34, 5.7f, 0.3f, 0, 0.9f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 59, 0, 0, 1.5f },
-        { "Altos", K_VOICE, WINDS, O_PLAIN, 74, 1.0f, -5.3f, 3.4f, 0, 0, 1.2f, air::VOICE, 2, 1.05f, 32, 5.5f, 0.3f, 0, 0.95f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 53, 1, 0, 1.5f },
-        { "Tenors", K_VOICE, WINDS, O_PLAIN, 69, -1.0f, -5.6f, 3.2f, 0, 0, 1.2f, air::VOICE, 1, 0.9f, 34, 5.5f, 0.3f, 0, 1.0f, 1.1f, 1.35f, 0.12f, 5.5f, 1.0f, {}, voiLoud, 46, 2, 0, 1.4f },
-        { "Basses", K_VOICE, WINDS, O_PLAIN, 62, -1.5f, -5.7f, 3.0f, 0, 0, 1.2f, air::VOICE, 0, 0.85f, 28, 5.2f, 0.3f, 0, 1.1f, 1.2f, 1.3f, 0.10f, 5.5f, 1.0f, {}, voiLoud, 38, 3, 0, 1.4f },
+        { "Sopranos", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -4.3f, 3.4f, 0, 0, 1.2f, air::VOICE, 3, 1.15f, 32, 5.1f, 0.5f, 0, 0.9f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 59, 0, 0, 1.5f, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
+        { "Altos", K_VOICE, WINDS, O_PLAIN, 74, 1.0f, -3.9f, 3.2f, 0, 0, 1.2f, air::VOICE, 2, 1.05f, 30, 5.0f, 0.5f, 0, 0.95f, 1.15f, 1.35f, 0.10f, 5.0f, 1.0f, {}, voiLoud, 53, 1, 0, 1.5f, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
+        { "Tenors", K_VOICE, WINDS, O_PLAIN, 69, -1.0f, -4.3f, 3.2f, 0, 0, 1.2f, air::VOICE, 1, 0.9f, 30, 5.0f, 0.5f, 0, 1.0f, 1.1f, 1.35f, 0.12f, 5.5f, 1.0f, {}, voiLoud, 46, 2, 0, 1.4f, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
+        { "Basses", K_VOICE, WINDS, O_PLAIN, 62, -1.5f, -5.2f, 2.8f, 0, 0, 1.2f, air::VOICE, 0, 0.85f, 26, 4.8f, 0.5f, 0, 1.1f, 1.2f, 1.3f, 0.10f, 5.5f, 1.0f, {}, voiLoud, 38, 3, 0, 1.4f, 0, 0, 0, 0, 0, 0, 0.13f, 0 },
         { "Trebles", K_VOICE, WINDS, O_PLAIN, 81, 2.0f, -6.1f, 3.4f, 0, 0, 1.2f, air::VOICE, 5, 1.25f, 9, 5.6f, 0.3f, 0, 1.2f, 1.1f, 1.2f, 0.08f, 5.5f, 1.1f, {}, voiLoud, 57, 4, 0, 1.6f },
         { "Balkan voices", K_VOICE, WINDS, O_BALKAN, 76, 0.5f, -4.6f, 2.2f, 0, 0, 1.4f, air::VOICE, -3, 1.05f, 7, 5.6f, 0.4f, 0, 1.4f, 0.75f, 1.0f, 0.55f, 6.0f, 1.0f, {}, voiLoud, 53, 5, 0, 1.1f },
         // the old north
@@ -340,14 +346,14 @@ inline const std::array<Def, kInstruments>& makeDefs()
         { "Tenor banjo", K_PLUCKED, STRINGS, O_IRISH, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 5, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
         { "Sean-nos singer", K_VOICE, WINDS, O_NORDIC, 76, -3.0f, -5.4f, 2.8f, 0, 0, 1.4f, air::VOICE, 2, 1, 6, 5.2f, 0.5f, 0, 1.6f, 0.9f, 1.4f, 0.40f, 5.0f, 1.0f, {}, voiLoud, 52, 6, 0, 1.2f },
         // korea
-        { "Haegeum", K_BOWED, STRINGS, O_KOREAN, 127, 0.5f, -5.4f, 2.8f, 0, 0.13f, 7.0f, air::HUQIN, 4, 0.95f, 95, 4.1f, 0.5f, 0.9f, 1.3f, 0.9f, 1.7f, 0.80f, 4.0f, 1.1f, hae, bowLoud },
-        { "Ajaeng", K_BOWED, STRINGS, O_KOREAN, 127, 1.5f, -5.6f, 2.4f, 0, 0.12f, 6.5f, air::HUQIN, 6, 0.55f, 82, 4.1f, 0.5f, 0.7f, 1.4f, 1.1f, 1.4f, 0.60f, 5.5f, 1.1f, aja, bowLoud, 0, -1, 0.15f, 1, 0, 0, 0.05f },
+        { "Haegeum", K_BOWED, STRINGS, O_KOREAN, 127, -1.0f, -5.4f, 2.8f, 0, 0.13f, 7.0f, air::HUQIN, 4, 0.95f, 48.0f, 3.5f, 0.6f, 0.9f, 1.3f, 0.9f, 1.7f, 0.80f, 4.0f, 1.1f, hae, bowLoud, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.24f, 0.5f },
+        { "Ajaeng", K_BOWED, STRINGS, O_KOREAN, 127, -3.0f, -5.6f, 2.4f, 0, 0.12f, 6.5f, air::HUQIN, 6, 0.55f, 26.0f, 4.7f, 0.55f, 0.7f, 1.4f, 1.1f, 1.4f, 0.60f, 5.5f, 1.1f, aja, bowLoud, 0, -1, 0.15f, 1, 0, 0, 0.05f, 0, 0, 0, 0.12f, 0.3f },
         { "Gayageum", K_PLUCKED, STRINGS, O_KOREAN, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 75, 4.5f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 0, -1, 0.2f, 1 },
         { "Geomungo", K_PLUCKED, STRINGS, O_KOREAN, 64, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 70, 4.2f, 0.5f, 0, 1.3f, 1, 1.4f, 0.5f, 0, 0, {}, {}, 34, -1, 0, 1 },
         { "Daegeum", K_FLUTE, WINDS, O_KOREAN, 93, 1.5f, -6.0f, 3.0f, -2.0f, 0, 3.0f, air::FLUTE, 4, 0.75f, 60, 4.6f, 0.5f, 4.0f, 1.4f, 0.9f, 1.3f, 0.70f, 3.0f, 1.0f, dae, daeLoud, 58, -1, 0, 1 },
         { "Danso", K_FLUTE, WINDS, O_KOREAN, 100, 2.5f, -8.5f, 3.0f, -2.0f, 0, 2.5f, air::FLUTE, 5, 1.1f, 40, 4.6f, 0.5f, 3.0f, 1.4f, 0.8f, 1.1f, 0.60f, 2.8f, 1.0f, xia, xiaLoud, 67, -1, 0, 1, 5.0f },
-        { "Piri", K_REED, WINDS, O_KOREAN, 82, 4.0f, -5.0f, 2.8f, -7.0f, 0, 3.0f, air::REED, 2, 0.9f, 78, 4.5f, 0.5f, 1.5f, 1.3f, 0.8f, 1.5f, 0.80f, 3.0f, 0.8f, pir, guaLoud, 56, -1, 0, 1 },
-        { "Taepyeongso", K_REED, WINDS, O_KOREAN, 96, 3.5f, -4.0f, 2.8f, 0, 0, 3.0f, air::REED, 0, 1.2f, 85, 4.8f, 0.5f, 1.2f, 1.1f, 0.4f, 1.3f, 0.75f, 2.8f, 0.4f, tae, suoLoud, 62, -1, 0, 1 },
+        { "Piri", K_REED, WINDS, O_KOREAN, 82, 3.0f, -5.0f, 2.8f, -7.0f, 0, 3.0f, air::REED, 2, 0.9f, 128.0f, 3.9f, 0.6f, 1.5f, 1.3f, 0.8f, 1.5f, 0.80f, 3.0f, 0.8f, pir, guaLoud, 56, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.26f, 0.5f },
+        { "Taepyeongso", K_REED, WINDS, O_KOREAN, 96, 3.5f, -4.0f, 2.8f, 0, 0, 3.0f, air::REED, 0, 1.2f, 54.0f, 4.4f, 0.5f, 1.2f, 1.1f, 0.4f, 1.3f, 0.75f, 2.8f, 0.4f, tae, suoLoud, 62, -1, 0, 1, 0, 0, 0, 0, 0, 0, 0.2f, 0.7f },
         { "Pansori voice", K_VOICE, WINDS, O_KOREAN, 70, -4.0f, -4.8f, 2.2f, 0, 0, 1.8f, air::VOICE, 7, 0.95f, 100, 4.4f, 0.5f, 0.8f, 1.4f, 0.7f, 1.7f, 0.85f, 9.0f, 1.0f, {}, voiLoud, 43, 7, 0, 1.2f, 0, 0, 0.4f },
         // the middle ages
         { "Vielle", K_BOWED, STRINGS, O_MEDIEVAL, 127, 1.0f, -6.0f, 2.8f, 0, 0.11f, 6.0f, air::VIOLIN, 2, 0.85f, 5, 5.0f, 0.5f, 0.3f, 1.6f, 1.0f, 0.8f, 0.15f, 2.6f, 1.2f, vie, bowLoud, 0, -1, 0.15f, 1 },
@@ -357,7 +363,7 @@ inline const std::array<Def, kInstruments>& makeDefs()
         { "Shawm", K_REED, WINDS, O_MEDIEVAL, 90, 4.5f, -4.4f, 2.4f, 0, 0, 3.5f, air::REED, 0, 1, 9, 5.4f, 0.5f, 1.0f, 1.3f, 0.4f, 0.35f, 0.30f, 2.4f, 0.6f, sha, suoLoud, 48, -1, 0, 1, 0, 0.3f },
         { "Crumhorn", K_REED, WINDS, O_MEDIEVAL, 77, 5.0f, -5.4f, 0.8f, -10.0f, 0, 1.6f, air::REED, -4, 1, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.25f, 0, 1.4f, 0.8f, cru, {}, 41, -1, 0, 1, 0, 0.85f },
         { "Bagpipe", K_REED, WINDS, O_MEDIEVAL, 81, 1.0f, -5.3f, 0.8f, 0, 0, 3.0f, air::REED, -3, 1, 2, 5.4f, 0.5f, 0, 1.5f, 0.3f, 0.25f, 0, 1.8f, 0, bag, uilLoud, 62, -1, 0, 0.6f, 0, 0.95f },
-        { "Portative organ", K_FLUTE, WINDS, O_PLAIN, 127, 7.5f, -8.5f, 0.6f, -3.0f, 0, 6.0f, air::PIPE, -4, 1, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.2f, 0, 0.5f, 0.25f, por, {}, 0, -1, 0, 0.7f, 4.0f, 0.95f },
+        { "Portative organ", K_FLUTE, WINDS, O_PLAIN, 127, 6.3f, -8.5f, 0.6f, -3.0f, 0, 6.0f, air::PIPE, -1, 1, 0, 5.0f, 0, 0, 1.0f, 0.35f, 0.2f, 0, 0.5f, 0.25f, por, {}, 0, -1, 0, 0.7f, 4.0f, 0.95f },
         { "Psaltery", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.5f, 1 },
         { "Lute", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 10, 5.4f, 0.5f, 0, 1.2f, 1, 1, 0.1f, 0, 0, {}, {}, 0, -1, 0, 1 },
         { "Bray harp", K_PLUCKED, STRINGS, O_PLUCK, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 0, -1, 0.3f, 0.8f },
@@ -405,6 +411,9 @@ inline const std::array<Def, kInstruments>& makeDefs()
         { "Fujara", K_FLUTE, WINDS, O_CARPATHIAN, 81, 3.0f, -6, 3, 0, 0, 2.5f, air::PIPE, 9, 0.6f, 10, 4.5f, 0.5f, 3.0f, 1.3f, 1.0f, 0.5f, 0.20f, 2.8f, 0.9f, {}, irfLoud, 41, -1, 0, 1 },
         { "Gajdy", K_REED, WINDS, O_CARPATHIAN, 79, 0.5f, -4.9f, 0.8f, -7.5f, 0, 3.5f, air::REED, -1, 1, 3, 5.6f, 0.5f, 0, 1.5f, 0.3f, 0.25f, 0.10f, 2.2f, 0, gjd, uilLoud, 60, -1, 0, 0.6f, 0, 0.95f, 0.03f },
         { "Cimbalom", K_PLUCKED, STRINGS, O_PLUCK, 93, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 0, 5.0f, 0, 0, 1.0f, 1, 1, 0, 0, 0, {}, {}, 36, -1, 0.5f, 0.8f },
+        // the seven strings of the scholars (its vibratos and slides are in the engine: ornament() and updatePlayers())
+        { "Guqin", K_PLUCKED, STRINGS, O_PLUCK, 98, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 20, 1.8f, 0.3f, 0, 1.0f, 1, 2.2f, 0, 0, 0, {}, {}, 36, -1, 0.35f, 0.6f },
+        { "Nobody", K_ORCH, STRINGS, O_PLAIN, 127, 0, -6, 3, 0, 0, 0, air::VIOLIN, 0, 1, 24, 5.5f, 0, 0, 1, 1, 1, 0, 0, 1, {}, {} },
     } };
     return d;
 }
@@ -487,12 +496,28 @@ inline Compass compass (int id)
         set (VIELLE, 43, 81); set (REBEC, 55, 86); set (HURDY, 55, 86); set (RECORDER, 60, 93); set (SHAWM, 60, 86); set (CRUMHORN, 48, 76); set (BAGPIPE, 62, 81); set (PORTATIVE, 60, 91);
         set (UPRIGHT, 28, 96); set (FELTPIANO, 28, 96); set (SAW, 57, 96); set (GLASSHARM, 55, 98); set (ONDES, 36, 96); set (THEREMIN, 43, 88); set (STRINGMACHINE, 36, 96);
         set (TAPEVIOLINS, 55, 89); set (TAPECELLI, 31, 65); set (TAPEFLUTE, 55, 89); set (TAPECHOIR, 48, 80);
-        set (VILLAGEFIDDLE, 55, 91); set (KONTRA, 48, 76); set (BASY, 33, 62); set (KAVAL, 50, 88); set (FUJARA, 43, 79); set (GAJDY, 60, 79); set (CIMBALOM, 36, 93);
+        set (VILLAGEFIDDLE, 55, 91); set (KONTRA, 48, 76); set (BASY, 33, 62); set (KAVAL, 50, 88); set (FUJARA, 43, 79); set (GAJDY, 60, 79); set (CIMBALOM, 36, 93); set (GUQIN, 36, 88);
         for (int i = 0; i < players::kIns; ++i) set (SOLO_VIOLIN + i, players::data::kRange[i][0], players::data::kRange[i][1]);
         return c; }();
     return t[(size_t) std::clamp (id, 0, (int) kInstruments - 1)];
 }
 inline const players::Model* nearest (int id);
+// How far an instrument is asked to play when the orchestra is put together by hand: all of it, not only the seat's part
+inline Compass reach (int id)
+{
+    switch (id)
+    {
+        case SOPRANO: case TREBLE: return { 60, 84 }; case ALTO: return { 53, 77 }; case TENOR: return { 48, 72 }; case BASS: return { 40, 64 };
+        case BALKAN: return { 55, 79 }; case LONGSONG: return { 53, 81 }; case SEANNOS: return { 53, 77 }; case PANSORI: return { 43, 70 }; case CHANT: return { 43, 67 };
+        case PIPA: return { 45, 93 }; case GUZHENG: return { 38, 91 }; case RUAN: return { 43, 84 }; case YATGA: return { 43, 91 }; case KANTELE: return { 41, 88 };
+        case SITAR: return { 48, 88 }; case SAROD: return { 43, 84 }; case TANPURA: return { 43, 67 }; case OUD: return { 36, 77 }; case QANUN: return { 45, 93 };
+        case WIREHARP: return { 43, 93 }; case HARP: return { 28, 100 }; case BOUZOUKI: return { 43, 88 }; case BANJO: return { 48, 88 };
+        case GAYAGEUM: return { 36, 86 }; case GEOMUNGO: return { 34, 76 }; case PSALTERY: return { 55, 96 }; case LUTE: return { 36, 81 }; case BRAYHARP: return { 43, 91 };
+        default: return isOwn (id) ? Compass { 36, 96 } : compass (id);
+    }
+}
+// Instruments on which one player plays chords
+inline bool chordal (int id) { const int k = def (id).kind; return ! isOwn (id) && (k == K_PLUCKED || k == K_FREEREED || id == PORTATIVE || id == GLASSHARM || id == STRINGMACHINE || (id >= TAPEVIOLINS && id <= TAPECHOIR)); }
 // Whose beginnings, slurs and restlessness an instrument shares: its own if measured, else its nearest relative's.
 // Nobody's for singers and plucked strings.
 inline const players::Model* relative (int id)
@@ -613,11 +638,12 @@ constexpr int kTracts = 8, kVowels = 6;   // mm oo oh ah eh ee
 struct Tract { float f[kVowels][5]; float bw, upper, h1, twang; };
 inline const Tract& tract (int i)
 {
+    // the four voices of the choir: fitted to twenty professional singers on five vowels (VocalSet, CC BY 4.0). Real resonances are wider than the textbook's
     static const Tract t[kTracts] = {
-        { { { 270, 950, 2300, 3500, 4700 }, { 350, 780, 2650, 3750, 4900 }, { 470, 860, 2780, 3780, 4900 }, { 780, 1180, 2880, 3850, 4950 }, { 530, 1880, 2820, 3800, 4950 }, { 310, 2250, 2980, 3950, 5000 } }, 1.15f, 1080, 3.0f, 0 },   // sopranos
-        { { { 260, 900, 2200, 3300, 4500 }, { 340, 750, 2500, 3500, 4700 }, { 450, 820, 2650, 3500, 4700 }, { 730, 1120, 2720, 3550, 4700 }, { 500, 1720, 2680, 3500, 4700 }, { 300, 2050, 2780, 3700, 4800 } }, 1.10f, 1050, 2.5f, 0 },   // altos
-        { { { 240, 850, 2050, 2900, 3700 }, { 335, 690, 2420, 2850, 3400 }, { 430, 790, 2520, 2860, 3350 }, { 640, 1070, 2580, 2900, 3350 }, { 480, 1620, 2540, 2950, 3500 }, { 290, 1880, 2600, 3080, 3600 } }, 1.00f, 980, 0, 1.5f },   // tenors
-        { { { 220, 800, 1950, 2750, 3500 }, { 310, 600, 2280, 2680, 3150 }, { 400, 730, 2340, 2660, 3100 }, { 590, 1000, 2360, 2660, 3080 }, { 440, 1500, 2360, 2750, 3200 }, { 260, 1720, 2420, 2880, 3350 } }, 1.00f, 930, 0, 1.0f },   // basses
+        { { { 270, 950, 2400, 3500, 4600 }, { 290, 960, 2800, 3750, 4600 }, { 530, 1000, 3000, 3800, 4700 }, { 750, 1240, 3100, 3800, 4750 }, { 540, 1930, 2920, 3850, 4830 }, { 300, 2270, 2950, 4010, 4900 } }, 1.90f, 1080, 1.0f, 2.5f },   // sopranos
+        { { { 260, 900, 2300, 3400, 4500 }, { 320, 960, 2650, 3600, 4500 }, { 560, 950, 2950, 3600, 4500 }, { 710, 1170, 2980, 3600, 4500 }, { 540, 1730, 2790, 3550, 4530 }, { 285, 2150, 2850, 3750, 4600 } }, 1.90f, 1050, 2.0f, 3.5f },   // altos
+        { { { 250, 880, 2150, 2900, 3600 }, { 390, 880, 2420, 2950, 3500 }, { 490, 950, 2440, 2950, 3450 }, { 650, 1080, 2540, 3000, 3500 }, { 490, 1560, 2300, 3000, 3600 }, { 335, 1880, 2330, 3060, 3600 } }, 1.45f, 980, -1.5f, 4.0f },   // tenors
+        { { { 230, 820, 2000, 2700, 3400 }, { 355, 830, 2280, 2720, 3200 }, { 445, 850, 2350, 2720, 3150 }, { 620, 1020, 2420, 2700, 3150 }, { 450, 1530, 2270, 2720, 3200 }, { 265, 1820, 2450, 2950, 3350 } }, 1.25f, 930, -3.0f, 3.5f },   // basses
         { { { 300, 1050, 2600, 3900, 5200 }, { 380, 830, 3000, 4200, 5500 }, { 520, 980, 3130, 4230, 5500 }, { 870, 1320, 3220, 4300, 5550 }, { 590, 2080, 3160, 4250, 5550 }, { 340, 2500, 3340, 4400, 5600 } }, 1.20f, 1200, 4.0f, 0 },   // trebles
         { { { 290, 980, 2450, 3400, 4500 }, { 420, 860, 2850, 3550, 4500 }, { 580, 1020, 2920, 3560, 4500 }, { 850, 1360, 2960, 3580, 4500 }, { 640, 1880, 2940, 3580, 4500 }, { 370, 2300, 3080, 3750, 4600 } }, 0.90f, 1080, -5.0f, 3.5f },   // balkan
         { { { 270, 950, 2350, 3300, 4400 }, { 360, 820, 2450, 3350, 4300 }, { 500, 920, 2550, 3400, 4300 }, { 740, 1240, 2580, 3450, 4300 }, { 520, 1780, 2580, 3450, 4300 }, { 310, 2150, 2750, 3500, 4400 } }, 0.95f, 1050, 1.0f, 1.5f },   // a solo singer, untrained and close
@@ -636,7 +662,7 @@ inline void tractResponse (int ti, float vowel, float f0, float scale, uint32_t 
     const float hum = clamp01 (1.0f - vowel);
     float F[9], Q[9];
     for (int i = 0; i < 5; ++i)
-        F[i] = lerpf (T.f[v0][i], T.f[v0 + 1][i], x) * scale * (1.0f + (i < 2 ? 0.045f : 0.03f) * (hashUnit (who + (uint32_t) i * 37u) * 2.0f - 1.0f));
+        F[i] = lerpf (T.f[v0][i], T.f[v0 + 1][i], x) * scale * (1.0f + (ti < 4 ? (i == 0 ? 0.085f : i == 1 ? 0.075f : 0.06f) : i < 2 ? 0.045f : 0.03f) * (hashUnit (who + (uint32_t) i * 37u) * 2.0f - 1.0f));   // no two throats are alike
     const float open = clamp01 (vowel * 0.5f);   // a closed mouth can't follow
     if (ti == 5) F[0] = lerpf (F[0], clampf (2.0f * f0, 480.0f, 1050.0f), 0.82f * open);
     else
@@ -900,7 +926,7 @@ inline void spectrum (int id, const SpecIn& in, const Player& pl, float bodyAmt,
     }
     {
         static const float mostOf[players::kIns] = { 6.8f, 6.6f, 6.4f, 5.8f, 7.0f, 6.0f, 7.0f, 7.2f, 2.8f, 2.9f, 4.2f, 3.4f };
-        eachNote (pl, in.f0, (who >= 0 ? mostOf[who] : d.kind == K_BOWED || d.kind == K_FLUTE || d.kind == K_REED ? 3.2f : d.kind == K_FREEREED ? (src == ACCORDION ? 6.5f : 3.0f) : 0.0f) * respScale * (1.0f - focusW), K, dbs);
+        eachNote (pl, in.f0, (who >= 0 ? mostOf[who] : src == PORTATIVE ? 6.5f : d.kind == K_BOWED || d.kind == K_FLUTE || d.kind == K_REED ? 3.2f : d.kind == K_FREEREED ? (src == ACCORDION ? 6.5f : 3.0f) : 0.0f) * respScale * (1.0f - focusW), K, dbs);
     }
     if (d.kind == K_BOWED) { SpecIn q = in; if (sings) q.pos = 0.5f; float size = 1.0f; const int k = bowedKin (id, size); technique::bowed (q, k, size, K, dbs, o); }   // (a string in a throat: the mouth moves instead)
     else if (in.tech == tech::W_FLUTTER || in.finger > 0.0f) { const int w = windKin (id); if (w >= players::FLUTE && w <= players::BASSOON) technique::blown (in, w, K, dbs, o); }

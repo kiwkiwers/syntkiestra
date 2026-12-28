@@ -46,6 +46,7 @@ public:
             case world::UPRIGHT:     return { 41, 24, 4.0f, 0.8f };
             case world::FELTPIANO:   return { 41, 24, 4.0f, 0.5f };
             case world::CIMBALOM:    return { 45, 24, 4.0f, 1.3f };
+            case world::GUQIN:       return { 36, 15, 4.2f, 0.9f };
             case world::VILLAGEFIDDLE: return { 55, 12, 1.8f, 0.7f };
             case world::KONTRA:      return { 48, 12, 1.8f, 0.6f };
             case world::BASY:        return { 38, 12, 2.0f, 0.5f };

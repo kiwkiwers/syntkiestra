@@ -71,18 +71,21 @@ struct ArrangeSettings
     int mode = 0, style = 0, voicing = 1; float dbl = 0.4f, size = 0.6f;
     int seated[kNumSections] { 10, 8, 7, 6, 5, 6, 4, 3, 4, 1 };   // players seated per section
     float early[kNumSections] {};
+    // an orchestra put together by hand: who sits there, whatever the size, and how far each one reaches
+    bool byHand = false, here[kNumSections] {}, chordal[kNumSections] {}; int lo[kNumSections] {}, hi[kNumSections] {};
     int cap (int s) const { return std::max (1, std::min (kDivisiCap[s], seated[s])); }
 };
 
-inline int fitRange (int s, int n)
+inline int fitRange (int n, int lo, int hi)
 {
-    while (n < kSections[s].lo) n += 12;
-    while (n > kSections[s].hi) n -= 12;
-    return n >= kSections[s].lo ? n : -1;
+    while (n < lo) n += 12;
+    while (n > hi) n -= 12;
+    return n >= lo ? n : -1;
 }
+inline int fitRange (int s, int n) { return fitRange (n, kSections[s].lo, kSections[s].hi); }
 
 // notes: sorted ascending (octave shift already applied); src: index of the played note
-inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arrangement& out)
+inline void arrangeSeats (const ArrNote* notes, int k, const ArrangeSettings& a, Arrangement& out)
 {
     out.clear();
     if (k <= 0) return;
@@ -90,8 +93,8 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     const int hiSrc = notes[k - 1].src;
     auto add = [&] (int s, int n, int src)
     {
-        if (! sectionOn (s, a.size, a.style, a.early[s])) return;
-        const int m = fitRange (s, n);
+        if (a.byHand ? ! a.here[s] : ! sectionOn (s, a.size, a.style, a.early[s])) return;
+        const int m = a.byHand ? fitRange (n, a.lo[s], a.hi[s]) : fitRange (s, n);
         if (m < 0) return;
         for (int i = 0; i < out.count[s]; ++i) if (out.n[s][i].midi == m) return;
         if (out.count[s] < a.cap (s)) out.n[s][out.count[s]++] = { m, src };
@@ -102,7 +105,7 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     {
         for (int s = 0; s < kSeatedSections; ++s)
             for (int i = 0; i < k; ++i)
-                if (notes[i].midi >= kSections[s].lo && notes[i].midi <= kSections[s].hi) add (s, notes[i].midi, notes[i].src);
+                if (notes[i].midi >= (a.byHand ? a.lo[s] : kSections[s].lo) && notes[i].midi <= (a.byHand ? a.hi[s] : kSections[s].hi)) add (s, notes[i].midi, notes[i].src);
         return;
     }
     if (a.style == 3)  // minimal: one section per note
@@ -173,6 +176,35 @@ inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arra
     if (k >= 3 && a.size > 0.85f) add (LB, notes[std::min (2, k - 1)].midi, notes[std::min (2, k - 1)].src);
 }
 
+inline void arrange (const ArrNote* notes, int k, const ArrangeSettings& a, Arrangement& out)
+{
+    arrangeSeats (notes, k, a, out);
+    if (! a.byHand || k <= 0) return;
+    // with only some of the seats taken, nobody sits idle and no note of the chord is lost
+    auto middle = [&] (int s) { return a.lo[s] + a.hi[s]; };
+    auto give = [&] (int s, int m, int src) { for (int i = 0; i < out.count[s]; ++i) if (out.n[s][i].midi == m) return; if (m >= 0 && out.count[s] < a.cap (s)) out.n[s][out.count[s]++] = { m, src }; };
+    for (int s = 0; s < kSeatedSections; ++s)
+    {
+        if (! a.here[s] || out.count[s] > 0) continue;
+        if (a.chordal[s]) { for (int i = 0; i < k; ++i) give (s, fitRange (notes[i].midi, a.lo[s], a.hi[s]), notes[i].src); continue; }
+        int best = -1, bd = 1 << 20; for (int i = 0; i < k; ++i) { const int m = fitRange (notes[i].midi, a.lo[s], a.hi[s]); if (m >= 0 && std::abs (2 * m - middle (s)) < bd) { bd = std::abs (2 * m - middle (s)); best = i; } }
+        if (best >= 0) give (s, fitRange (notes[best].midi, a.lo[s], a.hi[s]), notes[best].src);
+    }
+    for (int i = 0; i < k; ++i)
+    {
+        bool heard = false; for (int s = 0; s < kSeatedSections; ++s) for (int j = 0; j < out.count[s]; ++j) heard = heard || (out.n[s][j].midi - notes[i].midi) % 12 == 0;
+        if (heard) continue;
+        int bs = -1, bc = 99, bd = 1 << 20;
+        for (int s = 0; s < kSeatedSections; ++s)
+        {
+            const int m = a.here[s] ? fitRange (notes[i].midi, a.lo[s], a.hi[s]) : -1; if (m < 0 || out.count[s] >= a.cap (s)) continue;
+            const int d = std::abs (m - notes[i].midi) * 4 + std::abs (2 * m - middle (s));
+            if (out.count[s] < bc || (out.count[s] == bc && d < bd)) { bs = s; bc = out.count[s]; bd = d; }
+        }
+        if (bs >= 0) give (bs, fitRange (notes[i].midi, a.lo[bs], a.hi[bs]), notes[i].src);
+    }
+}
+
 // ---------------------------------------------------------------- playing directly (arranger off)
 // Like a tutti patch: each note is played by the sections whose zone covers it. Zones overlap, and
 // a section fades out over a few semitones past the edge of its zone, so a scale up the keyboard
@@ -197,17 +229,22 @@ inline bool inOrchestra (int s, int orch)
     }
 }
 
-inline float zoneWeight (int s, int n)
+inline float zoneWeight (int n, int from, int to, const int (&zone)[2])
 {
-    if (n < kSections[s].lo || n > kSections[s].hi) return 0.0f;
-    const float lo = (float) kZone[s][0], hi = (float) kZone[s][1], x = (float) n;
+    if (n < from || n > to) return 0.0f;
+    const float lo = (float) zone[0], hi = (float) zone[1], x = (float) n;
     auto ss = [] (float t) { t = std::min (1.0f, std::max (0.0f, t)); return t * t * (3.0f - 2.0f * t); };
     if (x < lo) return ss ((x - (lo - kZoneFade)) / kZoneFade);
     if (x > hi) return 1.0f - ss ((x - hi) / kZoneFade);
     return 1.0f;
 }
 
-struct DirectSettings { int zones = 0, orch = 0, split = 60; int seated[kNumSections] {}; };
+struct DirectSettings
+{
+    int zones = 0, orch = 0, split = 60; int seated[kNumSections] {};
+    bool byHand = false; int lo[kNumSections] {}, hi[kNumSections] {}, zone[kNumSections][2] {};   // where each seat plays (by hand: the instrument's own reach)
+    DirectSettings() { for (int s = 0; s < kNumSections; ++s) { lo[s] = kSections[s].lo; hi[s] = kSections[s].hi; zone[s][0] = kZone[s][0]; zone[s][1] = kZone[s][1]; } }
+};
 
 inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d, Arrangement& out)
 {
@@ -219,12 +256,12 @@ inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d,
         float w[kNumSections] {}; float best = 0.0f;
         for (int s = 0; s < kNumSections; ++s)
         {
-            if (! inOrchestra (s, d.orch) || d.seated[s] <= 0 || n < kSections[s].lo || n > kSections[s].hi) continue;
+            if (! inOrchestra (s, d.orch) || d.seated[s] <= 0 || n < d.lo[s] || n > d.hi[s]) continue;
             if (d.zones == direct::UNISON) w[s] = 1.0f;
             else
             {
                 if (d.zones == direct::SPLIT && kSplitLow[s] != (n < d.split)) continue;
-                w[s] = zoneWeight (s, n);
+                w[s] = zoneWeight (n, d.lo[s], d.hi[s], d.zone[s]);
             }
             best = std::max (best, w[s]);
         }
@@ -233,11 +270,23 @@ inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d,
             int bs = -1; float bd = 1.0e9f;
             for (int s = 0; s < kNumSections; ++s)
             {
-                if (! inOrchestra (s, d.orch) || d.seated[s] <= 0 || n < kSections[s].lo || n > kSections[s].hi) continue;
-                const float dist = n < kZone[s][0] ? (float) (kZone[s][0] - n) : n > kZone[s][1] ? (float) (n - kZone[s][1]) : 0.0f;
+                if (! inOrchestra (s, d.orch) || d.seated[s] <= 0 || n < d.lo[s] || n > d.hi[s]) continue;
+                const float dist = n < d.zone[s][0] ? (float) (d.zone[s][0] - n) : n > d.zone[s][1] ? (float) (n - d.zone[s][1]) : 0.0f;
                 if (dist < bd) { bd = dist; bs = s; }
             }
             if (bs >= 0) w[bs] = 1.0f;
+            else if (d.byHand)
+            {   // nobody here goes that far: the nearest one takes it in its own octave
+                int bm = -1; bd = 1.0e9f;
+                for (int s = 0; s < kNumSections; ++s)
+                {
+                    const int m = inOrchestra (s, d.orch) && d.seated[s] > 0 ? fitRange (n, d.lo[s], d.hi[s]) : -1;
+                    if (m >= 0 && (float) std::abs (m - n) < bd) { bd = (float) std::abs (m - n); bs = s; bm = m; }
+                }
+                bool there = bs < 0; for (int j = 0; bs >= 0 && j < nc[bs]; ++j) there = there || cand[bs][j].midi == bm;
+                for (int j = 0; j < k; ++j) there = there || notes[j].midi == bm;
+                if (! there && nc[bs] < 32) cand[bs][nc[bs]++] = { bm, notes[i].src, 1.0f };
+            }
         }
         for (int s = 0; s < kNumSections; ++s)
             if (w[s] > 0.02f && nc[s] < 32) cand[s][nc[s]++] = { n, notes[i].src, w[s] };
@@ -246,7 +295,7 @@ inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d,
     for (int s = 0; s < kNumSections; ++s)
     {
         const int cap = std::max (1, std::min (kDivisiCap[s], d.seated[s]));
-        const float mid = 0.5f * (kZone[s][0] + kZone[s][1]);
+        const float mid = 0.5f * (d.zone[s][0] + d.zone[s][1]);
         ArrNote* c = cand[s];
         for (int a = 1; a < nc[s]; ++a)
         {   // insertion sort: strongest first, then closest to the middle of the zone

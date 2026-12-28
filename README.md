@@ -197,6 +197,12 @@ exports them and opens the folder. Presets saved with 1.0 move there by themselv
 1.1 opens. Presets and projects from 1.1 and earlier load their brass settings into horns, trumpets
 and low brass alike.
 
+**Blank**, the first preset, is an empty stage for an orchestra of your own. Click a seat on the stage and choose who sits there. The arranger is off,
+so everybody plays exactly the notes you play, as far as the instrument goes; a note that nobody can reach is taken by the nearest one in its own
+octave. Switch the arranger on and it shares your chords out among the ones who are there. In any other sound, *nobody* in the list of instruments
+empties a seat. As soon as one seat is empty, everyone who is left plays at any **Size**, which then only sets how many players sit in each seat, and one
+harp, lute, piano or accordion is enough for a whole chord. Save the result like any other sound.
+
 **Morph** in the header blends what you hear towards the other A/B slot. Automate it in Ableton to
 move between two sounds during a piece.
 
@@ -235,7 +241,7 @@ player to player, which is what your own offsets are for.
   setting. *Reverb*, *portamento* and *staccato* work too.
 - **players**: who sits on the stage. **Orchestra** seats one of fourteen:
   - *symphony*;
-  - *chinese*: erhu, zhonghu, gehu, pipa, dizi, sheng, suona (also gaohu, guzheng, ruan, xiao, guan);
+  - *chinese*: erhu, zhonghu, gehu, pipa, dizi, sheng, suona (also gaohu, guzheng, guqin, ruan, xiao, guan). On the guqin, a legato step goes on along the string without a new pluck;
   - *mongolian*: morin khuur, ikh khuur, yatga, limbe, throat singers, long song (also ever buree);
   - *choir*: sopranos, altos, tenors, basses, trebles;
   - *balkan choir*: Bulgarian women's voices, over a bass drone in the two lowest seats;
@@ -255,7 +261,7 @@ player to player, which is what your own offsets are for.
   - *carpathian*: village fiddles, kontra, basy, kaval, fujara, gajdy, cimbalom.
 
   Every list of instruments also has twelve *solo players* of the symphony orchestra (violin to tuba, each measured from
-  recordings of one player) and your own from the [workshop](#the-workshop).
+  recordings of one player) and your own from the [workshop](#the-workshop). *Nobody* empties the seat.
 
   The list below it shows every seat: click a name on the left to give
   that seat another instrument, or on the right to choose what it morphs to. **Morph** slides every
@@ -434,29 +440,36 @@ explained in the line at the bottom as you hover it.
 - **The Chinese and Mongolian instruments** (`Source/engine/World.h`) are additive too, but every player
   carries their own resonances: a response curve with fine, narrow peaks that differ from player to
   player, read at the frequency of every partial. Vibrato and slides move the partials across those
-  peaks, so each one shimmers its own way. The erhu's curve and noise are fitted to the CC0 recordings of
-  [sfzinstruments/aliexpress-erhu](https://github.com/sfzinstruments/aliexpress-erhu); the dizi is fitted to recorded notes; horsehead
-  fiddle, throat singing and long song follow published measurements; suona, guan, sheng, xiao, limbe
+  peaks, so each one shimmers its own way. Erhu, suona, xiao, dizi and ruan are fitted to notes cut out of recorded music, gaohu and zhonghu are the
+  same fiddle in other sizes, and the guan is fitted to its Korean sister, the daepiri. How the erhu slides, trills, shakes and turns its bow follows the
+  Erhu Playing Technique Dataset, the grace notes, runs and flutter of the dizi ten players of the CBFdataset. Horsehead
+  fiddle, throat singing and long song follow published measurements; sheng, limbe
   and ever buree are modelled from descriptions and related instruments. No recordings are included.
 - **Plucked instruments** (`Source/engine/Pluck.h`) are digital waveguides: two loops per string for its two
   directions of vibration, a loss filter set from two decay times, allpass filters for the stiffness,
   and a pluck as wide as the distance from the plucking point to the bridge. Decay and stiffness of the
   guzheng are fitted to a CC0 recording.
+- **The guqin** is such a string too, learned from 54 single notes of GuqinSonGest. The rest of it is the left hand: its slides begin before the pluck, after it, or go on
+  along the string to the next note without a pluck; its four vibratos lie around the note, below it or above it; the string goes sharp as it is plucked and settles; and the finger
+  whispers on the winding, louder the faster it moves. All of these were measured. Seven strings are open and ring longest.
 - **The choirs** are computed from the vocal tract: five resonances for the vowel, four more for the rest of
   the tube, a little different for every singer, and a voice source whose brightness follows the dynamics.
   The lowest resonance follows the pitch: high voices open their mouths so that it never falls below the
   note (after Joliveau, Garnier and Wolfe), Bulgarian voices keep it near the second harmonic, which gives
-  the open, piercing sound (Henrich and others, 2007). Checked against a recorded choir on ah and ooh.
+  the open, piercing sound (Henrich and others, 2007). Sopranos, altos, tenors and basses are fitted to nineteen singers of VocalSet, vowel by vowel,
+  and so are their vibrato, the unsteadiness of a held note and how far beside the note each one lands.
 - **The old north, Indian and Middle Eastern instruments** work like the ones above. Viol, harmonium, shehnai,
   sitar, tanpura, oud and kantele were compared with recordings, nyckelharpa and zurna are fitted to them (`Source/engine/FolkData.h`); the duduk follows Maugeais and Dalmont (2024). Hardanger
   fiddle, sarangi, esraj, bansuri, ney, kemenche, kamancheh, yayli tanbur, sarod, qanun, lur,
   goat horn and willow flute are modelled from descriptions and from related instruments: no free recordings of single
   notes were good enough to measure. Where the recordings come from is listed in `tools/measure`.
 - **The Irish, Korean and medieval instruments**: Irish fiddle, uilleann pipes, accordion, bagpipe, recorder,
-  harp, banjo, psaltery, gayageum, daegeum, wooden flute and tin whistle were fitted to recordings (the low whistle is the same whistle, twice as long); haegeum, crumhorn and shawm follow
-  published measurements. The accordion follows 568 recorded notes in four registers, the harp 240 (`Source/engine/HarpData.h`): how strong each partial
-  is just after the pluck and how long it rings, nine seconds in the bass and one at the top. Concertina, ajaeng, geomungo, danso, piri, taepyeongso, vielle,
-  rebec, hurdy-gurdy, portative organ, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
+  harp, banjo, psaltery, gayageum, daegeum, wooden flute and tin whistle were fitted to recordings (the low whistle is the same whistle, twice as long); crumhorn and shawm follow
+  published measurements. Haegeum, ajaeng, piri and taepyeongso follow notes cut out of music in the Gugak Acoustic Descriptor Corpus: tone, noise, starts and vibrato.
+  The portative organ follows the open pipes of the Cuntz Positiv, and every pipe is an instrument of its own, a little beside its neighbours in colour, loudness, tuning
+  and speech. The accordion follows 568 recorded notes in four registers, the harp 240 (`Source/engine/HarpData.h`): how strong each partial
+  is just after the pluck and how long it rings, nine seconds in the bass and one at the top. Concertina, geomungo, danso, vielle,
+  rebec, hurdy-gurdy, wire-strung harp, bouzouki, lute, bray harp and the three voices are modelled
   from descriptions and related instruments. The lengths of cuts and taps, the lilt of a reel and the speed and
   depth of Korean vibrato come from published studies.
 - **The parlour, early electric and Carpathian instruments.** The upright piano is measured from 126 notes of two uprights (`Source/engine/PianoData.h`): how
