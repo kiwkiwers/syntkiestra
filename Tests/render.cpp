@@ -54,6 +54,7 @@ int main (int argc, char** argv)
     Settings st; st.quality = 1;
     FigurePatterns figs {}; MorphTarget morph {}; own::Recipes recipes;
     if (std::getenv ("NOLIM")) st.safeLimiter = false;
+    if (std::getenv ("MPE")) st.mpe = 1;
     if (const char* ra = std::getenv ("READ")) st.readAhead = std::atoi (ra);   // 0 off, 1 memory, 2 half a second, 3 one second
     std::vector<Ev> ev;
     double len = 14.0;
@@ -539,11 +540,12 @@ int main (int argc, char** argv)
         len = 13.0;
     }
     if (scen == "file")
-    {   // NOTES=<file>, one event per line: n <on> <off> <midi> <vel> | b <time> <semitones> | c <time> <cc> <value> | p <time> <value> <setting>
+    {   // NOTES=<file>, one event per line: n <on> <off> <midi> <vel> | b <time> <semitones> | c <time> <cc> <value> | p <time> <value> <setting> | m <time> <status, hex> <byte> <byte>
         std::FILE* nf = std::fopen (std::getenv ("NOTES") ? std::getenv ("NOTES") : "", "r"); char k; double a1, a2; float a3 = 0, a4 = 90; char line[256]; len = 4.0;
         while (nf && std::fgets (line, sizeof line, nf))
         {
             char id[64]; if (line[0] == 'p' && std::sscanf (line, "p %lf %lf %63s", &a1, &a2, id) == 3) { if (paramIndex (id) >= 0) at (a1, id, (float) a2); continue; }
+            if (unsigned st1, d1, d2; line[0] == 'm' && std::sscanf (line, "m %lf %x %u %u", &a1, &st1, &d1, &d2) == 4) { ev.push_back ({ a1, (uint8_t) st1, (uint8_t) d1, (uint8_t) d2 }); continue; }
             if (std::sscanf (line, "%c %lf %lf %f %f", &k, &a1, &a2, &a3, &a4) < 3) continue;
             if (k == 'n') { chord (a1, a2, { (int) a3 }, (int) a4); len = std::max (len, a2 + 3.0); }
             else if (k == 'b') { const int v = (int) std::clamp (8192.0 + a2 / 2.0 * 8191.0, 0.0, 16383.0); ev.push_back ({ a1, 0xE0, (uint8_t) (v & 127), (uint8_t) (v >> 7) }); }
@@ -564,12 +566,14 @@ int main (int argc, char** argv)
         }
     }
     if (const char* ow = std::getenv ("OWN"))
-    {   // OWN="62/20/62;54/54/62,.7,.5,.5,.5,.5": instruments put together: source/body/habits as world::Id, then size, bright, noise, vibrato, start
+    {   // OWN="62/20/62;54/54/62,.7,.5,.5,.5,.5": instruments put together: source/body/habits as world::Id, then size, bright, noise, vibrato, start, and the second body and habits with their shares
         own::Recipes r; int k = 0;
         for (const char* q = ow; *q && k < world::kOwn; ++k)
         {
             char* e; auto& o = r[(size_t) k]; o.on = true; o.source.id = (int) std::strtol (q, &e, 10); o.body.id = (int) std::strtol (e + 1, &e, 10); o.habits.id = (int) std::strtol (e + 1, &e, 10);
             float* f[5] = { &o.size, &o.bright, &o.noise, &o.vibrato, &o.start }; for (int i = 0; i < 5 && *e == ','; ++i) *f[i] = std::strtof (e + 1, &e);
+            if (*e == ',') { o.body2.id = (int) std::strtol (e + 1, &e, 10); o.bodyMix = std::strtof (e + 1, &e); }   // a second body and how much of it
+            if (*e == ',') { o.habits2.id = (int) std::strtol (e + 1, &e, 10); o.habitMix = std::strtof (e + 1, &e); }
             q = *e ? e + 1 : e;
         }
         e.pushOwn (r);
