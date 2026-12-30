@@ -120,6 +120,9 @@ own::Recipes toRecipes (const juce::var& v)
             return p;
         };
         o.on = true; o.source = part ("src"); o.body = part ("body"); o.habits = part ("hab");
+        if (! x["body2"].isVoid()) { o.body2 = part ("body2"); o.bodyMix = num (x["bmix"], 0.0f, 0, 1); }
+        if (! x["hab2"].isVoid()) { o.habits2 = part ("hab2"); o.habitMix = num (x["hmix"], 0.0f, 0, 1); }
+        o.bare = (bool) x["bare"]; o.plain = (bool) x["plain"];
         o.size = num (x["size"], 0.5f, 0, 1); o.bright = num (x["bright"], 0.5f, 0, 1); o.noise = num (x["noise"], 0.5f, 0, 1); o.vibrato = num (x["vib"], 0.5f, 0, 1); o.start = num (x["start"], 0.5f, 0, 1);
         o.key = (uint64_t) key | 1u;
     }
@@ -174,6 +177,8 @@ void Teacher::run()
 {
     const auto r = learn::learn (clips, kind, &amount, &stop);
     if (stop.load()) return;
+    std::vector<std::shared_ptr<const std::vector<float>>> fresh; juce::Array<juce::var> keys;
+    for (const auto& h : r.heard) { fresh.push_back (std::make_shared<const std::vector<float>> (h.x)); keys.add (juce::Array<juce::var> { (double) h.midi, (double) h.dyn }); }
     auto* o = new juce::DynamicObject(); o->setProperty ("ok", r.ok); o->setProperty ("error", juce::String (r.error));
     if (r.ok)
     {
@@ -182,6 +187,8 @@ void Teacher::run()
         o->setProperty ("decayS", (double) r.decayS); o->setProperty ("range", (double) r.range); o->setProperty ("soft", r.soft); o->setProperty ("medium", r.medium); o->setProperty ("loud", r.loud); o->setProperty ("guessed", r.guessed);
         juce::Array<juce::var> m; for (const auto& s : r.remarks) m.add (juce::String (s)); o->setProperty ("remarks", m);
     }
+    o->setProperty ("heard", keys);
+    { const juce::ScopedLock sl (heardLock); heard = std::move (fresh); }
     juce::MessageManager::callAsync ([cb = finished, v = juce::var (o)] { if (cb != nullptr) cb (v); });
 }
 } // namespace workshop

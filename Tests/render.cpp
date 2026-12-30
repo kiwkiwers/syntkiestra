@@ -415,6 +415,44 @@ int main (int argc, char** argv)
             len = 23.0;
         }
     }
+    if (scen == "open")
+    {   // the open fader: up and down slowly, a push, back to their own time, over everything that follows it
+        const char* ids[9] = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
+        setP ("size", 0.8f); setP ("lnamt", 0.8f);
+        static const int kinds[4][9] = { { 8, 8, 8, 8, 4, 8, 8, 8, 8 }, { 1, 2, 5, 6, 1, 2, 5, 6, 1 }, { 7, 2, 2, 7, 6, 7, 1, 7, 4 }, { 0, 0, 0, 0, 0, 0, 0, 0, 0 } };
+        for (int k = 0; k < 4; ++k)
+        {
+            const double t = 6.0 * k;
+            for (int s = 0; s < 9; ++s) at (t + 0.05, (std::string ("ln_") + ids[s]).c_str(), (float) kinds[k][s]);
+            if (k == 3) { at (t + 0.05, "t_v1", 3); at (t + 0.05, "t_v2", 12); at (t + 0.05, "t_va", 6); at (t + 0.05, "t_vc", 14); at (t + 0.05, "t_ww", 5); at (t + 0.05, "t_br", 7); at (t + 0.05, "t_tp", 3); at (t + 0.05, "t_lb", 3); }
+            chord (t + 0.2, t + 5.6, { 45, 57, 64, 69, 73 + k % 2 });
+            for (int i = 0; i <= 25; ++i) { at (t + 0.6 + 0.09 * i, "open", (float) i / 25.0f); at (t + 3.2 + 0.05 * i, "open", 1.0f - (float) i / 25.0f); }
+            for (int i = 0; i <= 5; ++i) at (t + 4.7 + 0.02 * i, "open", 0.18f * (float) i);
+            if (k == 1) { at (t + 5.1, "openby", 0.0f); at (t + 5.1, "open", 0.0f); }
+            if (k == 0) { at (t + 5.8, "fogway", 1); at (t + 5.8, "fogstep", 2); }
+        }
+        len = 26.0;
+    }
+    if (scen == "added")
+    {   // notes added one after the other to a chord that is held: with the arranger, without it, and to a harp
+        setP ("size", 0.7f);
+        for (int k = 0; k < 3; ++k)
+        {
+            const double t = 7.0 * k; at (t, "arranger", k == 1 ? 1.0f : 0.0f); if (k == 2) { at (t, "in_vc", (float) (world::HARP + 1)); at (t, "legato", 0); }
+            chord (t + 0.2, t + 6.4, { 48, 55, 64 }); const int more[5] = { 67, 71, 74, 60, 79 }; for (int i = 0; i < 5; ++i) chord (t + 1.6 + 0.8 * i, t + 6.4, { more[i] });
+        }
+        len = 23.0;
+    }
+    if (scen == "audition")
+    {   // one instrument by itself in between, one after the other, and back to the orchestra
+        setP ("size", 0.7f); setP ("ln_v1", 1); setP ("character", 0.8f); own::Recipes r;
+        for (int k = 0; k < 4; ++k) { auto& o = r[(size_t) k]; o.on = true; o.source.id = k == 3 ? world::PIPA : world::ERHU; o.body.id = world::SOLO_CELLO; o.habits.id = world::HAEGEUM; if (k == 1) { o.body2.id = world::SOPRANO; o.bodyMix = 0.6f; o.habits2.id = world::BANSURI; o.habitMix = 0.7f; } if (k >= 2) o.bare = o.plain = true; }
+        e.pushOwn (r); chord (0.2, 1.8, { 48, 55, 64 });
+        const int ids[] = { world::ERHU, world::HARP, world::PIPES, world::SYMPHONIC, world::OWN1, world::OWN1 + 1, world::OWN1 + 2, world::OWN1 + 3 };
+        for (int k = 0; k < 8; ++k) { ev.push_back ({ 2.0 + k, 0xF7, (uint8_t) ids[k], (uint8_t) ((k * 3) % 9) }); chord (2.05 + k, 2.8 + k, { 60, 64, 67 }); }
+        ev.push_back ({ 10.0, 0xF7, 255, 0 }); chord (10.2, 12.0, { 48, 55, 64 }); ev.push_back ({ 12.2, 0xF7, (uint8_t) world::ERHU, 128 }); chord (12.6, 13.6, { 50, 57, 65 });
+        len = 15.0;
+    }
     if (scen == "bariolage")
     {   // the bow rocking over four strings, portato under it, and a melody with its tintinnabuli voice
         setP ("size", 0.5f); setP ("fig_v1", 9); setP ("fdiv_v1", 3); setP ("fig_v2", 9); setP ("fdiv_v2", 4); setP ("fig_va", 8); setP ("fig_vc", 8); setP ("fdiv_vc", 0); setP ("fig_ww", 8);
@@ -592,6 +630,7 @@ int main (int argc, char** argv)
         while (ei < ev.size() && ev[ei].t * sr < pos + n)
         {
             if (ev[ei].s == 0xF0) { e.setParam (paramIndex ("morph"), ev[ei].a / 40.0f); ++ei; continue; }
+            if (ev[ei].s == 0xF7) { e.audition (ev[ei].a == 255 ? -1 : ev[ei].a, ev[ei].b & 127, (ev[ei].b & 128) != 0); ++ei; continue; }
             if (ev[ei].s == 0xF6) { if (ev[ei].a > 9) e.setParam (paramIndex ("arranger"), ev[ei].b); else e.setParam (kInIndex[ev[ei].a], ev[ei].b); ++ei; continue; }
             if (ev[ei].s == 0xF2) { e.setParam (paramIndex ("wmorph"), ev[ei].a / 127.0f); ++ei; continue; }
             if (ev[ei].s == 0xF4) { e.setParam (paramIndex ("tscale"), ev[ei].a); ++ei; continue; }

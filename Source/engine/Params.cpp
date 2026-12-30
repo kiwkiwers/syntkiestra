@@ -173,6 +173,10 @@ static std::vector<ParamDef> build()
     C (AGE, "age", "Circuit age", 0.0f);
     C (FAULTS, "faults", "Faults", 0.0f);
     C (SAG, "sag", "Power sag", 0.0f);
+    C (OPEN, "open", "Open", 0.0f);
+    H (OPENBY, "openby", "Open moves", 0, { "By itself", "By hand" });
+    H (FOGWAY, "fogway", "Fog drifts", 0, { "Both ways", "Up", "Down" });
+    H (FOGSTEP, "fogstep", "Fog steps", 0, { "Free", "Quarter tones", "Semitones" });
     for (int i = 0; i < synth::kDrawn; ++i) C (HM0 + i, "hm" + std::to_string (i + 1), "Harmonic " + std::to_string (i + 1), synth::drawnDefault (i));
 
     // instruments

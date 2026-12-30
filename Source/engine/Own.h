@@ -23,6 +23,8 @@ struct Recipe
 {
     bool on = false;
     Part source, body, habits;
+    Part body2, habits2; float bodyMix = 0.0f, habitMix = 0.0f;   // a second body, and other players' habits, and how much of each
+    bool bare = false, plain = false;                             // only to listen to the parts: a string without a body, notes without anybody's habits
     float size = 0.5f, bright = 0.5f, noise = 0.5f, vibrato = 0.5f, start = 0.5f;   // all neutral in the middle
     uint64_t key = 0;   // the same number: the same instrument, no need to work it out again (0: always)
 };

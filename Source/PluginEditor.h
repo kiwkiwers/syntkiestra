@@ -31,6 +31,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     workshop::Teacher teacher;   // listens to recordings on its own thread; stops when the window closes
     int seenStateVersion = 0;
+    bool trying = false;   // the engine plays an instrument of the workshop that isn't kept yet
     uint32_t lastFrame = 0;
     sk::Snapshot snap;
 

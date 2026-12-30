@@ -112,3 +112,16 @@ python3 tape.py tviol tcel tflute tchoir gfast gslow        # report: wow, flutt
 
 The glasses, the tapes and the recorder went through `learned.cpp` and `folk.py` like the folk instruments. Wow and flutter were typed into `Source/engine/Engine.cpp`, the
 knock into `Source/engine/Pluck.h`.
+
+## What the instrument browser knows
+
+Icons, tags and which instruments sound alike. Every instrument was played by the plugin itself, alone and dry, over its whole range and at three loudnesses,
+and measured.
+
+```
+python3 alike_ren.py && python3 alike_ana.py && python3 alike_dist.py    # play, measure, compare every pair
+python3 browsetags.py                                                    # report: dark, bright, breathy, rough and nasal, each against others at the same height
+python3 browse.py                                                        # data.js, the table in ui/index.html; the icons are drawn in icons.py
+```
+
+*Soft* and *loud* are not measured, because the plugin levels its instruments against each other. They say how loud the real instrument is.

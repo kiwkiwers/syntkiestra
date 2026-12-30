@@ -143,6 +143,14 @@ int main (int argc, char** argv)
         check (findParam ("violins i technique")->getCurrentValueAsText() == "pizzicato", "chord-motion keyswitch leaves the technique alone");
     }
 
+    // the open fader: whoever moves it takes over from the players' own clocks, and the host is told
+    {
+        auto *open = findParam ("open"), *by = findParam ("open moves"); auto idle = [&] { play (0.2, [] (int, juce::MidiBuffer&) {}, rms); };
+        check (open != nullptr && by != nullptr && by->getCurrentValueAsText() == "by itself", "everybody keeps their own time at first");
+        idle(); open->setValueNotifyingHost (0.4f); idle(); check (by->getCurrentValueAsText() == "by hand", "moving the open fader takes over");
+        by->setValueNotifyingHost (0.0f); open->setValueNotifyingHost (0.0f); idle(); check (by->getCurrentValueAsText() == "by itself", "and it can be given back");
+    }
+
     // section outputs, switched on through the saved state like the settings page does
     std::printf ("section outputs:\n");
     juce::MemoryBlock state;

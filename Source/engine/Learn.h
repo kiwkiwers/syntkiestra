@@ -34,6 +34,8 @@ struct Result
     bool guessed = false; float vibCents = 0.0f, vibHz = 0.0f, airDb = -60.0f, attackMs = 0.0f, decayS = 0.0f, range = 0.0f, ripple = 0.0f;
     int soft = 0, medium = 0, loud = 0;    // how many notes of each
     std::vector<std::string> remarks;      // what would make it better
+    struct Heard { float midi = 0.0f, dyn = 0.5f; std::vector<float> x; };
+    std::vector<Heard> heard;              // the notes themselves, 48 kHz and at most two seconds of each, lowest first
 };
 Result learn (const std::vector<Clip>& clips, int as, std::atomic<float>* progress = nullptr, const std::atomic<bool>* cancel = nullptr);
 } // namespace sk::learn

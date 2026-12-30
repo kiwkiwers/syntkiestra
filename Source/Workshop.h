@@ -31,9 +31,10 @@ public:
     void run (int as, Done done);                               // answers on the message thread
     void cancel() { stop.store (true); stopThread (8000); }
     float progress() const { return amount.load(); }
+    std::shared_ptr<const std::vector<float>> note (int index) const { const juce::ScopedLock sl (heardLock); return index >= 0 && index < (int) heard.size() ? heard[(size_t) index] : nullptr; }   // one of the notes it listened to last, 48 kHz
 private:
     void run() override;
-    std::vector<sk::learn::Clip> clips; int kind = 0; Done finished;
+    std::vector<sk::learn::Clip> clips; int kind = 0; Done finished; std::vector<std::shared_ptr<const std::vector<float>>> heard; juce::CriticalSection heardLock;
     std::atomic<float> amount { 0.0f }; std::atomic<bool> stop { false };
 };
 } // namespace workshop

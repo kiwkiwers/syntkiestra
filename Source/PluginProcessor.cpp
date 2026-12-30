@@ -167,6 +167,7 @@ SyntkiestraProcessor::SyntkiestraProcessor()
       apvts (*this, &undoManager, "syntkiestra", createLayout()),
       extra (new juce::DynamicObject())
 {
+    ccLast.fill (-1);
     const auto& defs = sk::paramDefs();
     for (const auto& d : defs)
     {
@@ -263,9 +264,18 @@ void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             const int mapped = ccMap[d1].load();
             if (mapped >= 0 && mapped < (int) params.size())
             {
-                params[(size_t) mapped]->setValueNotifyingHost (d2 / 127.0f);
+                auto* p = params[(size_t) mapped]; float to = d2 / 127.0f;
+                if (mapped == sk::OPEN)
+                {   // a wheel that stands somewhere else doesn't pull the fader over: the fader moves along with it, and the two meet
+                    const float now = p->getValue(), was = ccLast[d1] < 0 ? to : (float) ccLast[d1] / 127.0f;
+                    if (std::abs (now - was) > 0.02f) to = to > was ? now + (to - was) * (1.0f - now) / juce::jmax (0.01f, 1.0f - was) : to < was ? now - (was - to) * now / juce::jmax (0.01f, was) : now;
+                    to = juce::jlimit (0.0f, 1.0f, to);
+                }
+                ccLast[d1] = d2;
+                p->setValueNotifyingHost (to);
                 continue;
             }
+            ccLast[d1] = d2;
         }
         if ((int) events.size() < (int) events.capacity())
         {
@@ -293,6 +303,7 @@ void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     if (outs[0] != nullptr)
     {
         engine.process (outs, n, events.data(), (int) events.size());
+        addSound (outs[0], outs[1], n);
         if (monoMain)
         {
             auto* M = main.getWritePointer (0);
@@ -312,6 +323,27 @@ void SyntkiestraProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             if (std::abs (p->getValue() - norm) > 1.0e-6f) p->setValueNotifyingHost (norm);
         }
 }
+
+void SyntkiestraProcessor::playSound (std::shared_ptr<const std::vector<float>> s)
+{
+    {
+        const juce::SpinLock::ScopedLockType sl (soundLock);
+        if (s == nullptr) soundEnds = true; else { sound.swap (s); soundAt = 0.0; soundG = 1.0f; soundEnds = false; }
+    }   // (the old one is let go of here, not on the audio thread)
+}
+void SyntkiestraProcessor::addSound (float* l, float* r, int n)
+{
+    const juce::SpinLock::ScopedTryLockType sl (soundLock);
+    if (! sl.isLocked() || sound == nullptr || isNonRealtime() || (soundEnds && soundG <= 0.0f)) return;
+    const auto& x = *sound; const double step = 48000.0 / juce::jmax (8000.0, getSampleRate()); const float fade = 1.0f / (0.02f * (float) getSampleRate());
+    for (int i = 0; i < n; ++i, soundAt += step)
+    {
+        const auto k = (size_t) soundAt; if (k + 1 >= x.size()) { soundEnds = true; soundG = 0.0f; return; }
+        if (soundEnds) { soundG -= fade; if (soundG <= 0.0f) return; }
+        const float f = (float) (soundAt - (double) k), y = (x[k] + f * (x[k + 1] - x[k])) * soundG; l[i] += y; r[i] += y;
+    }
+}
+void SyntkiestraProcessor::tryOwn (const juce::var& own) { engine.pushOwn (workshop::toRecipes (own.isObject() ? own : getExtra ("own"))); }
 
 juce::AudioProcessorEditor* SyntkiestraProcessor::createEditor() { return new SyntkiestraEditor (*this); }
 

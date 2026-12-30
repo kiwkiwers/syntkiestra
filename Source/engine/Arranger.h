@@ -55,7 +55,7 @@ inline int playersFor (int s, float size)
 
 // Divisi: a section splits into at most this many lines, and never into more lines than it has
 // seated players (so every note always has someone playing it).
-constexpr int kMaxVoices = 4;
+constexpr int kMaxVoices = 8;                 // (more than four only for an instrument one player can hold whole chords on)
 constexpr int kDivisiCap[kNumSections] = { 4, 4, 3, 3, 2, 3, 4, 3, 4, 1 };
 
 struct ArrNote { int midi = 0; int src = 0; float g = 1.0f; int role = 0; };   // g: level in this section (zone crossfades); role: world::Role
@@ -73,7 +73,8 @@ struct ArrangeSettings
     float early[kNumSections] {};
     // an orchestra put together by hand: who sits there, whatever the size, and how far each one reaches
     bool byHand = false, here[kNumSections] {}, chordal[kNumSections] {}; int lo[kNumSections] {}, hi[kNumSections] {};
-    int cap (int s) const { return std::max (1, std::min (kDivisiCap[s], seated[s])); }
+    int most[kNumSections] {};      // how many notes at once, where it isn't the usual number
+    int cap (int s) const { return std::max (1, std::min (most[s] > 0 ? most[s] : kDivisiCap[s], seated[s])); }
 };
 
 inline int fitRange (int n, int lo, int hi)
@@ -241,7 +242,7 @@ inline float zoneWeight (int n, int from, int to, const int (&zone)[2])
 
 struct DirectSettings
 {
-    int zones = 0, orch = 0, split = 60; int seated[kNumSections] {};
+    int zones = 0, orch = 0, split = 60; int seated[kNumSections] {}, most[kNumSections] {};
     bool byHand = false; int lo[kNumSections] {}, hi[kNumSections] {}, zone[kNumSections][2] {};   // where each seat plays (by hand: the instrument's own reach)
     DirectSettings() { for (int s = 0; s < kNumSections; ++s) { lo[s] = kSections[s].lo; hi[s] = kSections[s].hi; zone[s][0] = kZone[s][0]; zone[s][1] = kZone[s][1]; } }
 };
@@ -294,7 +295,7 @@ inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d,
     // a section plays at most as many notes as it can divide into: the ones most inside its zone
     for (int s = 0; s < kNumSections; ++s)
     {
-        const int cap = std::max (1, std::min (kDivisiCap[s], d.seated[s]));
+        const int cap = std::max (1, std::min (d.most[s] > 0 ? d.most[s] : kDivisiCap[s], d.seated[s]));
         const float mid = 0.5f * (d.zone[s][0] + d.zone[s][1]);
         ArrNote* c = cand[s];
         for (int a = 1; a < nc[s]; ++a)
@@ -309,24 +310,37 @@ inline void directArrange (const ArrNote* notes, int k, const DirectSettings& d,
 }
 
 // Exact minimum-movement assignment of new section notes to existing voices.
-// Sections hold at most four voices, so all 24 permutations are tested: optimal, and cheap.
+// Sections hold at most four voices, so all 24 permutations are tested: optimal, and cheap. A harp or a piano may hold
+// eight: there the closest pairs find each other first.
 inline void assignVoices (const float* current, int nc, const int* targets, int nt, int* mapping /* mapping[target] = voice or -1 */)
 {
     for (int t = 0; t < nt; ++t) mapping[t] = -1;
     if (nc == 0 || nt == 0) return;
-    float best = 1.0e9f; int bestMap[kMaxVoices] = { -1, -1, -1, -1 };
     const int n = std::max (nc, nt);
-    int idx[kMaxVoices] = { 0, 1, 2, 3 };
+    if (n > 4)
+    {
+        bool taken[kMaxVoices] {};
+        for (int r = 0; r < std::min (nc, nt); ++r)
+        {
+            int bt = -1, bv = -1; float bd = 1.0e9f;
+            for (int t = 0; t < nt; ++t) for (int v = 0; v < nc; ++v) if (mapping[t] < 0 && ! taken[v] && std::fabs (current[v] - (float) targets[t]) < bd) { bd = std::fabs (current[v] - (float) targets[t]); bt = t; bv = v; }
+            if (bt < 0) break;
+            mapping[bt] = bv; taken[bv] = true;
+        }
+        return;
+    }
+    float best = 1.0e9f; int bestMap[4] = { -1, -1, -1, -1 };
+    int idx[4] = { 0, 1, 2, 3 };
     do
     {
-        float cost = 0; int map[kMaxVoices] = { -1, -1, -1, -1 };
+        float cost = 0; int map[4] = { -1, -1, -1, -1 };
         for (int t = 0; t < nt; ++t)
         {
             const int v = idx[t];
             if (v < nc) { cost += std::fabs (current[v] - (float) targets[t]); map[t] = v; }
             else cost += 6.0f;  // a new voice costs about half an octave of movement
         }
-        if (cost < best) { best = cost; for (int t = 0; t < kMaxVoices; ++t) bestMap[t] = map[t]; }
+        if (cost < best) { best = cost; for (int t = 0; t < 4; ++t) bestMap[t] = map[t]; }
     } while (std::next_permutation (idx, idx + n));
     for (int t = 0; t < nt; ++t) mapping[t] = bestMap[t];
 }

@@ -110,6 +110,8 @@ enum P : int
     FC0, FC1, FC2, FC3, FC4, FC5, FC6, FC7, FC8, FC9,
     FE0, FE1, FE2, FE3, FE4, FE5, FE6, FE7, FE8, FE9,
     HM0, HM31 = HM0 + 31,   // the harmonics drawn by hand
+    // one fader for everything that unfolds in time, and whether it leads or everything keeps its own clock; where fog drifts, and by what steps
+    OPEN, OPENBY, FOGWAY, FOGSTEP,
     NUM_PARAMS
 };
 

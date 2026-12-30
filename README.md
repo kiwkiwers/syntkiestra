@@ -39,7 +39,7 @@ What the five dimensions do:
 
 | Seaboard | MPE message | syntkiestra |
 |---|---|---|
-| Strike | velocity | the start of each note (bite, accent, attack; hard strikes are sforzati, see *shape*) |
+| Strike | velocity | the start of each note (bite, accent, attack; hard strikes are sforzati, see *start and end*) |
 | Press | pressure | dynamics of that note (or swell, or vibrato: Settings → Press) |
 | Glide | pitch bend | bends that note only; held notes around it stay in tune |
 | Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, vibrato, or blends into each section's technique: Settings → Slide). With a choir on stage it opens and closes the vowel of that note, from oo through ah to ee |
@@ -96,10 +96,50 @@ In Ableton, add an audio track per section, set **Audio From** to the syntkiestr
 section below it, and set **Monitor** to **In**. This setting is saved with each project, so other
 projects keep everything on the main output.
 
+## The open fader
+
+The upright fader left of the keys opens everything that unfolds in time. It is there on every page.
+
+| | fader down | fader up |
+|---|---|---|
+| fog | on the note | far apart |
+| sinking | in tune | sunk |
+| waves | silence | the top of the swell |
+| blossom | straight | vibrato wide open |
+| evolve | the plain sound | far into another colour, a new one every time |
+| feathered | one player on each note | everybody |
+| sudden | nothing | a quick push sets off the flare |
+| trills, tremolo | slow | fast |
+| falls, rips | short and small | long and far |
+| ricochet | a few bounces, wide apart | many, closing up quickly |
+
+Left alone, everybody keeps their own time, and the fader shows how far open they are. Move it and they follow you: up is further, down is back, and how
+fast you move it is how fast they go. They start from where they are, so nothing jumps. A double-click gives them back their own time. Glass, episodes,
+ice, patter and whistle tones always keep their own time.
+
+It is one automatable parameter (*open*). Right-click it for MIDI learn: a wheel that stands somewhere else doesn't pull it over, the two
+meet as you move. On the **mod** page you can send pressure or slide to it, and then every note of a Seaboard opens by itself.
+
+With fog on, the textures page also has **fog**: both ways, only up or only down; anywhere, on quarter tones or on semitones.
+
+## Choosing instruments
+
+One browser serves the seats, morphing, the soloist and the workshop. Click a seat in the list on the players page or the name on a section's page,
+or right-click a section on the stage.
+
+- **Search** finds names, countries, other spellings and other names (*er hu*, *mellotron*, *horsehead fiddle*) and forgives a wrong letter. Enter takes
+  the first one.
+- **Tags** can be combined: how it is played, how high it goes, what it sounds like. *Dark*, *bright*, *breathy*, *rough* and *nasal* are measured, each
+  against others at the same height. *Soft* and *loud* say how loud the real instrument is.
+- **Orchestra** groups them by where they come from, **sound** by what they are, with those that sound alike side by side. Favourites and the last
+  ones you used come first.
+- **Hear**: rest the pointer on one and it plays a few notes by itself, but not while you hold keys.
+- Pale names lie mostly outside the range of that seat. **Sounds closest to** lists the nearest relatives by ear.
+
 ## The workshop
 
-**Workshop**, in the header, makes instruments that don't exist. Every instrument in the plugin is described in three
-parts, and here you can take each part from a different one:
+**Workshop**, in the header, makes instruments that don't exist. It opens beside the stage with the instrument of the chosen seat, and your keys play
+what you see, alone. Every instrument in the plugin is described in three parts, and here you can take each part from a different one:
 
 - **string, reed or voice**: what vibrates, and what sets it going. Bowed, plucked, blown or sung, how the harmonics
   fall away, how much brighter it gets when played louder, the noise of the bow or the breath, drones if it has any.
@@ -107,14 +147,21 @@ parts, and here you can take each part from a different one:
   vowel still follows *vowel* and Slide), the strings that ring along.
 - **habits**: how it is played. Vibrato, slides, ornaments, unsteadiness.
 
-**Size** makes the body bigger or smaller, **brightness**, **noise**, **vibrato** and **start** do what they say. Each project
-has eight places. Under **who plays it**, give the instrument to a seat, to the soloist or to everyone; it is also in the
-last column of the instrument menu. **Save** writes it to `Documents\syntkiestra\instruments`, from where every project
-can bring it in. Presets carry the instruments they use.
+The picture shows all three: what vibrates and its harmonics, the body and its resonances, and one note from start to end. **Click** a part to swap it,
+**drag** in it to change it: brightness and noise on the left, size in the middle, start and vibrato on the right. Pale dots show where you began, and the
+line below says the difference in words. The first change makes it one of your own; a project has eight places.
+
+- **Hear** the string alone, the string in its body, or all of it; **alone** or **with the others**.
+- **Blend** mixes in a second body, every resonance as strong as its share, or a second player's habits. With habits, vibrato, slides and starts lie in
+  between, and the ornaments are those of whoever has the larger share. Strings and reeds themselves can't be blended: a plucked and a bowed string work too
+  differently. Neither can the moving vowel of a singer; in a blend the throat holds one vowel.
+- **Four variations** changes everything that isn't locked, two of them a little and two a lot. Try them on your keys and keep one.
+- **Give it to** a seat, the soloist or everyone. **Save** writes it to `Documents\syntkiestra\instruments`, and **start from** brings it into any
+  project. Presets carry the instruments they use.
 
 ### Teaching it an instrument
 
-**Teach it an instrument** builds one from recordings. Four to twelve single notes from low to high work best, each a
+**Teach** builds one from recordings. Four to twelve single notes from low to high work best, each a
 second or longer, close and dry, one at a time. Plucked strings should ring out by themselves. Several notes in one
 file are fine with a short silence between them. Wav, aiff, flac, mp3 and ogg can be read; drop the files on the
 plugin or choose them.
@@ -128,7 +175,9 @@ What it finds: the pitch of every note, all of its harmonics at every height and
 and how still it is held; and for plucked strings the decay of every harmonic, stiffness and the place where they were plucked. It can't learn what isn't in the notes: ornaments
 and slides come from the habits of an instrument you choose. Chords, drums and noises have no steady pitch, so it can't use them.
 
-The recordings are only measured. Nothing of them is kept, in the project or anywhere else.
+Afterwards the notes it heard are marked on the keys. Click one in the list to hear your recording, and then the same note from the instrument.
+
+The recordings are only measured. Until you close the window you can still listen to them. After that nothing of them is kept, in the project or anywhere else.
 
 ## The arrangement as MIDI
 
@@ -140,7 +189,7 @@ view for one track per section, or click it and drag a single section. The files
 
 ## Reading ahead
 
-**Ahead**, on the gesture page, sets how the players know what is coming:
+**Ahead**, on the entries page, sets how the players know what is coming:
 
 - **memory** (the default) adds no delay. The orchestra listens to your chords, and when a progression comes round
   a second time it expects the next one. *Expects* with a chord name appears on the stage.
@@ -177,7 +226,8 @@ a melody against it, and sections whose line ends rest rather than jumping onto 
 Several lines at once connect too: thirds, sixths, whole chords. Notes pressed together are matched to
 the notes before them as a group, upper to upper and lower to lower, without crossing. Your hands
 don't have to be exact; when two notes land a few milliseconds apart, the first waits up to 26 ms for
-the other while the old notes keep sounding. A note added to a held chord starts normally.
+the other while the old notes keep sounding. A note added to a held chord starts normally, and the notes you
+already hold stay as loud as they are: whoever plays a held note goes on playing it, and those who stay make up for those who leave for the new one.
 
 **Transition** sets how long a move takes and **drama** how it sounds. At 0% notes melt together. Around
 35% they change the way recorded players change them: the tone dips, the pitch jumps, the tone comes back,
@@ -231,6 +281,17 @@ bend range of ±48. Use one or the other, not both at once.
 
 The numbers in the regional scales are averages. Neutral intervals differ from country to country and from
 player to player, which is what your own offsets are for.
+
+## Finding your way
+
+The pages are in five groups: **who** (players, mix), **notes** (arrange, lines, figures, tuning), **playing** (techniques, textures, entries, start and
+end, life), **sound** (tone, synth, hall) and **mod**. Keys **1** to **5** open them and **0** is home; press a number again for the next page of its
+group. **Backspace** or the arrow goes back.
+
+- Click a **section on the stage** for everything about it on one page: who sits there, level, technique, what it does with a held note, its rhythm, its
+  synth. It stays chosen on every page.
+- **In use**, on the right, lists what this sound uses. Click a word to go there.
+- Presets, workshop, instruments, settings and help open beside the stage. The players and the keys stay in reach.
 
 ## The pages
 
@@ -290,14 +351,14 @@ player to player, which is what your own offsets are for.
 - **lines**: legato, transition, drama and legato gap (see Legato above), and the **counter-line**:
   one section of your choice walks through the scale on its own, at a rate locked to your tempo, and
   lands on a chord note when the harmony changes.
-- **gesture**: how a chord enters: bloom from the basses up, cascade down, ripple across the stage,
+- **entries**: how a chord comes in: bloom from the basses up, cascade down, ripple across the stage,
   shimmer, swell, or rise (every player glides up into the chord). Spread, tempo sync, pedal point, 4–3 suspensions, humanise,
   and **foresight**, **walk-ins** and **ahead** (see [Reading ahead](#reading-ahead)).
 - **life**: breath, drift, vibrato and its delay, staggered bow changes, just-intonation tuning that
   settles as chords are held, weight, and **intensity**: a multiplier (×1 to ×4) on all of them plus
   timing, detune and colour wander, for players far more restless than real ones.
 - **tone**: colour, body resonance, **air** (bow and breath noise; a quarter of the way up is what a microphone hears), bite (at 40% notes start as on the real instrument), detune, octave. **Vowel** is what the choirs sing, from
-  humming through oo, oh, ah and eh to ee; every section can lean its own way with *vowel* on the tech page.
+  humming through oo, oh, ah and eh to ee; every section can lean its own way with *vowel* on the techniques page.
   **Ringing** is the second set of strings under Hardanger fiddle, nyckelharpa, sarangi and sitar, which
   nobody plays, and the open strings of harps, zithers, folk fiddles and hurdy-gurdy; its upper half gives them
   to every instrument, the symphony orchestra included.
@@ -320,7 +381,7 @@ player to player, which is what your own offsets are for.
   - **circuits**: **age** makes each player a slightly different old synth, out of tune, with its own filter and envelope. **Faults** are the
     moments when one of them fails. **Power sag** dims all of them when you play many loud notes. Also **chorus** and **drive**.
   - **sections**: every section can lean its own way: how much synth, where on the path, how far open. Synth violins over real cellos, for example.
-- **tech**: technique, per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
+- **techniques**: technique, per section. Strings: normale, flautando, col legno, tremolo, harmonics, pizzicato,
   half- and whole-step trills, measured rebowing, **whisper** (the bow barely touching, high over the fingerboard),
   **air only** (toneless), **ice** (fingers brushing over natural harmonics), **ricochet** (a dropped bow: every bounce comes sooner and softer than the last, until it lies still),
   **patter** (soft strokes in little flurries, like rain), **frost** (harmonics in tremolo), **dragged wood** (the wood of the bow drawn along
@@ -339,7 +400,7 @@ player to player, which is what your own offsets are for.
   section; swing, **lilt** (long and short pairs in eighths and sixteenths, long, short, middling in
   triplets; the rolls and triplets of Irish players lean the same way), accents and **follow dyn** (sections hold below a dynamic and play their figures
   above it) for all of them.
-- **texture**: two views, *long notes* and *motion*. **All** in the section list sets every section at once.
+- **textures**: two views, *long notes* and *motion*. **All** in the section list sets every section at once.
 
   **Long notes** is what players do with a note that is simply held:
   - *waves*: each swells out of silence and back. The bow is heard before the tone is.
@@ -364,7 +425,7 @@ player to player, which is what your own offsets are for.
   chord (also on the chord-motion keyswitches). Density and wander per section, speed for all, and Trills: smart (trill techniques go to a
   chord note) or fixed (half and whole steps).
 - **tuning**: see [Tuning](#tuning) below.
-- **shape**: attack (around the way each instrument starts by itself), swell and its time, release, dynamic range, velocity, shorts (quick notes are
+- **start and end**: attack (around the way each instrument starts by itself), swell and its time, release, dynamic range, velocity, shorts (quick notes are
   played detached, with crisp lifted ends) and scoop (brass and winds lip up into each note, hard
   brass notes blat, strings catch with a short scrape). **Sforzato** is how far a hard strike jumps out of the note that is held after it. In the
   middle it does what recorded players do: strings jump by 9 to 12 dB, horns, trumpets and trombones by 7 to 9, tubas by 11, oboes and bassoons by 5, and brass flares bright. It needs a velocity

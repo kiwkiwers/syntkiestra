@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.7.0
+
+A fader for everything that unfolds in time, a new workshop, one browser for all instruments, and a window that is easier to find your way in.
+
+Playing
+- **Open**, a fader beside the keys that stays there on every page. It opens fog, waves, sinking, blossom, evolving colours, feathered notes, trills and tremolo, falls,
+  rips and bouncing bows, as far and as fast as you move it. Left alone, everybody keeps their own time as before. It can be automated, learned by a wheel, or moved by the
+  pressure of each finger. Six presets under *by hand*.
+- **Fog** can drift both ways, only up or only down, and settle anywhere, on quarter tones or on semitones.
+- **Held notes keep their loudness** when you add notes to a chord. Whoever plays a held note goes on playing it, the ones who stay make up for the ones who leave, and the arranger no longer
+  moves the last players away from a note you hold. Chords you strike together sound the same as before.
+- A harp, a piano, a lute or an accordion that has a seat to itself holds up to eight notes instead of four, and no longer stops an overlapped note.
+
+Instruments
+- **One browser** for the seats, morphing, the soloist and the workshop: search that forgives spelling, dotted icons, tags you can combine (many of them measured), groups by
+  orchestra or by sound, favourites, the last ones used, and the closest relatives of each. Rest the pointer on an instrument to hear it.
+- **A new workshop**, beside the stage. It starts with the instrument of the chosen seat and your keys play it alone. Three pictures, for what vibrates, the body and one note, that you can drag;
+  the difference from where you began, in words; the string, the string in its body, or all of it; a second body or a second player's habits to blend in; locks, and four
+  variations to compare. After teaching, you can hear your recording and the instrument one after the other, and the notes it learned are marked on the keys.
+
+Finding your way
+- **Five groups** instead of sixteen pages: who, notes, playing, sound, mod. Clearer names: entries (was gesture), start and end (was shape), techniques, textures.
+- **Click a section** on the stage for everything about it on one page. It stays chosen on every page.
+- **In use**: what the sound you loaded uses, as words to click.
+- A way back (Backspace), number keys for the groups, and everything that opens leaves the stage and the keys free.
+
+Projects from 2.6 open with everything in its own time, as they were saved. Only notes added to a chord that is already sounding are louder than they were.
+
 ## 2.6.0
 
 An empty stage to build your own orchestra on, a guqin, and many instruments measured again, this time from recordings of real players.

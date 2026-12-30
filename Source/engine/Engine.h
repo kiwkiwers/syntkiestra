@@ -73,6 +73,8 @@ struct Snapshot
     int8_t instrument[kNumSections] {};   // who sits in each seat (world::Id), the main one while morphing
     int8_t overtone = 0, drone = -1;      // throat singing: the harmonic sung above the drone (0: none)
     int8_t foresees = 0; uint16_t nextNotes = 0;   // 0: nothing, 1: remembers what comes next, 2: has read it; and which notes those are
+    float open = -1.0f;            // how far everything that unfolds in time is open right now, 0..1 (-1: nothing here does)
+    uint16_t openKinds = 0;        // and what does: bit k: long note k (longnote::Kind), bits 10 to 13: trills, falls and rips, ricochet
     uint16_t routedSections = 0;   // bit s: section s is on its own output
     float cpu = 0.0f;              // fraction of the block time used
 };
@@ -122,6 +124,9 @@ public:
     void pushScale (const tuning::Scale& s);   // the notes of a Scala file
     void uiNote (int note, int velocity);   // on-screen keyboard; velocity 0 = note off
     void panic();
+    // Hearing one instrument by itself: it alone answers to the keys, plainly played, one player to a note, in this seat.
+    // passing: only for a moment, the first note from the host ends it. id: world::Id, -1: back to the orchestra
+    void audition (int id, int seat = 0, bool passing = false);
     bool readSnapshot (Snapshot& out) const;
     int readTake (TakeNote* out, int max, TakeInfo& info) const;   // the last take, oldest note first
     static constexpr int kTakeMax = 1 << 15;

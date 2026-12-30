@@ -129,21 +129,37 @@ void compose (const Recipes& R, pluck::Bank& B, uint32_t serial)
         const float scale = std::exp2 (-o.shift);
         Def D = S; D.name = "own";
         // ---- the body
-        const std::vector<Pt> shape = ypl ? curveFromModes (modesOf (q.body)) : Y.tract >= 0 ? curveOfVoice (Y.tract) : Y.curve;
-        D.tract = -1; D.curve = {}; D.ringing = Y.ringing;
+        auto shapeOf = [&] (const Part& p) { const Def& d = defOf (p); return d.kind == K_PLUCKED ? curveFromModes (modesOf (p)) : d.tract >= 0 ? curveOfVoice (d.tract) : d.curve; };
+        const float two = q.bare ? 0.0f : clampf (q.bodyMix, 0.0f, 1.0f); const bool blend = two > 0.004f, changed = blend || q.bare; const Def& Y2 = defOf (blend ? q.body2 : q.body);
+        std::vector<Pt> shape = shapeOf (q.body);
+        if (q.bare) shape = { { 60.0f, 0.0f }, { 5000.0f, 0.0f }, { 14000.0f, -12.0f } };
+        else if (blend)
+        {   // both bodies, every resonance as strong as its share. Around their own middle, so that it is their shapes that mix
+            const auto other = shapeOf (q.body2); auto middle = [&] (const std::vector<Pt>& c) { float s = 0.0f; int n = 0; for (float f = 200.0f; f < 4000.0f; f *= 1.19f, ++n) s += at (c, f); return s / (float) n; };
+            const float m1 = middle (shape), m2 = middle (other); std::vector<Pt> mix; for (float f = 60.0f; f < 16000.0f; f *= 1.0801f) mix.push_back ({ f, lerpf (at (shape, f) - m1, at (other, f) - m2, two) }); shape = std::move (mix);
+        }
+        D.tract = -1; D.curve = {}; D.ringing = q.bare ? 0.0f : lerpf (Y.ringing, Y2.ringing, two);
         if (pl)
         {
-            if (ypl) { const Mode* m = modesOf (q.body); for (int k = 0; k < kBodyModes; ++k) B.body[i][k] = m[k]; } else modesFromCurve (shape, B.body[i]);
+            if (ypl && ! changed) { const Mode* m = modesOf (q.body); for (int k = 0; k < kBodyModes; ++k) B.body[i][k] = m[k]; } else modesFromCurve (shape, B.body[i]);
             for (int k = 0; k < kBodyModes; ++k) B.body[i][k].hz = clampf (B.body[i][k].hz * scale, 40.0f, 15000.0f);
         }
-        else if (! ypl && Y.tract >= 0) { D.tract = Y.tract; D.ripple = Y.ripple; }   // a real throat: its vowels keep moving
-        else { D.curve = shape; D.ripple = ypl ? 4.0f : Y.ripple; }
-        if (o.body >= 0 && ! pl && Y.tract < 0) { D.h1 = S.h1; }
+        else if (! ypl && Y.tract >= 0 && ! changed) { D.tract = Y.tract; D.ripple = Y.ripple; }   // a real throat: its vowels keep moving
+        else { D.curve = shape; D.ripple = q.bare ? 1.0f : lerpf (ypl ? 4.0f : Y.ripple, Y2.kind == K_PLUCKED ? 4.0f : Y2.ripple, two); }
+        if (o.body >= 0 && ! pl && (Y.tract < 0 || changed)) { D.h1 = S.h1; }
         // ---- the habits
         D.orn = H.orn; D.vibCents = H.vibCents; D.vibHz = H.vibHz; D.vibVar = H.vibVar; D.vibDelay = H.vibDelay; D.vibAm = H.vibAm;
         D.glide = H.glide; D.scoop = H.scoop; if (! pl && H.kind != K_PLUCKED) { D.rough = H.rough; D.attack = std::sqrt (std::max (0.05f, S.attack * H.attack)); }
         if (! pl && H.kind == K_PLUCKED) D.rough = std::max (0.8f, S.rough);
         if (sourceOf (o.src) != THROAT && drones (o.src) == nullptr) { D.top = 127; D.bottom = 0; }   // plays anything
+        if (const float h2 = clampf (q.habitMix, 0.0f, 1.0f); h2 > 0.004f && ! q.plain)
+        {   // two ways of playing: everything that can be more or less is in between; the ornaments are those of whoever has the larger share
+            const Def& J = defOf (q.habits2); auto mix = [h2] (float& x, float y) { x = lerpf (x, y, h2); };
+            mix (D.vibCents, J.vibCents); mix (D.vibHz, J.vibHz); mix (D.vibVar, J.vibVar); mix (D.vibDelay, J.vibDelay); mix (D.vibAm, J.vibAm); mix (D.glide, J.glide); mix (D.scoop, J.scoop);
+            if (! pl) { mix (D.rough, J.kind == K_PLUCKED ? std::max (0.8f, S.rough) : J.rough); if (J.kind != K_PLUCKED) mix (D.attack, std::sqrt (std::max (0.05f, S.attack * J.attack))); }
+            if (h2 > 0.5f) { D.orn = J.orn; o.hab = idOf (q.habits2); }
+        }
+        if (q.plain) { D.orn = O_PLAIN; D.vibCents = 0.0f; D.vibAm = 0.0f; D.glide = 1.0f; D.scoop = 0.0f; if (! pl) D.rough = std::min (D.rough, 0.8f); }
         // ---- the five controls
         const float b = q.bright - 0.5f, z = q.noise - 0.5f;
         D.tilt += 8.0f * b; D.airDb += 26.0f * z; D.airSize *= std::exp2 (-0.7f * o.shift); D.vibCents *= 2.0f * q.vibrato; D.attack *= std::exp2 (4.0f * (q.start - 0.5f));
@@ -154,7 +170,7 @@ void compose (const Recipes& R, pluck::Bank& B, uint32_t serial)
             p.level = clampf (pluckedRef() - pluckedDb (p, B.body[i]), -24.0f, 24.0f); B.string[i] = p;
         }
         // one whole instrument, not two halves: then everything that was measured about it holds
-        const bool whole = ! pl && o.shift > -0.02f && o.shift < 0.02f; o.like = -1; o.knows = o.starts = false; const float* resonances = nullptr;
+        const bool whole = ! pl && ! changed && o.shift > -0.02f && o.shift < 0.02f; o.like = -1; o.knows = o.starts = false; const float* resonances = nullptr;
         if (q.source.taught != nullptr && ! pl)
         {
             const auto& T = *q.source.taught; o.starts = T.starts;

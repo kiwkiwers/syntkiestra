@@ -736,6 +736,15 @@ Result learn (const std::vector<Clip>& clips, int as, std::atomic<float>* progre
         R.decayS = Q.t60; Q.ring = Q.t60 > 4.0f ? 0.9f : 0.3f; D.curve = points (F); D.kind = world::K_PLUCKED; D.family = STRINGS; D.orn = world::O_PLUCK; D.tilt = -6.0f; D.soft = 3.0f; D.vibCents = 12.0f; D.vibHz = 5.3f; D.vibVar = 0.5f; D.vibDelay = 1.2f; D.attack = 1.0f; D.glide = 1.0f; D.scoop = 0.1f; D.breaths = 0.0f; D.ripple = clampf (F.resid, 0.0f, 6.0f); D.airClass = air::VIOLIN; D.airSize = 1.0f;
         { const Vib v = vibrato (*use[0]); if (v.any) { D.vibCents = clampf (v.cents * 2.0f, 2.0f, 120.0f); D.vibHz = v.hz; R.vibCents = v.cents; R.vibHz = v.hz; } }
     }
+    for (auto* N : use)
+    {   // for listening to what it heard beside what it made of it
+        Result::Heard h; h.midi = 69.0f + 12.0f * std::log2 (N->f0 / 440.0f); h.dyn = N->dyn; const size_t from = (size_t) std::max (0, N->on - 960), n = std::min ((size_t) (2.0 * kSr), N->x.size() > from ? N->x.size() - from : 0);
+        h.x.assign (N->x.begin() + (long) from, N->x.begin() + (long) (from + n)); double e = 0; for (float v : h.x) e += (double) v * v; const float g = 0.1f / std::max (1.0e-5f, (float) std::sqrt (e / (double) std::max ((size_t) 1, n)));
+        float top = 0.0f; for (float& v : h.x) { v *= g; top = std::max (top, std::fabs (v)); } if (top > 0.9f) for (float& v : h.x) v *= 0.9f / top;
+        for (size_t i = 0; i < 480 && i < n; ++i) { h.x[i] *= (float) i / 480.0f; h.x[n - 1 - i] *= (float) i / 480.0f; }
+        R.heard.push_back (std::move (h));
+    }
+    std::sort (R.heard.begin(), R.heard.end(), [] (const Result::Heard& a, const Result::Heard& b) { return a.midi < b.midi; });
     if (use.size() < 4) R.remarks.push_back ("Four or more notes, spread from low to high, separate the string from the body better.");
     else if (R.highest - R.lowest < 9.0f) R.remarks.push_back ("The notes are close together. A wider range says more about the body.");
     tell (0.97f); R.ok = true; tell (1.0f); return R;

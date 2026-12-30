@@ -52,6 +52,11 @@ public:
     std::array<std::atomic<int>, 128> ccMap;
     void clearMidiMap();
 
+    // a recorded note, played once beside everything else (listening to what an instrument was made from). nullptr: stop
+    void playSound (std::shared_ptr<const std::vector<float>> sound48k);
+    // the workshop's instruments as they would be with a change that isn't kept yet; back to the saved ones with an empty one
+    void tryOwn (const juce::var& own);
+
     // file-backed store shared by every instance (favourites, interface preferences)
     static juce::File storeFile();
     static juce::var readStore();
@@ -74,6 +79,9 @@ private:
     std::vector<std::atomic<float>*> raw;
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<sk::MidiEvent> events;
+    std::array<int, 128> ccLast {};   // where the wheel that moves the open fader was
+    juce::SpinLock soundLock; std::shared_ptr<const std::vector<float>> sound; double soundAt = 0.0; float soundG = 1.0f; bool soundEnds = false;
+    void addSound (float* l, float* r, int n);
     juce::AudioBuffer<float> monoScratch;
     juce::var extra;   // DynamicObject
     mutable juce::CriticalSection extraLock;

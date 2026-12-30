@@ -66,7 +66,10 @@ SyntkiestraEditor::SyntkiestraEditor (SyntkiestraProcessor& p)
     startTimerHz (30);
 }
 
-SyntkiestraEditor::~SyntkiestraEditor() { stopTimer(); }
+SyntkiestraEditor::~SyntkiestraEditor()
+{   // nobody is listening to a single instrument any more
+    stopTimer(); proc.engine.audition (-1); proc.playSound (nullptr); if (trying) proc.tryOwn ({});
+}
 
 juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
 {
@@ -187,6 +190,14 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
     o = o.withNativeFunction ("learnClip", [this] (Args a, Done done) { done (a.size() >= 2 && teacher.add ((double) a[0], a[1].toString(), a.size() > 2 ? (int) a[2] : -1)); });
     o = o.withNativeFunction ("learnProgress", [this] (Args, Done done) { done ((double) teacher.progress()); });
     o = o.withNativeFunction ("learnCancel", [this] (Args, Done done) { teacher.cancel(); done (true); });
+    o = o.withNativeFunction ("learnPlay", [this] (Args a, Done done) { proc.playSound (a.size() >= 1 && (int) a[0] >= 0 ? teacher.note ((int) a[0]) : nullptr); done (true); });
+    // hearing one instrument by itself, and one that isn't kept yet
+    o = o.withNativeFunction ("audition", [this] (Args a, Done done)
+    {
+        proc.engine.audition (a.size() >= 1 ? (int) a[0] : -1, a.size() >= 2 ? (int) a[1] : 0, a.size() >= 3 && (bool) a[2]);
+        done (true);
+    });
+    o = o.withNativeFunction ("ownTry", [this] (Args a, Done done) { trying = a.size() >= 1 && a[0].isObject(); proc.tryOwn (trying ? a[0] : juce::var()); done (true); });
     o = o.withNativeFunction ("learnRun", [this] (Args a, Done done)
     {
         juce::Component::SafePointer<juce::Component> safe (this);
@@ -325,6 +336,7 @@ void SyntkiestraEditor::timerCallback()
     o->setProperty ("fig", fig);
     o->setProperty ("ks", (int) snap.keyswitch);
     o->setProperty ("routed", (int) snap.routedSections);
+    if (snap.openKinds != 0) o->setProperty ("open", juce::Array<juce::var> { std::round (snap.open * 1000.0f) / 1000.0f, (int) snap.openKinds });
     if (snap.foresees > 0) o->setProperty ("ahead", juce::Array<juce::var> { (int) snap.foresees, (int) snap.nextNotes });
     juce::Array<juce::var> ins;
     for (int s = 0; s < sk::kNumSections; ++s) ins.add ((int) snap.instrument[s]);
