@@ -36,6 +36,7 @@ public:
 
     // ---- shared with the editor (message thread unless noted)
     juce::UndoManager undoManager;
+    float windowScale = 1.0f;   // how large the window was last time
     juce::AudioProcessorValueTreeState apvts;
     sk::Engine engine;
 

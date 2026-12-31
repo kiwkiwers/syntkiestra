@@ -73,9 +73,31 @@ sk::Routes toRoutes (const juce::var& v)
             route.src = sk::srcFromId (x["src"].toString().toRawUTF8());
             route.dest = sk::paramIndex (x["dest"].toString().toStdString());
             route.depth = juce::jlimit (-1.0f, 1.0f, num (x["depth"], 0.0f));
+            route.via = sk::srcFromId (x["via"].toString().toRawUTF8());
+            route.curve = juce::jlimit (-1.0f, 1.0f, num (x["curve"], 0.0f));
+            route.way = juce::jlimit (0, 2, (int) num (x["way"], 0.0f));
+            route.off = (bool) x["off"];
             if (route.src != sk::SRC_NONE && route.dest >= 0) r.r[r.n++] = route;
         }
     return r;
+}
+// waves drawn by hand: for every LFO null or [[x, y, bend], ...] from left to right
+sk::Curves toCurves (const juce::var& v)
+{
+    sk::Curves c;
+    if (auto* a = v.getArray())
+        for (int l = 0; l < juce::jmin (sk::kLfos, a->size()); ++l)
+            if (auto* p = (*a)[l].getArray())
+            {
+                auto& o = c.c[l]; float before = 0.0f;
+                for (const auto& q : *p)
+                {
+                    if (o.n >= 32) break;
+                    before = o.x[o.n] = juce::jlimit (before, 1.0f, num (q[0], 0.0f)); o.y[o.n] = juce::jlimit (-1.0f, 1.0f, num (q[1], 0.0f)); o.bend[o.n] = juce::jlimit (-1.0f, 1.0f, num (q[2], 0.0f)); ++o.n;
+                }
+                if (o.n > 0) { o.x[0] = 0.0f; o.x[o.n - 1] = 1.0f; }
+            }
+    return c;
 }
 // drawn figures: {"steps": [16-bit masks per section], "accents": [...]}
 sk::FigurePatterns toFigures (const juce::var& v)
@@ -357,6 +379,7 @@ void SyntkiestraProcessor::setExtra (const juce::String& key, const juce::var& v
     if (key == "stage") engine.pushStage (toStage (value));
     else if (key == "settings") { engine.pushSettings (toSettings (value)); updateLatency(); }
     else if (key == "routes") engine.pushRoutes (toRoutes (value));
+    else if (key == "curves") engine.pushCurves (toCurves (value));
     else if (key == "figures") engine.pushFigures (toFigures (value));
     else if (key == "morphB") engine.pushMorph (toMorph (value));
     else if (key == "scala") engine.pushScale (toScale (value));
@@ -390,7 +413,7 @@ void SyntkiestraProcessor::clearMidiMap() { for (auto& m : ccMap) m.store (-1); 
 
 void SyntkiestraProcessor::pushExtraToEngine()
 {
-    for (auto key : { "stage", "settings", "routes", "midimap", "figures", "morphB", "scala", "own" })
+    for (auto key : { "stage", "settings", "curves", "routes", "midimap", "figures", "morphB", "scala", "own" })
         setExtra (key, getExtra (key));
 }
 

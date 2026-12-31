@@ -9,16 +9,19 @@
 class SyntkiestraEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
-    static constexpr int kW = 1280, kH = 720;
+    static constexpr int kW = 1280, kH = 720, kPanel = 400;   // kPanel: how much wider the window is while the modulators are open
 
     explicit SyntkiestraEditor (SyntkiestraProcessor&);
     ~SyntkiestraEditor() override;
 
     void resized() override;
+    void setPanel (bool open);   // the window grows or shrinks to the right, everything else stays where it is
+    bool panelOpen() const { return panel; }
     void paint (juce::Graphics&) override;
 
 private:
     void timerCallback() override;
+    void shape (int height);
     juce::WebBrowserComponent::Options makeOptions();
     std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);
 
@@ -33,6 +36,7 @@ private:
     int seenStateVersion = 0;
     bool trying = false;   // the engine plays an instrument of the workshop that isn't kept yet
     uint32_t lastFrame = 0;
+    bool panel = false, shaped = false; int before = 0, opened = 0;   // the modulators are open; how high the window was without them, and with them
     sk::Snapshot snap;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SyntkiestraEditor)

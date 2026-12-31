@@ -112,8 +112,18 @@ enum P : int
     HM0, HM31 = HM0 + 31,   // the harmonics drawn by hand
     // one fader for everything that unfolds in time, and whether it leads or everything keeps its own clock; where fog drifts, and by what steps
     OPEN, OPENBY, FOGWAY, FOGSTEP,
+    // a fourth LFO, where each wave begins and how round its corners are; a third envelope, the wait before each, how its rise bends and whether it repeats
+    LFO3_SHAPE, LFO3_RATE, LFO3_SYNC, LFO3_SPREAD, LFO3_FADE, LFO3_RETRIG,
+    LPHASE0, LPHASE1, LPHASE2, LPHASE3, LSMOOTH0, LSMOOTH1, LSMOOTH2, LSMOOTH3,
+    ENV2_A, ENV2_D, ENV2_S, ENV2_R,
+    EWAIT0, EWAIT1, EWAIT2, EBEND0, EBEND1, EBEND2, ELOOP0, ELOOP1, ELOOP2,
+    // how many steps, and how far the players are apart in them; dice, turns, knobs of your own, how the loudness is followed
+    STEP_LEN, STEP_SPREAD, DICE_SPREAD, TURNS, MACRO1, MACRO2, MACRO3, MACRO4, LOUD_RISE, LOUD_FALL,
     NUM_PARAMS
 };
+
+constexpr int kLfoBase[4] = { LFO0_SHAPE, LFO1_SHAPE, LFO2_SHAPE, LFO3_SHAPE };   // shape, rate, sync, spread, fade, retrigger
+constexpr int kEnvBase[3] = { ENV0_A, ENV1_A, ENV2_A };
 
 struct ParamDef
 {
@@ -147,6 +157,7 @@ namespace conv
     float volumeDb (float v);        // -inf below 0.001
     float lfoHz (float v);
     float envMs (float v);
+    float waitMs (float v);          // before an envelope rises
     float randHz (float v);
     float trateHz (float v);
     constexpr float kTremolo = 0.64f, kFlutter = 1.46f, kTrill = 0.35f;   // what the rate means for each: 12.5 strokes, 28 rolls of the tongue, 7 trills a second in the middle

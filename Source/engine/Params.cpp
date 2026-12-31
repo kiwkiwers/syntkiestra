@@ -31,6 +31,7 @@ namespace conv
     }
     float lfoHz (float v)       { return 0.02f * std::pow (1000.0f, v); }
     float envMs (float v)       { return 1.0f * std::pow (8000.0f, v); }
+    float waitMs (float v)      { return v < 0.005f ? 0.0f : 8000.0f * v * v; }
     float randHz (float v)      { return 0.05f * std::pow (400.0f, v); }
     float trateHz (float v)     { return 6.0f + 30.0f * v; }
 }
@@ -226,32 +227,44 @@ static std::vector<ParamDef> build()
     C (BLEED, "bleed", "Bleed", 0.3f);
     C (MIX, "mix", "Hall mix", 0.35f);
 
-    for (int l = 0; l < 3; ++l)
+    for (int l = 0; l < 4; ++l)
     {
         const std::string p = "lfo" + std::to_string (l + 1);
         const std::string n = "LFO " + std::to_string (l + 1);
-        const int b = LFO0_SHAPE + l * 6;
-        H (b, p + "_shape", n + " shape", 0, { "Sine", "Triangle", "Saw", "Square", "S&H", "Drift" });
-        C (b + 1, p + "_rate", n + " rate", l == 0 ? 0.45f : (l == 1 ? 0.3f : 0.6f));
-        H (b + 2, p + "_sync", n + " sync", 0, { "Free", "1/16", "1/8", "1/4", "1/2", "1 bar" });
+        const int b = kLfoBase[l];
+        H (b, p + "_shape", n + " shape", 0, { "Sine", "Triangle", "Saw", "Square", "S&H", "Drift", "Drawn" });
+        C (b + 1, p + "_rate", n + " rate", l == 0 ? 0.45f : (l == 1 ? 0.3f : (l == 2 ? 0.6f : 0.5f)));
+        H (b + 2, p + "_sync", n + " sync", 0, { "Free", "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars", "1/8 T", "1/4 T", "1/2 T", "1/8 D", "1/4 D", "1/2 D" });
         C (b + 3, p + "_spread", n + " spread", 0.5f);
         C (b + 4, p + "_fade", n + " fade", 0.0f);
-        H (b + 5, p + "_retrig", n + " retrigger", 0, { "Free", "Note" });
+        H (b + 5, p + "_retrig", n + " retrigger", 0, { "Free", "Note", "Once" });
+        C (LPHASE0 + l, p + "_phase", n + " start", 0.0f);
+        C (LSMOOTH0 + l, p + "_smooth", n + " smooth", 0.0f);
     }
-    for (int e = 0; e < 2; ++e)
+    for (int e = 0; e < 3; ++e)
     {
         const std::string p = "env" + std::to_string (e + 1);
         const std::string n = "Env " + std::to_string (e + 1);
-        const int b = ENV0_A + e * 4;
+        const int b = kEnvBase[e];
         C (b, p + "_a", n + " attack", 0.35f);
         C (b + 1, p + "_d", n + " decay", 0.55f);
         C (b + 2, p + "_s", n + " sustain", 0.6f);
         C (b + 3, p + "_r", n + " release", 0.5f);
+        C (EWAIT0 + e, p + "_wait", n + " wait", 0.0f);
+        C (EBEND0 + e, p + "_bend", n + " bend", 0.5f);
+        H (ELOOP0 + e, p + "_loop", n + " repeat", 0, { "Off", "On" });
     }
+    H (STEP_LEN, "step_len", "Steps", 14, { "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" });
+    C (STEP_SPREAD, "step_spread", "Steps spread", 0.0f);
+    C (DICE_SPREAD, "dice_spread", "Dice spread", 0.5f);
+    H (TURNS, "turns_n", "Turns", 0, { "Two", "Three", "Four", "Six", "Eight" });
+    for (int i = 0; i < 4; ++i) C (MACRO1 + i, "macro" + std::to_string (i + 1), "Macro " + std::to_string (i + 1), 0.0f);
+    C (LOUD_RISE, "loud_rise", "Loudness rise", 0.45f);
+    C (LOUD_FALL, "loud_fall", "Loudness fall", 0.65f);
     C (RND_RATE, "rnd_rate", "Random rate", 0.4f);
     C (RND_SMOOTH, "rnd_smooth", "Random smooth", 0.7f);
     C (RND_SPREAD, "rnd_spread", "Random spread", 0.8f);
-    H (STEP_RATE, "step_rate", "Steps rate", 1, { "1/16", "1/8", "1/4", "1/2" });
+    H (STEP_RATE, "step_rate", "Steps rate", 1, { "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "1/8 T", "1/4 T", "1/32" });
     C (STEP_GLIDE, "step_glide", "Steps glide", 0.2f);
     for (int i = 0; i < 16; ++i)
     {
@@ -367,10 +380,11 @@ std::string formatParam (int i, float v)
         else std::snprintf (b, sizeof b, "Normale");
         return b;
     }
-    if (i == LFO0_RATE || i == LFO1_RATE || i == LFO2_RATE) { std::snprintf (b, sizeof b, "%.2f Hz", conv::lfoHz (v)); return b; }
+    if (i == LFO0_RATE || i == LFO1_RATE || i == LFO2_RATE || i == LFO3_RATE) { std::snprintf (b, sizeof b, "%.2f Hz", conv::lfoHz (v)); return b; }
     if (i == RND_RATE) { std::snprintf (b, sizeof b, "%.2f Hz", conv::randHz (v)); return b; }
-    if (i == ENV0_A || i == ENV0_D || i == ENV0_R || i == ENV1_A || i == ENV1_D || i == ENV1_R) return ms (conv::envMs (v));
-    if (i == LFO0_FADE || i == LFO1_FADE || i == LFO2_FADE) { std::snprintf (b, sizeof b, "%.1f s", v * 5.0f); return b; }
+    if (i == ENV0_A || i == ENV0_D || i == ENV0_R || i == ENV1_A || i == ENV1_D || i == ENV1_R || i == ENV2_A || i == ENV2_D || i == ENV2_R || i == LOUD_RISE || i == LOUD_FALL) return ms (conv::envMs (v));
+    if (i >= EWAIT0 && i <= EWAIT2) return v < 0.005f ? std::string ("Off") : ms (conv::waitMs (v));
+    if (i == LFO0_FADE || i == LFO1_FADE || i == LFO2_FADE || i == LFO3_FADE) { std::snprintf (b, sizeof b, "%.1f s", v * 5.0f); return b; }
     if (inList (i, kFshiftIndex)) { std::snprintf (b, sizeof b, "+%d steps", (int) std::lround (v * 7.0f)); return b; }
     std::snprintf (b, sizeof b, "%d%%", (int) std::lround (v * 100.0f));
     return b;

@@ -151,6 +151,24 @@ int main (int argc, char** argv)
         by->setValueNotifyingHost (0.0f); open->setValueNotifyingHost (0.0f); idle(); check (by->getCurrentValueAsText() == "by itself", "and it can be given back");
     }
 
+    // links with all their finer points and a drawn wave, through the saved state, the way the interface keeps them
+    {
+        juce::MemoryBlock was; plugin->getStateInformation (was); auto x = pluginState (was); check (x != nullptr, "state is readable xml");
+        const auto play1 = [&] (const juce::String& links)
+        {
+            auto e = juce::JSON::parse (x->getStringAttribute ("extra")); if (! e.isObject()) e = juce::var (new juce::DynamicObject());
+            e.getDynamicObject()->setProperty ("routes", juce::JSON::parse (links)); e.getDynamicObject()->setProperty ("curves", juce::JSON::parse ("[null,[[0,1,0.5],[0.5,-1,0],[1,1,0]],null,null]"));
+            juce::XmlElement y (*x); y.setAttribute ("extra", juce::JSON::toString (e, true)); const auto s = withPluginState (was, y); plugin->setStateInformation (s.getData(), (int) s.getSize());
+            juce::MemoryBlock now; plugin->getStateInformation (now); auto z = pluginState (now); const auto back = juce::JSON::parse (z->getStringAttribute ("extra"));
+            play (1.0, [] (int b, juce::MidiBuffer& m) { if (b == 0) m.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90), 0); if (b == 60) m.addEvent (juce::MidiMessage::noteOff (1, 60), 0); }, rms);
+            return std::make_pair (db (rms[0]), back["routes"].size());
+        };
+        const auto plain = play1 ("[]"), quiet = play1 ("[{\"src\":\"chair\",\"dest\":\"macro4\",\"depth\":0.2},{\"src\":\"expression\",\"dest\":\"volume\",\"depth\":-0.4,\"curve\":0.3,\"way\":0},{\"src\":\"lfo2\",\"dest\":\"color\",\"depth\":0.3,\"via\":\"macro1\"}]");
+        check (plain.second == 0 && quiet.second == 3, "links are kept with the project");
+        std::printf ("  without links %.1f dB, turned down by a link %.1f dB\n", plain.first, quiet.first); check (quiet.first < plain.first - 6.0, "a link moves what it points at");
+        plugin->setStateInformation (was.getData(), (int) was.getSize());
+    }
+
     // section outputs, switched on through the saved state like the settings page does
     std::printf ("section outputs:\n");
     juce::MemoryBlock state;

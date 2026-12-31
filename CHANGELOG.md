@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.8.0
+
+The modulators have a drawer of their own on the right, and links are made by dragging.
+
+- **A drawer that makes the window wider**, so nothing is covered. It opens again with the project.
+- **Drag a modulator onto any control.** Pages and sections open when you hold it over them. The amount can be set right there.
+- **What moves what, and how far**: coloured squares by the name of a control, a mark beside its bar that you can drag, lines between modulators and controls, and a list of
+  every link with its amount.
+- **Links** can go one way or both, bend, be switched off, and be turned up and down by a second modulator. Up to 48 instead of 16.
+- **Sixteen new modulators**: four macros with names, a fourth LFO, a third envelope, dice, turns, moved, lean, shake, notes held, pace, chair, place and loudness.
+- **LFOs** can be drawn by hand, go up to eight bars, know triplets and dotted notes, can go through once, start anywhere and have their corners rounded. **Envelopes** can
+  wait, bend and repeat. **Steps** can be two to sixteen, and the players can follow each other through them.
+- Modulators can move each other's settings, such as the speed of an LFO.
+- Eight presets: four knobs, drawn tide, canon of steps, taking turns, loaded dice, the hall steps back, five dimensions, shaking hand.
+- On an MPE keyboard, press, slide and glide now also reach what everybody shares, such as the hall. Before, they did nothing there.
+- The window opens as large as it was last time.
+
+Projects from 2.7 sound the same, with two exceptions: an LFO that begins again with each note now also does so for shared controls, and MPE press, slide or glide linked to a shared
+control now moves it. If you have automated the shape, tempo or restart of an LFO, or the length of the steps, check it once: those lists have become longer.
+
 ## 2.7.0
 
 A fader for everything that unfolds in time, a new workshop, one browser for all instruments, and a window that is easier to find your way in.

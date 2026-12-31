@@ -128,7 +128,7 @@ struct Engine::Impl
     render::Fn renderFn = nullptr; const char* renderName = "";
 
     Settings settings; StageLayout layout; Routes routes; RouteTable rt; FigurePatterns figs; MorphTarget morphT;
-    TripleBuffer<Settings> settingsIn; TripleBuffer<StageLayout> stageIn; TripleBuffer<Routes> routesIn;
+    TripleBuffer<Settings> settingsIn; TripleBuffer<StageLayout> stageIn; TripleBuffer<Routes> routesIn; TripleBuffer<Curves> curvesIn;
     TripleBuffer<FigurePatterns> figsIn; TripleBuffer<MorphTarget> morphIn; TripleBuffer<tuning::Scale> scaleIn;
     TripleBuffer<pluck::Bank> ownIn; const pluck::Bank* ownBank = nullptr; bool ownNew = false; uint32_t ownSerial = 0; pluck::Bank ownWork;   // your own instruments
     tuning::Table tune; tuning::Scale scaleFile; float tuneKey[16] {}; bool tuneNew = true;
@@ -149,6 +149,7 @@ struct Engine::Impl
         float bend = 0.0f, bendS = 0.0f;       // semitones
         float press = 0.0f, pressS = 0.0f, slide = 0.5f, slideS = 0.5f;
         bool hasPress = false, hasSlide = false;
+        float slideFrom = 0.5f, bendAvg = 0.0f, shake = 0.0f; int turn = 0;   // where the finger landed, where it rests, how much it shakes; the how manyth note
         double pressMs = 0.0;
         // legato: the note this one continues from (its order), and whether it has been taken over
         bool chain = false; uint32_t linkOrder = 0;
@@ -186,11 +187,13 @@ struct Engine::Impl
     harmony::CounterLine ctrLine; int ctrSec = -1; unsigned chordMask = 0; int ctrSrc = -1;
 
     // modulators and clocks
-    double lfoPhase[3] {};
+    double lfoPhase[kLfos] {}, lfoFrom[kLfos] {}; float lfoSm[kLfos] {}; CurveTable drawnLfo[kLfos];   // lfoFrom: where the newest note began
     SmoothNoise rndG; float rndVal = 0.0f;
     float stepVal = 0.0f; double stepPhase = 0.0;
-    float srcG[NUM_SRC] {};
-    ModEnv envG[2]; // follows the newest player, for global destinations and display
+    float srcG[kSrcRoom] {}, srcP[NUM_SRC] {};   // for controls everybody shares, and where the players begin
+    float moveG = 0.0f, leanG = 0.0f, shakeG = 0.0f, bendG = 0.0f, slideG = 0.5f, pressG = 0.0f, notesS = 0.0f, paceS = 0.0f, loudS = 0.0f, loudNow = 0.0f, chLeanAvg = 0.0f, chShake = 0.0f, macroS[kMacros] {};
+    float restMs = 0.0f, placeLo = 60.0f, placeHi = 60.0f; int turnN2 = -1; uint32_t newestOrder = 0;
+    ModEnv envG[kEnvs]; // follows the newest player, for global destinations and display
     double freeBeats = 0.0;   // musical time when the host isn't playing
 
     // the take: every finished note goes into a ring that the interface may read at any time
@@ -228,6 +231,7 @@ struct Engine::Impl
         bool handover = false;  // a legato note passing into this section's zone: it fades in, no new attack
         float ji = 0.0f;
         float bend = 0.0f, press = 0.0f, slide = 0.5f, lift = 0.0f, vel = 0.8f; bool hasPress = false, hasSlide = false;
+        float moved = 0.0f, shake = 0.0f; int turn = 0;
         float full = 0.0f, keep = 1.0f;   // how many players this note began with, and what those who are left add to sound like as many
         bool top = false, gesture = false; uint32_t topFor = 0; int susTo = -1; double susAt = 0.0;
         uint64_t born = 0; float delayMs = 0.0f;
@@ -297,10 +301,10 @@ struct Engine::Impl
         float vibRate = 5.5f, growlV = 0.0f, rebowJit = 0.0f;
         float bowNext = 3000.0f, bowT = -1.0f, bowDur = 120.0f;
         float clickT = 1.0e9f;
-        float lfoOff[3] {}; double lfoRetrig[3] {};
-        ModEnv me[2];
+        float lfoOff[kLfos] {}; double lfoRetrig[kLfos] {}; float lfoSm[kLfos] {}, dice = 0.0f, turn = 0.0f, place = 0.0f; bool fresh = true;
+        ModEnv me[kEnvs];
         float gainL = 0.0f, gainR = 0.0f, gainLT = 0.0f, gainRT = 0.0f;
-        float frozen[6] {};   // expression captured while live: bend, press, slide, lift, ji, hasPress
+        float frozen[10] {};  // expression captured while live: bend, press, slide, lift, ji, hasPress, hasSlide, moved, shake, bend as a source
         float loud = 0.0f, rndValue = 0.0f;
         float topS = -1.0f;   // how much of the melody lift this player has (eases in and out)
         float zoneS = -1.0f;  // zone level, smoothed
@@ -364,7 +368,7 @@ struct Engine::Impl
     bool freeG[kGroups] {}; render::FreeFn freeFn = nullptr; float drawnRoot[kMaxPartials] {}, drawnFrom[synth::kDrawn] {}, mainsS = 0.0f; int synKinds = -1; double synSwitchMs = -1.0e9;
     int laneK[kSlots] {};     // partials of the last target (ampPrev is zero above this)
     int laneUse[kSlots] {};   // partials written to ampDelta last block (zero above this)
-    float envT[2][3] {}; float randHzBlock = 1.0f;
+    struct EnvSet { float a = 1, d = 1, s = 1, r = 1, wait = 0, bend = 0; bool loop = false; } envSet[kEnvs]; float randHzBlock = 1.0f;
     float shaped[kMaxPartials];
     BodySimd bodies;
     SpecOut specMix, specMix2; Rng rngOt; bool insSnap = true; int blockN = kCtl;
@@ -562,8 +566,10 @@ struct Engine::Impl
         queue.clear(); memory.clear(); view = {}; momentN = turnN = turnHead = 0; pSeenOk = false; aheadDyn = 0.0f; aheadVib = 1.0f; groupMs = -1.0e9; walkedFor = -1.0;
         needRearrange = false; lastOnsetMs = -1.0e9; playFast = 0.0f; silentSinceMs = -1.0e9; lastKeyswitch = -1; lastMotionKeyswitch = -1;
         chordMask = 0; ctrSrc = -1; ctrSec = -1;
-        rndVal = stepVal = 0.0f; envG[0] = ModEnv(); envG[1] = ModEnv();
-        for (float& v : srcG) v = 0.0f;
+        rndVal = stepVal = 0.0f; for (auto& e : envG) e = ModEnv();
+        for (float& v : srcG) v = 0.0f; for (float& v : srcP) v = 0.0f; for (float& v : lfoSm) v = 0.0f; for (double& v : lfoFrom) v = 0.0;
+        moveG = leanG = shakeG = bendG = pressG = notesS = paceS = loudS = loudNow = chLeanAvg = chShake = 0.0f; slideG = 0.5f; for (int i = 0; i < kMacros; ++i) macroS[i] = pHost[MACRO1 + i];
+        restMs = 0.0f; placeLo = placeHi = 60.0f; turnN2 = -1; newestOrder = 0;
         for (int s = 0; s < kNumSections; ++s)
         {
             auto& S = sec[s];
@@ -798,6 +804,9 @@ struct Engine::Impl
         note = h.note = noteForKey (note, h.tune, i);
         h.vel = velCurve (vel / 127.0f);
         h.pressMs = nowMs;
+        if (restMs > 2000.0f) turnN2 = -1;   // after a pause the first note is the first again
+        if (nowMs - lastNoteOnMs > 15.0 || turnN2 < 0) ++turnN2;   // the notes of a chord share a turn
+        h.turn = turnN2; newestOrder = h.order;
         if (nowMs - lastNoteOnMs > kGroupGapMs || nowMs - groupStart > kGroupMaxMs) { groupStart = nowMs; groupFirst = h.order; }
         lastNoteOnMs = nowMs;
         linkGroup();
@@ -806,6 +815,7 @@ struct Engine::Impl
             h.bend = h.bendS = chanBendPending[c];
             if (chanPressPendingValid[c]) { h.press = h.pressS = chanPressPending[c]; h.hasPress = true; }
             if (chanSlidePendingValid[c]) { h.slide = h.slideS = chanSlidePending[c]; h.hasSlide = true; }
+            h.slideFrom = h.slide; h.bendAvg = h.bend;
         }
         lastVel = h.vel; lastKey = (float) note;
         // key detection
@@ -908,7 +918,7 @@ struct Engine::Impl
                 {
                     chanSlidePending[c] = v; chanSlidePendingValid[c] = true;
                     const int i = latestOnChannel (c);
-                    if (i >= 0) { held[i].slide = v; held[i].hasSlide = true; }
+                    if (i >= 0) { if (nowMs - held[i].pressMs < 45.0) held[i].slideFrom = v; held[i].slide = v; held[i].hasSlide = true; }
                 }
                 else { chSlide = v; chHasSlide = true; }
                 break;
@@ -1246,7 +1256,7 @@ struct Engine::Impl
         P.released = false;
         P.catchLevel = P.env; P.catchMs = nowMs;
         P.catchDur = 25.0f + 0.4f * conv::glideMs (pe[GLIDE]);
-        P.me[0].resume(); P.me[1].resume();
+        for (auto& e : P.me) e.resume();
     }
 
     // reshuffle: the arrangement itself changed (size, mode, style...), so every section takes its new share
@@ -1325,7 +1335,7 @@ struct Engine::Impl
         if (dir)
         {   // arranger off: what you play is what sounds, each note by the sections whose zone covers it
             DirectSettings ds;
-            ds.zones = ch (ZONES); ds.orch = ch (ORCH); ds.split = direct::splitNote (p[SPLIT]);
+            ds.zones = ch (ZONES); ds.orch = ch (ORCH); ds.split = direct::splitNote (pe[SPLIT]);
             for (int s = 0; s < kNumSections; ++s) { ds.seated[s] = sec[s].seated; ds.most[s] = handsFor (s); }
             for (int s = 0; s < kSeatedSections && byHand; ++s)
             {
@@ -2000,7 +2010,7 @@ struct Engine::Impl
         P.mix = s == SO ? 0.32f + 0.3f * hashUnit (chairSeed + 43) : clampf (1.16f * std::fmod (hashUnit ((uint32_t) (s * 31) + 0x43u) + 0.618f * (float) chair, 1.0f) - 0.08f, 0.0f, 1.0f);
         P.rebowJit = (hashUnit (chairSeed + 15) - 0.5f) * 0.04f;
         P.bowNext = 1500.0f + 4500.0f * hashUnit (P.seed + 11);
-        for (int l = 0; l < 3; ++l) P.lfoOff[l] = hashUnit (chairSeed + 20 + (uint32_t) l);
+        for (int l = 0; l < kLfos; ++l) P.lfoOff[l] = hashUnit (chairSeed + (l < 3 ? 20u : 58u) + (uint32_t) l);
         P.velocity = V.vel;
         if (P.soft)
         {   // joining a chord that is already sounding: no articulation, just a slow fade in
@@ -2107,7 +2117,7 @@ struct Engine::Impl
         P.released = true; P.releaseMs = nowMs; P.envAtRelease = P.env; P.gainAtRelease = P.lastGain; P.catchMs = -1.0;
         if (! P.started) { P.active = false; return; }
         // expression was captured every block while the note was live (P.frozen), so the tail keeps it
-        float src[NUM_SRC]; playerSources (P, src);
+        float src[kSrcRoom]; playerSources (P, src);
         float rel = conv::releaseMs (rt.value (RELEASE, p[RELEASE], src));
         const Voice& V = sec[P.sec].v[P.voice];
         const int hi = V.id == P.voiceId ? heldIndexOfOrder (V.srcOrder) : -1;
@@ -2120,7 +2130,7 @@ struct Engine::Impl
         if (kin != nullptr && ! P.pluck) rel *= std::pow (natural / 480.0f, 0.55f * std::min (1.0f, 665.0f / rel));   // around what this instrument does by itself; a long release stays what was asked for
         const bool bowed = sec[P.sec].fam == STRINGS && kin != nullptr;
         rel = lerpf (rel, bowed ? 2.6f * players::bouncedMs (f0Of (P)) : 0.5f * natural, P.shortness);
-        if (sec[P.sec].hab.after > 0.0f && overrideMs <= 0.0f) rel = std::max (rel, sec[P.sec].hab.after * (0.85f + 0.3f * hashUnit (P.seed + 47)) * (0.7f + 0.6f * p[RELEASE]));   // a blade or a glass sounds on
+        if (sec[P.sec].hab.after > 0.0f && overrideMs <= 0.0f) rel = std::max (rel, sec[P.sec].hab.after * (0.85f + 0.3f * hashUnit (P.seed + 47)) * (0.7f + 0.6f * rt.value (RELEASE, p[RELEASE], src)));   // a blade or a glass sounds on
         if (P.pluck && ! isPlucked (P.sec)) rel = std::min (rel, P.legno ? 60.0f : 160.0f);
         if (sec[P.sec].wPl > 0.0f)
         {   // undamped strings ring on (guzheng, yatga); fretted ones stop with the finger
@@ -2137,7 +2147,7 @@ struct Engine::Impl
         P.relMs = std::max (rel, 8.0f);
         // legato: the sound leans on for a moment, so a note played within the gap connects smoothly
         P.relHold = overrideMs <= 0.0f && legatoOn() && ! P.pluck ? std::min (gapMs() * 0.6f, 80.0f) * (1.0f - P.shortness) : 0.0f;
-        P.me[0].release(); P.me[1].release();
+        for (auto& e : P.me) e.release();
     }
 
     void pullExpression (Voice& v, bool snapNow)
@@ -2146,28 +2156,28 @@ struct Engine::Impl
         const Held& h = held[v.src];
         if (h.order != v.srcOrder || ! h.live()) return;
         v.bend = h.bendS; v.press = h.pressS; v.slide = h.slideS; v.hasPress = h.hasPress; v.hasSlide = h.hasSlide;
-        v.lift = h.on ? 0.0f : h.lift;
+        v.lift = h.on ? 0.0f : h.lift; v.moved = clampf (2.0f * (h.slideS - h.slideFrom), -1.0f, 1.0f); v.shake = h.shake; v.turn = h.turn;
         if (snapNow) v.pressSlow = h.pressS;
     }
 
     // per-player modulation sources
     void playerSources (const Slot& P, float* s) const
     {
-        std::memcpy (s, srcG, sizeof (float) * NUM_SRC);
+        std::memcpy (s, srcP, sizeof (float) * NUM_SRC);
+        if (! rt.any) return;
         const Voice& V = sec[P.sec].v[P.voice];
         const bool live = ! P.released && V.id == P.voiceId;
-        for (int l = 0; l < 3; ++l)
+        for (int l = 0; l < kLfos; ++l)
         {
-            const int base = LFO0_SHAPE + l * 6;
-            const float spread = pe[base + 3];
-            double ph = lfoPhase[l] + spread * P.lfoOff[l];
-            if (ch (base + 5) == 1) ph -= P.lfoRetrig[l];
-            float v = lfoShape (ch (base), ph, 0x1F0u + (uint32_t) l * 77u + (spread > 0.0f ? (uint32_t) (P.lfoOff[l] * 1000.0f) : 0u));
-            const float fadeMs = pe[base + 4] * 5000.0f;
+            if (! rt.uses (kLfoSrc[l])) continue;
+            const float fadeMs = pe[kLfoBase[l] + 4] * 5000.0f;
+            float v = pe[LSMOOTH0 + l] > 0.002f ? P.lfoSm[l] : lfoRaw (P, l);
             if (fadeMs > 1.0f) v *= clamp01 ((float) (nowMs - P.onsetMs) / fadeMs);
-            s[SRC_LFO1 + l] = v;
+            s[kLfoSrc[l]] = v;
         }
-        s[SRC_ENV1] = P.me[0].level; s[SRC_ENV2] = P.me[1].level;
+        for (int e = 0; e < kEnvs; ++e) s[kEnvSrc[e]] = P.me[e].level;
+        if (pe[STEP_SPREAD] > 0.002f && rt.uses (SRC_STEPS)) s[SRC_STEPS] = stepAtPhase (stepPhase - 0.5 * stepCount() * pe[STEP_SPREAD] * chairPlace (P));
+        s[SRC_DICE] = P.dice; s[SRC_TURNS] = P.turn; s[SRC_PLACE] = P.place; s[SRC_CHAIR] = chairPlace (P);
         s[SRC_RANDOM] = lerpf (srcG[SRC_RANDOM], P.rndValue, pe[RND_SPREAD]);
         s[SRC_VELOCITY] = P.velocity;
         s[SRC_KEY] = clampf ((P.trTo - 60.0f) / 36.0f, -1.0f, 1.0f);
@@ -2175,14 +2185,56 @@ struct Engine::Impl
         {
             s[SRC_LIFT] = V.lift;
             if (V.hasPress) s[SRC_PRESSURE] = V.press;
-            if (V.hasSlide) s[SRC_SLIDE] = V.slide;
-            if (mpeOn()) s[SRC_BEND] = clampf (V.bend / (float) mpeBendLive, -1.0f, 1.0f);
+            if (V.hasSlide) { s[SRC_SLIDE] = V.slide; s[SRC_MOVED] = V.moved; }
+            if (mpeOn()) { s[SRC_BEND] = clampf (V.bend / (float) mpeBendLive, -1.0f, 1.0f); s[SRC_LEAN] = clampf (V.bend * 0.5f, -1.0f, 1.0f); s[SRC_SHAKE] = std::max (V.shake, chShake); }
         }
         else
         {
             s[SRC_LIFT] = P.frozen[3];
             if (P.frozen[5] > 0.5f) s[SRC_PRESSURE] = P.frozen[1];
+            if (P.frozen[6] > 0.5f) { s[SRC_SLIDE] = P.frozen[2]; s[SRC_MOVED] = P.frozen[7]; }
+            if (mpeOn()) { s[SRC_BEND] = P.frozen[9]; s[SRC_LEAN] = clampf (P.frozen[0] * 0.5f, -1.0f, 1.0f); s[SRC_SHAKE] = P.frozen[8]; }
         }
+        rt.prepare (s);
+    }
+    // a wave as one player hears it, before its corners are rounded; and for everybody
+    float lfoWave (int l, double ph, uint32_t seed) const { const int sh = ch (kLfoBase[l]); return sh == 6 ? drawnLfo[l].at ((float) (ph - std::floor (ph))) : lfoShape (sh, ph, seed); }
+    float lfoRaw (const Slot& P, int l) const
+    {
+        const int base = kLfoBase[l], mode = ch (base + 5); const float spread = pe[base + 3];
+        double ph = lfoPhase[l] + spread * P.lfoOff[l];
+        if (mode != 0) ph -= P.lfoRetrig[l];
+        if (mode == 2) ph = std::clamp (ph, 0.0, 0.99999);   // one turn, and it stays where it ends
+        return lfoWave (l, ph + pe[LPHASE0 + l], 0x1F0u + (uint32_t) l * 77u + (spread > 0.0f ? (uint32_t) (P.lfoOff[l] * 1000.0f) : 0u));
+    }
+    float lfoRound (int l, float dt) const
+    {   // how much of the way to its value the rounded wave goes in this block
+        const double beats = syncBeats (ch (kLfoBase[l] + 2)); const float T = beats > 0.0 ? (float) (beats * 60000.0 / std::max (20.0, bpm)) : 1000.0f / conv::lfoHz (mv (kLfoBase[l] + 1));
+        const float r = pe[LSMOOTH0 + l]; return 1.0f - std::exp (-dt / std::max (0.5f, 0.3f * r * r * T));
+    }
+    float mv (int i) const { return rt.value (i, p[i], srcG); }   // a modulator's own control, moved by another modulator
+    static float turnAt (int k, int n) { return n < 2 ? 0.0f : -1.0f + 2.0f * (float) (((k % n) + n) % n) / (float) (n - 1); }
+    int turnCount() const { static const int n[5] = { 2, 3, 4, 6, 8 }; return n[std::clamp (ch (TURNS), 0, 4)]; }
+    int stepCount() const { return ch (STEP_LEN) + 2; }
+    float stepAt (int64_t i) const { const int n = stepCount(); return p[STEP0 + (int) (((i % n) + n) % n)] * 2.0f - 1.0f; }
+    float stepAtPhase (double ph) const
+    {
+        const double f = std::floor (ph); const float ms = (float) (stepBeats (ch (STEP_RATE)) * 60000.0 / std::max (20.0, bpm)), tau = 0.5f + mv (STEP_GLIDE) * ms * 0.5f, to = stepAt ((int64_t) f);
+        return to + (stepAt ((int64_t) f - 1) - to) * std::exp (-(float) (ph - f) * ms / tau);
+    }
+    float chairPlace (const Slot& P) const { const int n = sec[P.sec].seated; return n < 2 ? 0.0f : std::min (1.0f, (float) P.chair / (float) (n - 1)); }
+    // what follows a player from note to note, once in every control block
+    void playerSteps (Slot& P, const Voice& V, bool live, float dt)
+    {
+        const float a = P.fresh ? 1.0f : 1.0f - std::exp (-dt / 25.0f);
+        for (int l = 0; l < kLfos; ++l) if (pe[LSMOOTH0 + l] > 0.002f && rt.uses (kLfoSrc[l])) { const float v = lfoRaw (P, l); P.lfoSm[l] = P.fresh ? v : P.lfoSm[l] + (v - P.lfoSm[l]) * lfoRound (l, dt); }
+        if (live)
+        {
+            const float all = hashUnit (hash32 (V.srcOrder * 7001u + 0xD1CEu)), own = hashUnit (hash32 (V.srcOrder * 7001u + (uint32_t) (P.sec * 31 + P.chair) * 911u + 0xD1Cu));
+            P.dice += (2.0f * lerpf (all, own, pe[DICE_SPREAD]) - 1.0f - P.dice) * a; P.turn += (turnAt (V.turn, turnCount()) - P.turn) * a;
+            const float w = placeHi - placeLo; P.place += ((w < 0.5f ? 0.0f : clampf (2.0f * ((float) V.sounding() - placeLo) / w - 1.0f, -1.0f, 1.0f)) - P.place) * (P.fresh ? 1.0f : 1.0f - std::exp (-dt / 90.0f));
+        }
+        P.fresh = false;
     }
 
     // ------------------------------------------------------------ legato transitions
@@ -2338,6 +2390,33 @@ struct Engine::Impl
         p[ARRANGER] = (float) direct::OFF; p[SIZE] = aud == world::SYMPHONIC ? 0.7f : 0.1f; p[LAYERS] = 0.0f;
     }
 
+    void tickEnv (ModEnv& m, int e, float dt) const { const auto& t = envSet[e]; m.tick (t.a, t.d, t.s, t.r, dt, t.wait, t.bend, t.loop); }
+    // how much a finger shakes: what its glide does quickly, around where it rests. Half a semitone each way is all of it
+    static void shakeOf (float bend, float& avg, float& shake, float dt)
+    {
+        avg += (bend - avg) * (1.0f - std::exp (-dt / 140.0f));
+        const float x = std::min (1.0f, 2.2f * std::fabs (bend - avg)); shake += (x - shake) * (1.0f - std::exp (-dt / (x > shake ? 70.0f : 320.0f))); if (shake < 1.0e-5f) shake = 0.0f;
+    }
+    static constexpr float kLoudFrom = 52.0f, kLoudSpan = 40.0f;   // decibels: a soft solo is near the bottom, a loud tutti at the top
+    // the hand as a whole, how many notes it holds, how fast it plays, and how loud the orchestra answers
+    void handSources (float dt)
+    {
+        shakeOf (chBendS, chLeanAvg, chShake, dt);
+        float press = 0.0f; int n = 0; const Held* last = nullptr;
+        for (const auto& h : held) if (h.live()) { if (! h.takenOver) ++n; if (h.hasPress) press = std::max (press, h.pressS); if (last == nullptr || h.order > last->order) last = &h; }
+        pressG += (press - pressG) * (1.0f - std::exp (-dt / (press > pressG ? 8.0f : 120.0f))); if (pressG < 1.0e-5f) pressG = 0.0f;
+        restMs = n > 0 ? 0.0f : std::min (60000.0f, restMs + dt);
+        const float a = 1.0f - std::exp (-dt / 20.0f);
+        if (last != nullptr) { bendG += (last->bendS - bendG) * a; slideG += ((last->hasSlide ? last->slideS : chSlideS) - slideG) * a; moveG += ((last->hasSlide ? clampf (2.0f * (last->slideS - last->slideFrom), -1.0f, 1.0f) : 0.0f) - moveG) * a; shakeG += (last->shake - shakeG) * a; }
+        else shakeG *= std::exp (-dt / 300.0f);
+        if (n > 0) notesS += (std::min (1.0f, (float) (n - 1) / 7.0f) - notesS) * (1.0f - std::exp (-dt / 60.0f));
+        paceS += (playFast - paceS) * (1.0f - std::exp (-dt / 120.0f)); if (paceS < 1.0e-5f) paceS = 0.0f;
+        loudS += (loudNow - loudS) * (1.0f - std::exp (-dt / std::max (1.0f, 0.4f * conv::envMs (mv (loudNow > loudS ? LOUD_RISE : LOUD_FALL))))); if (loudS < 1.0e-5f) loudS = 0.0f;
+        // the lowest and the highest note anybody plays
+        float lo = 1.0e9f, hi = -1.0e9f; for (int s = 0; s < kNumSections; ++s) for (const auto& v : sec[s].v) if (v.active()) { lo = std::min (lo, (float) v.sounding()); hi = std::max (hi, (float) v.sounding()); }
+        if (hi >= lo) { placeLo = lo; placeHi = hi; }
+    }
+
     void controlUpdate (int n)
     {
         const float dt = 1000.0f * n / sr;   // ms
@@ -2367,6 +2446,7 @@ struct Engine::Impl
         {
             if (! h.live()) continue;
             h.bendS += (h.bend - h.bendS) * a; h.pressS += (h.press - h.pressS) * a8; h.slideS += (h.slide - h.slideS) * a8;
+            shakeOf (h.bendS, h.bendAvg, h.shake, dt);
         }
         // dynamics follow the last thing touched: the Dynamics control or the chosen controller
         if (std::fabs (p[DYN] - lastDynParam) > 1.0e-4f) { lastDynParam = p[DYN]; dynTarget = p[DYN]; }
@@ -2376,46 +2456,61 @@ struct Engine::Impl
 
         // modulators and clocks
         freeBeats += bpm / 60.0 * dts;
-        for (int l = 0; l < 3; ++l)
+        for (int l = 0; l < kLfos; ++l)
         {
-            const int base = LFO0_SHAPE + l * 6;
+            const int base = kLfoBase[l];
             const double beats = syncBeats (ch (base + 2));
             if (beats > 0.0)
             {
                 if (playing) lfoPhase[l] = ppq / beats;
                 else lfoPhase[l] += bpm / 60.0 / beats * dts;
             }
-            else lfoPhase[l] += conv::lfoHz (p[base + 1]) * dts;
+            else lfoPhase[l] += conv::lfoHz (mv (base + 1)) * dts;
             if (lfoPhase[l] > 1.0e6) lfoPhase[l] -= 1.0e6;
         }
         {
-            const float hz = conv::randHz (p[RND_RATE]);
+            const float hz = conv::randHz (mv (RND_RATE));
             const float sm = rndG.tick (hz * dts);
-            rndVal = lerpf (rndG.p1, sm, p[RND_SMOOTH]);
+            rndVal = lerpf (rndG.p1, sm, mv (RND_SMOOTH));
         }
         {
-            static const double stepBeats[4] = { 0.25, 0.5, 1.0, 2.0 };
-            const double sb = stepBeats[std::clamp (ch (STEP_RATE), 0, 3)];
+            const double sb = stepBeats (ch (STEP_RATE));
             if (playing) stepPhase = ppq / sb; else stepPhase += bpm / 60.0 / sb * dts;
-            const int idx = ((int) std::floor (stepPhase) % 16 + 16) % 16;
-            const float target = p[STEP0 + idx] * 2.0f - 1.0f;
+            const float target = stepAt ((int64_t) std::floor (stepPhase));
             const float stepMs = (float) (sb * 60000.0 / std::max (20.0, bpm));
-            const float tau = 0.5f + p[STEP_GLIDE] * stepMs * 0.5f;
+            const float tau = 0.5f + mv (STEP_GLIDE) * stepMs * 0.5f;
             stepVal += (target - stepVal) * (1.0f - std::exp (-dt / tau));
         }
-        envT[0][0] = conv::envMs (p[ENV0_A]); envT[0][1] = conv::envMs (p[ENV0_D]); envT[0][2] = conv::envMs (p[ENV0_R]);
-        envT[1][0] = conv::envMs (p[ENV1_A]); envT[1][1] = conv::envMs (p[ENV1_D]); envT[1][2] = conv::envMs (p[ENV1_R]);
-        randHzBlock = conv::randHz (p[RND_RATE]);
-        envG[0].tick (envT[0][0], envT[0][1], p[ENV0_S], envT[0][2], dt);
-        envG[1].tick (envT[1][0], envT[1][1], p[ENV1_S], envT[1][2], dt);
+        for (int e = 0; e < kEnvs; ++e)
+        {
+            const int b = kEnvBase[e]; auto& t = envSet[e]; const float w = mv (EBEND0 + e);
+            t = { conv::envMs (mv (b)), conv::envMs (mv (b + 1)), mv (b + 2), conv::envMs (mv (b + 3)), conv::waitMs (mv (EWAIT0 + e)), std::fabs (w - 0.5f) < 0.004f ? 0.0f : 2.0f * w - 1.0f, ch (ELOOP0 + e) == 1 };
+            tickEnv (envG[e], e, dt);
+        }
+        randHzBlock = conv::randHz (mv (RND_RATE));
+        handSources (dt);
 
-        for (int l = 0; l < 3; ++l) srcG[SRC_LFO1 + l] = lfoShape (ch (LFO0_SHAPE + l * 6), lfoPhase[l], 0x1F0u + (uint32_t) l * 77u);
-        srcG[SRC_ENV1] = envG[0].level; srcG[SRC_ENV2] = envG[1].level;
+        for (int l = 0; l < kLfos; ++l)
+        {
+            const int mode = ch (kLfoBase[l] + 5); double ph = lfoPhase[l]; if (mode != 0) ph -= lfoFrom[l]; if (mode == 2) ph = std::clamp (ph, 0.0, 0.99999);
+            const float v = lfoWave (l, ph + p[LPHASE0 + l], 0x1F0u + (uint32_t) l * 77u);
+            lfoSm[l] = pe[LSMOOTH0 + l] > 0.002f ? lfoSm[l] + (v - lfoSm[l]) * lfoRound (l, dt) : v; srcG[kLfoSrc[l]] = lfoSm[l];
+        }
+        for (int e = 0; e < kEnvs; ++e) srcG[kEnvSrc[e]] = envG[e].level;
         srcG[SRC_RANDOM] = rndVal; srcG[SRC_STEPS] = stepVal;
         srcG[SRC_VELOCITY] = lastVel; srcG[SRC_LIFT] = lastLift; srcG[SRC_KEY] = clampf ((lastKey - 60.0f) / 36.0f, -1.0f, 1.0f);
         srcG[SRC_MODWHEEL] = wheelS; srcG[SRC_PRESSURE] = chPressS;
         srcG[SRC_BEND] = clampf (chBendS / (float) std::max (1, mpeOn() ? masterBendRange : settings.pbRange), -1.0f, 1.0f);
         srcG[SRC_SLIDE] = chSlideS; srcG[SRC_EXPRESSION] = exprS; srcG[SRC_BREATHCC] = breathS;
+        for (int i = 0; i < kMacros; ++i) { macroS[i] += (mv (MACRO1 + i) - macroS[i]) * a20; if (std::fabs (macroS[i]) < 1.0e-5f) macroS[i] = 0.0f; srcG[SRC_MACRO1 + i] = macroS[i]; }
+        srcG[SRC_DICE] = 2.0f * hashUnit (hash32 (newestOrder * 7001u + 0xD1CEu)) - 1.0f; srcG[SRC_TURNS] = turnAt (std::max (0, turnN2), turnCount());
+        srcG[SRC_MOVED] = 0.0f; srcG[SRC_LEAN] = clampf (chBendS * 0.5f, -1.0f, 1.0f); srcG[SRC_SHAKE] = chShake;
+        srcG[SRC_NOTES] = notesS; srcG[SRC_PACE] = paceS; srcG[SRC_CHAIR] = 0.0f; srcG[SRC_PLACE] = 0.0f; srcG[SRC_LOUD] = loudS;
+        std::memcpy (srcP, srcG, sizeof srcP);
+        // what everybody shares follows the hand as a whole: the key pressed hardest, and where the newest finger is
+        srcG[SRC_PRESSURE] = std::max (chPressS, pressG);
+        if (mpeOn()) { srcG[SRC_BEND] = clampf (srcG[SRC_BEND] + bendG / (float) mpeBendLive, -1.0f, 1.0f); srcG[SRC_LEAN] = clampf (srcG[SRC_LEAN] + 0.5f * bendG, -1.0f, 1.0f); srcG[SRC_SHAKE] = std::max (chShake, shakeG); srcG[SRC_SLIDE] = slideG; srcG[SRC_MOVED] = moveG; }
+        rt.prepare (srcG);
 
         // global parameter values
         for (int i = 0; i < NUM_PARAMS; ++i) pe[i] = p[i];
@@ -2423,7 +2518,7 @@ struct Engine::Impl
             for (int i = 0; i < rt.n; ++i)
             {
                 const Route& r = rt.r[i];
-                pe[r.dest] = clamp01 (pe[r.dest] + r.depth * srcG[r.src]);
+                pe[r.dest] = clamp01 (pe[r.dest] + srcG[NUM_SRC + i]);
             }
 
         // an overlapped note still held after a moment was part of a chord, not legato: it comes back
@@ -2442,7 +2537,7 @@ struct Engine::Impl
         // arrangement: notes changed or an arranging control moved
         // arrangement controls: any change rearranges (each compared on its own, so none can hide another)
         const float arrNow[kArrKeys] = { p[MODE], p[STYLE], p[VOICING], p[LEGATO], p[OCTAVE], p[PEDAL], p[HARM], p[KEY], p[SCALE], p[CTR],
-                                         p[ARRANGER], p[ZONES], p[ORCH], p[SPLIT], pe[DOUBLE], pe[SIZE] };
+                                         p[ARRANGER], p[ZONES], p[ORCH], pe[SPLIT], pe[DOUBLE], pe[SIZE] };
         bool arrChange = false;
         for (int i = 0; i < kArrKeys; ++i)
             if (std::fabs (arrNow[i] - lastArr[i]) > 1.0e-5f) { lastArr[i] = arrNow[i]; arrChange = true; }
@@ -3772,7 +3867,7 @@ struct Engine::Impl
         const float motionAmt = 0.4f + 1.2f * pe[MOTION];
         const int cap = kCap();
         const bool mpe = mpeOn();
-        float src[NUM_SRC];
+        float src[kSrcRoom];
         for (int s = 0; s < kNumSections; ++s)
         {
             sec[s].breathPhase += dt * 0.001 * (0.085 + 0.011 * s);
@@ -3820,8 +3915,9 @@ struct Engine::Impl
                 P.delayMs -= dt;
                 if (P.delayMs > 0.0f) { silenceLane (idx); continue; }
                 P.started = true; P.onsetMs = nowMs; P.strikeMs = nowMs; P.pizzStart = nowMs; P.strNew = true;
-                for (int q = 0; q < 3; ++q) P.lfoRetrig[q] = lfoPhase[q] + pe[LFO0_SHAPE + q * 6 + 3] * P.lfoOff[q];
-                P.me[0].trigger(); P.me[1].trigger(); envG[0].trigger(); envG[1].trigger();
+                for (int q = 0; q < kLfos; ++q) { P.lfoRetrig[q] = lfoPhase[q] + pe[kLfoBase[q] + 3] * P.lfoOff[q]; lfoFrom[q] = lfoPhase[q]; }
+                for (int e = 0; e < kEnvs; ++e) { P.me[e].trigger(); envG[e].trigger(); }
+                P.fresh = true; playerSteps (P, V, live, dt);
                 P.clickT = P.soft ? 1.0e9f : 0.0f;
                 playerSources (P, src);
                 const float f0 = midiToHz (tune.warp (notePitch (V)), settings.a4);
@@ -3888,11 +3984,13 @@ struct Engine::Impl
             if (live)
             {
                 P.frozen[0] = V.bend; P.frozen[1] = V.press; P.frozen[2] = V.slide; P.frozen[3] = V.lift; P.frozen[4] = V.ji; P.frozen[5] = V.hasPress ? 1.0f : 0.0f;
+                P.frozen[6] = V.hasSlide ? 1.0f : 0.0f; P.frozen[7] = V.moved; P.frozen[8] = V.shake; P.frozen[9] = clampf (V.bend / (float) mpeBendLive, -1.0f, 1.0f);
             }
             {
                 const float sm = P.rnd.tick (randHzBlock * dt * 0.001f);
-                P.rndValue = lerpf (P.rnd.p1, sm, p[RND_SMOOTH]);
+                P.rndValue = lerpf (P.rnd.p1, sm, mv (RND_SMOOTH));
             }
+            if (rt.any) playerSteps (P, V, live, dt);
             playerSources (P, src);
             const float tOn = (float) (nowMs - P.onsetMs);
 
@@ -4050,8 +4148,7 @@ struct Engine::Impl
                 P.loud = 0.0f; P.lastGain = 0.0f; --sounding;
                 continue;
             }
-            P.me[0].tick (envT[0][0], envT[0][1], p[ENV0_S], envT[0][2], dt);
-            P.me[1].tick (envT[1][0], envT[1][1], p[ENV1_S], envT[1][2], dt);
+            for (int e = 0; e < kEnvs; ++e) tickEnv (P.me[e], e, dt);
 
             // life: breath, drift, bow changes
             const double bph = S.breathPhase + kSections[s].rank * 0.13 + 0.08 * hashUnit (P.seed + 30);
@@ -4617,7 +4714,7 @@ struct Engine::Impl
             groupK[g] = K;
         }
         playersSounding = sounding;
-        if (newestStarted >= 0) { envG[0] = slots[newestStarted].me[0]; envG[1] = slots[newestStarted].me[1]; }
+        if (newestStarted >= 0) for (int e = 0; e < kEnvs; ++e) envG[e] = slots[newestStarted].me[e];
         enforceLimit();
     }
     int playersSounding = 0;
@@ -4852,6 +4949,7 @@ struct Engine::Impl
                 for (int s = 0; s < kNumSections; ++s) if (! skip[s]) { secL[s][i] = x[2 * s]; secR[s][i] = x[2 * s + 1]; }
             }
         }
+        float allE = 0.0f;
         for (int s = 0; s < kNumSections; ++s)
         {
             if (skip[s]) continue;
@@ -4868,12 +4966,13 @@ struct Engine::Impl
                 L[i] *= gl; R[i] *= gl;
                 e += L[i] * L[i] + R[i] * R[i];
             }
-            const float rms = std::sqrt (e / (2.0f * n));
+            const float rms = std::sqrt (e / (2.0f * n)); allE += rms * rms;
             S.quietSamples = (S.activeSlots == 0 && rms < 1.0e-6f) ? S.quietSamples + n : 0;
             S.energy += (std::min (1.0f, rms * 6.0f) - S.energy) * 0.05f;
             bool anyV = false; for (auto& v : S.v) anyV = anyV || v.active();
             active[s] = anyV || rms > 1.0e-6f;
         }
+        loudNow = allE > 1.0e-6f ? clamp01 ((10.0f * std::log10 (allE) + kLoudFrom) / kLoudSpan) : 0.0f;   // the players without the hall, from barely there to everybody
 
         // routing: which sections have their own output, and whether those are dry
         const int mode = settings.outputs;
@@ -5054,7 +5153,8 @@ struct Engine::Impl
         }
         Settings ns; if (settingsIn.read (ns)) { const int oldBend = settings.mpeBend; settings = ns; if (ns.mpeBend != oldBend) mpeBendLive = ns.mpeBend; }
         StageLayout nl; if (stageIn.read (nl)) layout = nl;
-        Routes nr; if (routesIn.read (nr)) { routes = nr; rt.build (routes); }
+        Routes nr; if (routesIn.read (nr)) { routes = nr; rt.build (routes); rt.prepare (srcG); }
+        Curves cv; if (curvesIn.read (cv)) for (int l = 0; l < kLfos; ++l) drawnLfo[l].build (cv.c[l]);
         FigurePatterns nf; if (figsIn.read (nf)) figs = nf;
         MorphTarget nm; if (morphIn.read (nm)) morphT = nm;
         tuning::Scale sc; if (scaleIn.read (sc)) { scaleFile = sc; tuneNew = true; }
@@ -5169,6 +5269,7 @@ int Engine::takeParamRequests (ParamRequest* out, int max)
 void Engine::pushStage (const StageLayout& s) { impl->stageIn.write (s); }
 void Engine::pushSettings (const Settings& s) { impl->uiChannel = s.midiChannel; impl->settingsIn.write (s); }
 void Engine::pushRoutes (const Routes& r) { impl->routesIn.write (r); }
+void Engine::pushCurves (const Curves& c) { impl->curvesIn.write (c); }
 void Engine::pushFigures (const FigurePatterns& f) { impl->figsIn.write (f); }
 void Engine::pushMorph (const MorphTarget& m) { impl->morphIn.write (m); }
 void Engine::pushScale (const tuning::Scale& s) { impl->scaleIn.write (s); }

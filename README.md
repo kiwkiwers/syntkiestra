@@ -45,7 +45,7 @@ What the five dimensions do:
 | Slide | CC 74 | moves the bow from sul tasto to sul ponticello (or colour, vibrato, or blends into each section's technique: Settings → Slide). With a choir on stage it opens and closes the vowel of that note, from oo through ah to ee |
 | Lift | release velocity | a fast lift shortens the release |
 
-Every MPE source can also be routed anywhere on the **mod** page.
+Every finger can also move any other control: drag strike, press, slide, glide, lift, moved, lean or shake from the modulators onto it.
 
 ## Keyswitches
 
@@ -118,7 +118,7 @@ fast you move it is how fast they go. They start from where they are, so nothing
 ice, patter and whistle tones always keep their own time.
 
 It is one automatable parameter (*open*). Right-click it for MIDI learn: a wheel that stands somewhere else doesn't pull it over, the two
-meet as you move. On the **mod** page you can send pressure or slide to it, and then every note of a Seaboard opens by itself.
+meet as you move. From the modulators you can drag press or slide onto it, and then every note of a Seaboard opens by itself.
 
 With fog on, the textures page also has **fog**: both ways, only up or only down; anywhere, on quarter tones or on semitones.
 
@@ -284,9 +284,9 @@ player to player, which is what your own offsets are for.
 
 ## Finding your way
 
-The pages are in five groups: **who** (players, mix), **notes** (arrange, lines, figures, tuning), **playing** (techniques, textures, entries, start and
-end, life), **sound** (tone, synth, hall) and **mod**. Keys **1** to **5** open them and **0** is home; press a number again for the next page of its
-group. **Backspace** or the arrow goes back.
+The pages are in four groups: **who** (players, mix), **notes** (arrange, lines, figures, tuning), **playing** (techniques, textures, entries, start and
+end, life) and **sound** (tone, synth, hall). Keys **1** to **4** open them and **0** is home; press a number again for the next page of its
+group. **Backspace** or the arrow goes back. Key **5** opens the modulators.
 
 - Click a **section on the stage** for everything about it on one page: who sits there, level, technique, what it does with a held note, its rhythm, its
   synth. It stays chosen on every page.
@@ -432,10 +432,35 @@ group. **Backspace** or the arrow goes back.
   above 90 to show, and is there in full at 127.
 - **hall**: studio, hall or cathedral; decay, pre-delay, distance, width, bleed, mix.
 - **mix**: section levels, mute and solo.
-- **mod**: three LFOs, two envelopes, a random source and a 16-step sequencer, each running per
-  player (spread lets the orchestra move like a crowd instead of in lockstep). Up to 16 routes, from
-  any modulator or MIDI/MPE source to any continuous control. Right-click any control → Modulate.
-  Modulated controls show a white line that moves with the modulation as you play.
+
+### Modulators
+
+**Mod**, at the right end of the pages, or the thin edge on the right, opens a drawer. The window gets wider for it, so nothing is covered, and it opens again
+with the project. In the drawer are 32 things that can move something:
+
+| | |
+|---|---|
+| macros | four knobs of your own. Give them names, let each move as many things as you like, automate them or put them on real knobs |
+| waves | four LFOs with six shapes and one you draw yourself. In hertz or in your tempo, from sixteenths to eight bars, with triplets and dotted notes. They run freely, begin again with each note, or go through once. **Spread** lets every player be at another point of the wave |
+| each note | three envelopes, with a wait before them, a bend in the rise and a repeat. **Key** is the height of the note |
+| chance | random, two to sixteen steps (**canon** lets the players follow each other through them), **dice** for a new value with every note, and **turns**, in which every second, third or fourth note gets the same value |
+| fingers | strike, press, slide, glide and lift, for each finger of an MPE keyboard. **Moved** is how far a finger has moved on its key since it landed, **lean** how far it leans off the key, up to a whole tone, and **shake** how much it shakes |
+| hands | the wheel, the pedal, breath, and **pace**, how fast you play |
+| orchestra | **chair** from the first desk to the last, **place** in the chord from bass to top, how many notes are **held**, and how **loud** the orchestra is |
+
+**Drag one onto a control** and it moves it. Everything that can be moved gets an outline while you drag. Hold it over the name of a page and that page opens;
+hold it over a section on the stage and you get everything about that section. When you let go, a small window lets you set how far.
+
+**See what moves what.** Small coloured squares beside the name of a control say which modulators move it, and a coloured mark beside its bar shows how far.
+Drag the mark to change that, click the squares to see all of them. Point at a modulator, a control or a link, and lines run from one to the other. The list
+at the bottom of the drawer has every link: drag its bar for the amount, double-click to turn it over, click it for the finer points.
+
+- **One way or both**: whether it swings around the value you set or only goes in one direction.
+- **Bend**: whether it comes early or late. Good for press and strike.
+- **Turned up by**: a second modulator that turns the link up and down, such as the wheel for the depth of an LFO. Or drop a modulator onto the link.
+
+Most of what the players do (tone, vibrato, bow, dynamics, level, attack, the synth) follows for every player and every finger separately. What everybody
+shares, such as the hall, follows the finger that presses hardest and the newest note. The line at the bottom of the window says which it is. Up to 48 links.
 
 The small arrow beside each bar points at the value you hear now (modulation included); the faint
 tick on the left marks the default, which a double-click goes back to.

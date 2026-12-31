@@ -59,9 +59,8 @@ SyntkiestraEditor::SyntkiestraEditor (SyntkiestraProcessor& p)
     browser.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 
     setResizable (true, true);
-    setResizeLimits (kW * 6 / 10, kH * 6 / 10, kW * 2, kH * 2);
-    if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) kW / (double) kH);
-    setSize (kW, kH);
+    panel = (bool) proc.getExtra ("ui")["mods"];
+    shape (juce::roundToInt ((float) kH * proc.windowScale));
     seenStateVersion = proc.stateVersion.load();
     startTimerHz (30);
 }
@@ -101,6 +100,7 @@ juce::WebBrowserComponent::Options SyntkiestraEditor::makeOptions()
     using Args = const juce::Array<juce::var>&;
     using Done = juce::WebBrowserComponent::NativeFunctionCompletion;
 
+    o = o.withNativeFunction ("panel", [this] (Args a, Done done) { setPanel (a.size() > 0 && (bool) a[0]); done (getWidth()); });
     o = o.withNativeFunction ("getInit", [this] (Args, Done done)
     {
         auto* obj = new juce::DynamicObject();
@@ -346,4 +346,30 @@ void SyntkiestraEditor::timerCallback()
 }
 
 void SyntkiestraEditor::paint (juce::Graphics& g) { g.fillAll (juce::Colour (0xff3a3f44)); }
-void SyntkiestraEditor::resized() { browser.setBounds (getLocalBounds()); }
+void SyntkiestraEditor::resized()
+{
+    browser.setBounds (getLocalBounds());
+    if (shaped && getHeight() > 0) proc.windowScale = juce::jlimit (0.6f, 2.0f, (float) getHeight() / (float) kH);   // the next window opens as large as this one
+}
+
+void SyntkiestraEditor::shape (int height)
+{
+    const int w = kW + (panel ? kPanel : 0);
+    if (const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (isShowing() ? getScreenBounds() : juce::Rectangle<int> (0, 0, 10, 10)))
+    {   // as large as before, or as large as the screen allows
+        const auto area = d->userArea; if (area.getWidth() > 400) height = juce::jmin (height, (int) ((double) area.getWidth() * kH / w));
+    }
+    height = juce::jlimit (kH * 6 / 10, kH * 2, height);
+    setResizeLimits (w * 6 / 10, kH * 6 / 10, w * 2, kH * 2);
+    if (auto* c = getConstrainer()) c->setFixedAspectRatio ((double) w / (double) kH);
+    setSize (juce::roundToInt ((double) height * w / kH), height);
+    shaped = true;
+}
+
+void SyntkiestraEditor::setPanel (bool open)
+{
+    if (open == panel) return;
+    panel = open;
+    if (open) { before = getHeight(); shape (before); opened = getHeight(); }   // on a small screen everything gets a little smaller,
+    else shape (before > 0 && getHeight() == opened ? before : getHeight());     // and as large as it was when the panel closes
+}

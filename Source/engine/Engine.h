@@ -118,6 +118,7 @@ public:
     void pushStage (const StageLayout& s);
     void pushSettings (const Settings& s);
     void pushRoutes (const Routes& r);
+    void pushCurves (const Curves& c);   // the waves drawn by hand
     void pushFigures (const FigurePatterns& f);
     void pushMorph (const MorphTarget& m);
     void pushOwn (const own::Recipes& r);       // your own instruments; works them out here, on the calling thread

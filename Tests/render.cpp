@@ -416,6 +416,35 @@ int main (int argc, char** argv)
             len = 23.0;
         }
     }
+    if (scen == "mods")
+    {   // everything that can move something, everything it can be set to
+        setP ("size", 0.7f); setP ("character", 0.75f); setP ("cutoff", 0.5f); setP ("lfo1_retrig", 1); setP ("lfo2_retrig", 2); setP ("lfo2_shape", 6); setP ("lfo3_sync", 10); setP ("lfo4_shape", 3); setP ("lfo4_smooth", 0.6f); setP ("lfo4_phase", 0.25f);
+        setP ("env1_loop", 1); setP ("env1_s", 0.1f); setP ("env2_wait", 0.25f); setP ("env2_bend", 0.85f); setP ("env3_bend", 0.15f); setP ("step_rate", 6); setP ("step_len", 5); setP ("step_spread", 0.7f); setP ("turns_n", 1);
+        static const int roots[4] = { 50, 46, 43, 45 };
+        for (int k = 0; k < 4; ++k) { const double t = 0.2 + 3.0 * k; chord (t, t + 2.8, { roots[k], roots[k] + 7, roots[k] + 16, roots[k] + 23 }); for (int j = 0; j < 8; ++j) chord (t + 0.3 * j, t + 0.3 * j + 0.27, { 74 + (j * 5) % 12 }); }
+        for (int i = 0; i <= 60; ++i) { at (0.5 + 0.15 * i, "macro1", (float) (i % 21) / 20.0f); at (0.55 + 0.15 * i, "macro3", 1.0f - (float) (i % 31) / 30.0f); ev.push_back ({ 0.4 + 0.15 * i, 0xB0, 1, (uint8_t) (i * 2) }); }
+        at (6.0, "dice_spread", 1.0f); at (6.0, "lfo1_spread", 0.0f); at (7.0, "step_len", 14); at (8.0, "env1_loop", 0); at (9.0, "lfo2_smooth", 0.4f);
+        len = 15.0;
+    }
+    if (scen == "fingers")
+    {   // a Seaboard: every finger by itself, with all five dimensions
+        st.mpe = 1; setP ("size", 0.6f); setP ("character", 0.6f); setP ("cutoff", 0.55f); setP ("lfo1_rate", 0.7f);
+        const int keys[4] = { 50, 57, 64, 69 };
+        for (int i = 0; i < 4; ++i)
+        {
+            const uint8_t c = (uint8_t) (1 + i); const double t0 = 0.2 + 0.7 * i, t1 = 8.0 + 0.4 * i;
+            ev.push_back ({ t0 - 0.002, (uint8_t) (0xE0 | c), 0, 64 }); ev.push_back ({ t0 - 0.002, (uint8_t) (0xB0 | c), 74, (uint8_t) (40 + 15 * i) }); ev.push_back ({ t0 - 0.001, (uint8_t) (0xD0 | c), 30, 0 });
+            ev.push_back ({ t0, (uint8_t) (0x90 | c), (uint8_t) keys[i], (uint8_t) (60 + 15 * i) });
+            for (double t = t0 + 0.1; t < t1; t += 0.02)
+            {
+                const double u = t - t0; const int b = 8192 + (int) (8191.0 / 48.0 * (i == 1 ? 0.4 * std::sin (u * 34.0) * std::min (1.0, u / 3.0) : i == 2 ? std::min (2.0, 0.4 * u) : 0.0));
+                ev.push_back ({ t, (uint8_t) (0xE0 | c), (uint8_t) (b & 127), (uint8_t) (b >> 7) }); ev.push_back ({ t, (uint8_t) (0xD0 | c), (uint8_t) std::clamp ((int) (64 + 60 * std::sin (u * (0.6 + 0.2 * i))), 0, 127), 0 });
+                ev.push_back ({ t, (uint8_t) (0xB0 | c), 74, (uint8_t) std::clamp ((int) (40 + 15 * i + 45 * std::sin (u * 0.9 + i)), 0, 127) });
+            }
+            ev.push_back ({ t1, (uint8_t) (0x80 | c), (uint8_t) keys[i], (uint8_t) (20 + 35 * i) });
+        }
+        len = 13.0;
+    }
     if (scen == "open")
     {   // the open fader: up and down slowly, a push, back to their own time, over everything that follows it
         const char* ids[9] = { "v1", "v2", "va", "vc", "cb", "ww", "br", "tp", "lb" };
@@ -598,15 +627,47 @@ int main (int argc, char** argv)
     if (const char* so = std::getenv ("SOLO")) { StageLayout lay; lay.solo[std::atoi (so)] = true; e.pushStage (lay); }
     Routes rt; rt.n = scen == "file" ? 0 : 1; rt.r[0] = { SRC_LFO1, paramIndex ("color"), 0.2f };   // (a file is played as it is: it may be measured)
     if (const char* q = std::getenv ("ROUTES"))
-    {   // ROUTES="lfo1>cutoff:0.3;random>wpos:-0.5": what moves what, and how far
+    {   // ROUTES="lfo1>cutoff:0.3;random>wpos:-0.5:via=pressure:curve=0.4:way=1": what moves what, how far, and the finer points
         for (rt.n = 0; *q && rt.n < kMaxRoutes; )
         {
             char src[32], id[64]; float depth = 0.0f;
             if (std::sscanf (q, "%31[^>]>%63[^:]:%f", src, id, &depth) == 3 && paramIndex (id) >= 0) rt.r[rt.n++] = { srcFromId (src), paramIndex (id), depth };
-            q += std::strcspn (q, ";"); if (*q == ';') ++q;
+            const size_t len1 = std::strcspn (q, ";"); const std::string one (q, len1); auto& last = rt.r[std::max (0, rt.n - 1)];
+            if (const auto k = one.find ("via="); k != std::string::npos) last.via = srcFromId (one.substr (k + 4, one.find (':', k) - k - 4).c_str());
+            if (const auto k = one.find ("curve="); k != std::string::npos) last.curve = (float) std::atof (one.c_str() + k + 6);
+            if (const auto k = one.find ("way="); k != std::string::npos) last.way = std::atoi (one.c_str() + k + 4);
+            q += len1; if (*q == ';') ++q;
         }
     }
+    if (scen == "mods" || scen == "fingers")
+    {
+        auto link = [&] (int src, const char* to, float depth, int via = SRC_NONE, float curve = 0.0f, int way = 0) { if (rt.n < kMaxRoutes) rt.r[rt.n++] = { src, paramIndex (to), depth, via, curve, way, false }; };
+        rt.n = 0;
+        if (scen == "mods")
+        {   // every modulator there is, on something the players do by themselves and on something they share
+            static const char* own[8] = { "color", "vib", "cutoff", "dyn", "air", "wpos", "reso", "bowing" }; static const char* all[6] = { "mix", "chorus", "body", "decay", "lfo2_rate", "env3_d" };
+            for (int k = 1; k < NUM_SRC; ++k) { link (k, own[k % 8], 0.3f, k % 5 == 0 ? (k % 2 ? (int) SRC_LFO4 : (int) SRC_MACRO1) : (int) SRC_NONE, k % 3 == 0 ? 0.5f : k % 3 == 1 ? -0.5f : 0.0f, k % 4 == 0 ? 1 + k % 2 : 0); if (k % 3 == 0) link (k, all[(k / 3) % 6], -0.25f); }
+        }
+        else { link (SRC_PRESSURE, "vib", 0.6f); link (SRC_MOVED, "color", 0.5f); link (SRC_LEAN, "cutoff", 0.4f); link (SRC_SHAKE, "air", 0.6f); link (SRC_LFO1, "tp_v1", 0.5f, SRC_PRESSURE, -0.4f); link (SRC_LIFT, "release", -0.5f); link (SRC_PRESSURE, "mix", 0.4f); link (SRC_SLIDE, "chorus", 0.6f, SRC_NONE, 0.0f, 2); }
+    }
     e.pushRoutes (rt);
+    if (const char* q = std::getenv ("CURVES"))
+    {   // CURVES="0,-1,0.4;0.5,1,0;1,-1,0|...": the drawn waves of the LFOs, one after the other: x, y and bend of every point
+        Curves cv; int l = 0;
+        while (*q && l < kLfos)
+        {
+            auto& c = cv.c[l]; float x, y, b; int used = 0;
+            while (c.n < 32 && std::sscanf (q, "%f,%f,%f%n", &x, &y, &b, &used) == 3) { c.x[c.n] = x; c.y[c.n] = y; c.bend[c.n] = b; ++c.n; q += used; if (*q == ';') ++q; }
+            q += std::strcspn (q, "|"); if (*q == '|') { ++q; ++l; }
+        }
+        e.pushCurves (cv);
+    }
+    if (scen == "mods")
+    {   // a wave drawn by hand: a corner, a jump and two bends
+        Curves cv; const float x[6] = { 0.0f, 0.2f, 0.5f, 0.5f, 0.8f, 1.0f }, y[6] = { -1.0f, 0.9f, -0.2f, 1.0f, 0.1f, -1.0f }, b[6] = { 0.6f, -0.5f, 0.0f, 0.0f, 0.8f, 0.0f };
+        for (auto& c : cv.c) { c.n = 6; for (int i = 0; i < 6; ++i) { c.x[i] = x[i]; c.y[i] = y[i]; c.bend[i] = b[i]; } }
+        e.pushCurves (cv);
+    }
 
     std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
     const int total = (int) (len * sr);
